@@ -7,6 +7,7 @@
 import { Empleado, Cargo, ConfiguracionEmpresa } from '../types';
 import { initialEmpresa } from '../data/initialData';
 import { formatMonedaCOP, parseSalarioNumerico } from './formatters';
+import { obtenerFechaInicioLabores } from './fechaLaboralUtils';
 
 export interface CertificadoLaboralData {
   codigoVerificacion: string;
@@ -153,7 +154,7 @@ export function generarDatosCertificadoLaboral(
     salarioBasicoTexto: numeroALetrasPesos(salario),
     salarioBasicoCOP: salario,
     tipoContrato: empleado.laboral?.tipoContrato || empleado.contrato?.tipo || 'Término Indefinido',
-    fechaIngreso: empleado.laboral?.fechaIngreso || empleado.laboral?.fechaInicioContrato || '2023-01-15',
+    fechaIngreso: obtenerFechaInicioLabores(empleado, '2023-01-15'),
     motivoDestino: motivo || 'Trámite Personal',
     entidadDestino: entidadDestino?.trim() || (motivo === 'Bancario' ? 'Entidad Financiera' : 'A quien corresponda'),
     firmanteNombre,

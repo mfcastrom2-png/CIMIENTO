@@ -62,6 +62,10 @@ import {
   construirDatosPdfContratoDesdeEmpleado
 } from '../utils/contratoPdfGenerator';
 import { normalizarCodigoContratoLaboral } from '../services/vinculacionService';
+import {
+  obtenerFechaInicioLabores,
+  construirCamposFechaInicioUnificada
+} from '../utils/fechaLaboralUtils';
 
 interface ExpedienteDigitalViewProps {
   empleado: Empleado;
@@ -142,7 +146,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   // Registro de Fecha de Afiliación a Seguridad Social (Módulo de Afiliación)
   const [fechaAfiliacionInput, setFechaAfiliacionInput] = useState<string>(
-    empleado.seguridadSocial?.fechaAfiliacion || empleado.laboral?.fechaIngreso || new Date().toISOString().slice(0, 10)
+    empleado.seguridadSocial?.fechaAfiliacion || obtenerFechaInicioLabores(empleado, new Date().toISOString().slice(0, 10))
   );
   const [guardandoAfiliacion, setGuardandoAfiliacion] = useState(false);
   const [mensajeAfiliacion, setMensajeAfiliacion] = useState<string | null>(null);
@@ -236,6 +240,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const handleFinalizarVinculacion = async () => {
     const fechaHoy = new Date().toISOString();
     const fechaCorta = fechaHoy.slice(0, 10);
+    const fechaInicioUnificada = obtenerFechaInicioLabores(empleado, fechaCorta);
+    const fechasUnificadas = construirCamposFechaInicioUnificada(fechaInicioUnificada, empleado);
     const nombreOrg = empresa?.razonSocial || empresa?.nombreComercial || 'B GROUP INGENIERIA S.A.S.';
 
     const notifBienvenida: NotificacionVinculacion = {
@@ -247,7 +253,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       destinatarioTelefono: empleado.telefono,
       tipo: 'bienvenida_activa',
       asunto: `¡Bienvenido(a) a ${nombreOrg}! — Vinculación Laboral Formalizada`,
-      mensaje: `Apreciado(a) ${empleado.nombre},\n\nNos complace informarle que su proceso de vinculación laboral ha concluido exitosamente y su expediente digital ha quedado en estado ACTIVO en ${nombreOrg}.\n\n• Cargo: ${empleado.laboral?.cargoNombre || 'Colaborador'}\n• Área: ${empleado.laboral?.areaNombre || 'Área Asignada'}\n• Fecha de Ingreso: ${empleado.laboral?.fechaInicioLaboral || fechaCorta}\n• Salario Básico: $${(empleado.salarioBase || 0).toLocaleString('es-CO')} COP\n\n¡Le deseamos los mayores éxitos en sus labores profesionales!`,
+      mensaje: `Apreciado(a) ${empleado.nombre},\n\nNos complace informarle que su proceso de vinculación laboral ha concluido exitosamente y su expediente digital ha quedado en estado ACTIVO en ${nombreOrg}.\n\n• Cargo: ${empleado.laboral?.cargoNombre || 'Colaborador'}\n• Área: ${empleado.laboral?.areaNombre || 'Área Asignada'}\n• Fecha de Inicio de Labores: ${fechaInicioUnificada}\n• Salario Básico: $${(empleado.salarioBase || 0).toLocaleString('es-CO')} COP\n\n¡Le deseamos los mayores éxitos en sus labores profesionales!`,
       leido: false,
       canal: 'Correo'
     };
@@ -257,6 +263,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         fechaRegistroCandidato: fechaHoy,
         notificaciones: []
       }),
+      ...(fechasUnificadas.contratoDigital ? { contratoDigital: fechasUnificadas.contratoDigital } : {}),
       etapaActual: 'vinculado_activo' as const,
       fechaVinculacionFinalizada: fechaHoy,
       notificaciones: [notifBienvenida, ...(empleado.vinculacion?.notificaciones || [])]
@@ -266,19 +273,25 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       ...empleado,
       activo: true,
       estadoLaboral: 'Activo',
+      contrato: {
+        ...(empleado.contrato || {
+          tipo: empleado.laboral?.tipoContrato || 'Contrato a Término Indefinido',
+          fin: empleado.laboral?.fechaTerminacionContrato || '',
+          salario: String(empleado.salarioBase || 0)
+        }),
+        inicio: fechasUnificadas.contratoInicio
+      },
       laboral: {
         ...(empleado.laboral || {
           codigoInterno: empleado.documento,
-          fechaIngreso: fechaCorta,
-          fechaInicioLaboral: fechaCorta,
           tipoContrato: 'Contrato a Término Indefinido',
-          fechaInicioContrato: fechaCorta,
           jornadaLaboral: 'Tiempo completo',
           modalidadTrabajo: 'Presencial',
           lugarTrabajo: 'Bogotá D.C.',
           cargoId: empleado.cargoId,
           areaId: empleado.areaId || ''
         }),
+        ...fechasUnificadas.laboralFechas,
         estado: 'Activo'
       },
       vinculacion: vinculacionActualizada,
@@ -696,8 +709,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 <span className="text-[#18235C] font-bold">{empleado.laboral?.tipoContrato || empleado.contrato?.tipo || 'Término indefinido'}</span>
               </div>
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <span className="text-slate-500 block font-semibold">Fecha de Ingreso:</span>
-                <span className="text-slate-800 font-bold">{empleado.laboral?.fechaIngreso || empleado.contrato?.inicio || '—'}</span>
+                <span className="text-slate-500 block font-semibold">Fecha de Inicio de Labores:</span>
+                <span className="text-slate-800 font-bold">{obtenerFechaInicioLabores(empleado) || '—'}</span>
               </div>
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
                 <span className="text-slate-500 block font-semibold">Fecha de Vencimiento:</span>
@@ -1020,7 +1033,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
                 <span className="text-slate-500 block font-semibold text-[10px]">Fecha Efectiva de Afiliación:</span>
                 <span className="text-emerald-800 font-bold font-mono text-sm block">
-                  {empleado.seguridadSocial?.fechaAfiliacion || empleado.laboral?.fechaIngreso || 'Pendiente'}
+                  {empleado.seguridadSocial?.fechaAfiliacion || obtenerFechaInicioLabores(empleado) || 'Pendiente'}
                 </span>
                 <span className="text-[10px] text-slate-500">Fecha de radicación o ingreso</span>
               </div>
@@ -1259,14 +1272,20 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 {empleado.estudios?.map((est, i) => (
                   <div key={i} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#18235C] text-sm">{est.tituloObtenido}</span>
+                      <span className="font-bold text-[#18235C] text-sm">{est.tituloObtenido || est.programa || 'Formación Académica'}</span>
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
                         {est.nivelEducativo}
                       </span>
                     </div>
-                    <p className="text-slate-700 font-semibold">{est.institucion} {est.ciudad ? `· ${est.ciudad}` : ''}</p>
+                    <p className="text-slate-700 font-semibold">{est.institucion || 'Institución no especificada'} {est.ciudad ? `· ${est.ciudad}` : ''}</p>
                     <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                      <span>Período: {est.fechaInicio} al {est.fechaFin}</span>
+                      <span>
+                        {est.fechaInicio && est.fechaFin
+                          ? `Período: ${est.fechaInicio} al ${est.fechaFin}`
+                          : est.fechaGraduacion || est.fechaFin
+                          ? `Graduación / Fin: ${est.fechaGraduacion || est.fechaFin}`
+                          : `Estado: ${est.estado || 'Graduado'}`}
+                      </span>
                       {est.tarjetaProfesional && (
                         <span className="text-slate-800 font-bold">TP: {est.tarjetaProfesional}</span>
                       )}

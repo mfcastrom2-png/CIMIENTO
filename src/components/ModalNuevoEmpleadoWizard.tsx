@@ -84,6 +84,11 @@ import {
   inicializarFlujoVinculacion,
   despacharNotificacionVinculacion
 } from '../services/vinculacionService';
+import {
+  obtenerFechaInicioLabores,
+  construirCamposFechaInicioUnificada,
+  normalizarEstudiosEmpleado
+} from '../utils/fechaLaboralUtils';
 
 interface ModalNuevoEmpleadoWizardProps {
   cargos: Cargo[];
@@ -174,8 +179,11 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   const [codigoInterno, setCodigoInterno] = useState(
     empleadoAEditar?.documento || empleadoAEditar?.codigo || empleadoAEditar?.codigoInterno || ''
   );
-  const [fechaIngreso, setFechaIngreso] = useState(empleadoAEditar?.laboral?.fechaIngreso || empleadoAEditar?.contrato?.inicio || new Date().toISOString().slice(0, 10));
-  const [fechaInicioLaboral, setFechaInicioLaboral] = useState(empleadoAEditar?.laboral?.fechaInicioLaboral || fechaIngreso);
+  const fechaInicioUnificadaInicial = obtenerFechaInicioLabores(
+    empleadoAEditar,
+    new Date().toISOString().slice(0, 10)
+  );
+  const [fechaInicioLabores, setFechaInicioLabores] = useState(fechaInicioUnificadaInicial);
 
   // Parámetros legales de nómina configurados
   const parametrosNominaConfig = useMemo(() => obtenerParametrosConfigurados(), []);
@@ -234,7 +242,6 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   const [jefeInmediatoId, setJefeInmediatoId] = useState(empleadoAEditar?.laboral?.jefeInmediatoId || '');
   const [centroCostos, setCentroCostos] = useState(empleadoAEditar?.laboral?.centroCostos || 'CC-OPERACIONES');
   const [tipoContrato, setTipoContrato] = useState(empleadoAEditar?.laboral?.tipoContrato || empleadoAEditar?.contrato?.tipo || TIPOS_CONTRATO_COLOMBIA[0]);
-  const [fechaInicioContrato, setFechaInicioContrato] = useState(empleadoAEditar?.laboral?.fechaInicioContrato || empleadoAEditar?.contrato?.inicio || fechaIngreso);
   const [fechaTerminacionContrato, setFechaTerminacionContrato] = useState(empleadoAEditar?.laboral?.fechaTerminacionContrato || empleadoAEditar?.contrato?.fin || '');
 
   // Jornada laboral legal vigente: 42 horas semanales (Ley 2101)
@@ -264,7 +271,6 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   // --- PESTAÑA 4: CARGO Y ESTRUCTURA ORGANIZACIONAL ---
   const [subarea, setSubarea] = useState('Operaciones de Red FTTH');
   const [nivelJerarquico, setNivelJerarquico] = useState('Operativo / Técnico');
-  const [fechaInicioCargo, setFechaInicioCargo] = useState(fechaIngreso);
   const [historialCargos, setHistorialCargos] = useState(empleadoAEditar?.historialCargos || []);
 
   // --- PESTAÑA 5: COMPENSACIÓN (Configurado con SMMLV de parámetros iniciales de nómina) ---
@@ -331,30 +337,31 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   const [nivelRiesgoArl, setNivelRiesgoArl] = useState(empleadoAEditar?.seguridadSocial?.nivelRiesgoArl || 'V (6.960%)');
   const [cajaCompensacion, setCajaCompensacion] = useState(empleadoAEditar?.seguridadSocial?.cajaCompensacion || CCF_COLOMBIA[0]);
   const [fondoCesantias, setFondoCesantias] = useState(empleadoAEditar?.seguridadSocial?.fondoCesantias || CESANTIAS_COLOMBIA[0]);
-  const [fechaAfiliacion, setFechaAfiliacion] = useState(empleadoAEditar?.seguridadSocial?.fechaAfiliacion || fechaIngreso);
+  const [fechaAfiliacion, setFechaAfiliacion] = useState(empleadoAEditar?.seguridadSocial?.fechaAfiliacion || fechaInicioUnificadaInicial);
   const [estadoAfiliacion, setEstadoAfiliacion] = useState<'Activa' | 'En trámite' | 'Retirada'>(empleadoAEditar?.seguridadSocial?.estadoAfiliacion || 'Activa');
   const [tipoAfiliacion, setTipoAfiliacion] = useState(empleadoAEditar?.seguridadSocial?.tipoAfiliacion || 'Cotizante Dependiente');
 
   // --- PESTAÑA 7: INFORMACIÓN ACADÉMICA ---
-  const [estudios, setEstudios] = useState<EstudioAcademicoEmpleado[]>(
-    empleadoAEditar?.estudios && empleadoAEditar.estudios.length > 0
-      ? empleadoAEditar.estudios
-      : [
-          {
-            id: uid(),
-            nivelEducativo: 'Tecnólogo',
-            programa: 'Telecomunicaciones y Redes Ópticas',
-            tituloObtenido: 'Tecnólogo en Mantenimiento de Redes HFC y FTTH',
-            institucion: 'SENA Regional Bogotá',
-            ciudad: 'Bogotá D.C.',
-            fechaInicio: '2020-02-01',
-            fechaFin: '2022-11-30',
-            fechaGraduacion: '2022-12-15',
-            estado: 'Graduado',
-            tarjetaProfesional: 'TP-98234-CST'
-          }
-        ]
-  );
+  const [estudios, setEstudios] = useState<EstudioAcademicoEmpleado[]>(() => {
+    if (empleadoAEditar?.estudios && empleadoAEditar.estudios.length > 0) {
+      return normalizarEstudiosEmpleado(empleadoAEditar.estudios, uid);
+    }
+    return [
+      {
+        id: uid(),
+        nivelEducativo: 'Tecnólogo',
+        programa: '',
+        tituloObtenido: '',
+        institucion: '',
+        ciudad: 'Bogotá D.C.',
+        fechaInicio: '',
+        fechaFin: '',
+        fechaGraduacion: '',
+        estado: 'Graduado',
+        tarjetaProfesional: ''
+      }
+    ];
+  });
 
   // --- PESTAÑA 8: EXPERIENCIA LABORAL ---
   const [experiencias, setExperiencias] = useState<ExperienciaLaboralEmpleado[]>(
@@ -382,7 +389,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       return [
         {
           id: uid(),
-          fecha: fechaIngreso || new Date().toISOString().slice(0, 10),
+          fecha: fechaInicioUnificadaInicial,
           tipoExamen: 'Ingreso',
           entidadIps: 'IPS Médica Laboral del Oriente SAS',
           conceptoAptitud: 'Pendiente',
@@ -395,7 +402,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     return [
       {
         id: uid(),
-        fecha: fechaIngreso,
+        fecha: fechaInicioUnificadaInicial,
         tipoExamen: 'Ingreso',
         entidadIps: 'IPS Médica Laboral del Oriente SAS',
         conceptoAptitud: 'Apto',
@@ -418,7 +425,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   const [mostrarFormExamenSst, setMostrarFormExamenSst] = useState(false);
   const [editExamenId, setEditExamenId] = useState<string | null>(null);
   const [formExamenTipo, setFormExamenTipo] = useState<string>('Ingreso');
-  const [formExamenFecha, setFormExamenFecha] = useState<string>(fechaIngreso || new Date().toISOString().slice(0, 10));
+  const [formExamenFecha, setFormExamenFecha] = useState<string>(fechaInicioUnificadaInicial);
   const [formExamenIps, setFormExamenIps] = useState<string>('IPS Médica Laboral del Oriente SAS');
   const [formExamenConcepto, setFormExamenConcepto] = useState<string>('Apto');
   const [formExamenRecomendaciones, setFormExamenRecomendaciones] = useState<string>('Mantener higiene postural, realizar pausas activas y uso continuo de EPP.');
@@ -650,8 +657,8 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       if (validacionUnicidad.docDuplicado && !isEditing) {
         return { valido: false, error: `Paso 3 (Información Laboral): El documento/código ${docOCod} ya existe en el sistema.` };
       }
-      if (!fechaIngreso) {
-        return { valido: false, error: 'Paso 3 (Información Laboral): Debe registrar la Fecha de Ingreso oficial.' };
+      if (!fechaInicioLabores) {
+        return { valido: false, error: 'Paso 3 (Información Laboral): Debe registrar la Fecha de Inicio de Labores.' };
       }
       if (!cargoId) {
         return { valido: false, error: 'Paso 3 (Información Laboral): Debe seleccionar un Cargo institucional válido.' };
@@ -664,9 +671,6 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       }
       if (!lugarTrabajo.trim()) {
         return { valido: false, error: 'Paso 3 (Información Laboral): Debe seleccionar la Sede / Centro de Trabajo asignado.' };
-      }
-      if (!fechaInicioContrato) {
-        return { valido: false, error: 'Paso 3 (Información Laboral): Debe definir la Fecha de Inicio de Contrato.' };
       }
       return { valido: true };
     }
@@ -723,8 +727,25 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     }
 
     if (paso === 7) {
-      if (!estudios || estudios.length === 0 || !estudios[0]?.programa?.trim() || !estudios[0]?.institucion?.trim()) {
-        return { valido: false, error: 'Paso 7 (Información Académica): Debe registrar al menos un título o estudio con programa e institución.' };
+      const estudiosValidos = (estudios || []).filter(
+        est => Boolean((est.tituloObtenido?.trim() || est.programa?.trim()) && est.institucion?.trim())
+      );
+      const estudioIncompleto = (estudios || []).find(est => {
+        const tieneTitulo = Boolean(est.tituloObtenido?.trim() || est.programa?.trim());
+        const tieneInst = Boolean(est.institucion?.trim());
+        return tieneTitulo !== tieneInst;
+      });
+      if (estudioIncompleto) {
+        return {
+          valido: false,
+          error: 'Paso 7 (Información Académica): Complete tanto el Título Obtenido / Programa como la Institución Educativa en el estudio registrado.'
+        };
+      }
+      if (estudiosValidos.length === 0) {
+        return {
+          valido: false,
+          error: 'Paso 7 (Información Académica): Debe registrar al menos un estudio con Título Obtenido e Institución Educativa.'
+        };
       }
       return { valido: true };
     }
@@ -833,14 +854,9 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     }
     setCodigoInterno(codFinal);
 
-    let fIngresoFinal = fechaIngreso || new Date().toISOString().slice(0, 10);
-    if (!fechaIngreso) setFechaIngreso(fIngresoFinal);
-
-    let fInicioLaboralFinal = fechaInicioLaboral || fIngresoFinal;
-    if (!fechaInicioLaboral) setFechaInicioLaboral(fInicioLaboralFinal);
-
-    let fInicioContratoFinal = fechaInicioContrato || fIngresoFinal;
-    if (!fechaInicioContrato) setFechaInicioContrato(fInicioContratoFinal);
+    const fInicioUnificada = fechaInicioLabores || new Date().toISOString().slice(0, 10);
+    if (!fechaInicioLabores) setFechaInicioLabores(fInicioUnificada);
+    const fechasUnificadas = construirCamposFechaInicioUnificada(fInicioUnificada, empleadoAEditar);
 
     let cargoFinal = cargoId || cargosUnicos[0]?.id || 'c1';
     if (!cargoId) setCargoId(cargoFinal);
@@ -851,8 +867,8 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     let contratoFinal = tipoContrato || TIPOS_CONTRATO_COLOMBIA[0] || 'Término indefinido';
     if (!tipoContrato) setTipoContrato(contratoFinal);
 
-    if (fechaTerminacionContrato && fInicioContratoFinal && fechaTerminacionContrato < fInicioContratoFinal) {
-      setErrorValidacion('La fecha de terminación del contrato no puede ser anterior a la fecha de inicio.');
+    if (fechaTerminacionContrato && fInicioUnificada && fechaTerminacionContrato < fInicioUnificada) {
+      setErrorValidacion('La fecha de terminación del contrato no puede ser anterior a la fecha de inicio de labores.');
       setTabActual(3);
       return;
     }
@@ -891,7 +907,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
           examenesFinales = [
             {
               id: uid(),
-              fecha: fIngresoFinal,
+              fecha: fInicioUnificada,
               tipoExamen: 'Ingreso',
               entidadIps: formExamenIps || 'IPS Médica Laboral del Oriente SAS',
               conceptoAptitud: 'Pendiente',
@@ -910,6 +926,10 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         }
       }
 
+      const estudiosNormalizados = normalizarEstudiosEmpleado(estudios, uid).filter(
+        est => Boolean(est.tituloObtenido || est.programa || est.institucion)
+      );
+
       const empleadoCompleto: Empleado = {
         id: targetId,
         codigo: codFinal,
@@ -921,12 +941,12 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         telefono: celular.trim() || telefonoFijo.trim(),
         cargoId: cargoFinal,
         areaId: areaFinal,
-        formacion: estudios[0]?.tituloObtenido || 'Formación Técnica / Profesional',
+        formacion: estudiosNormalizados[0]?.tituloObtenido || estudiosNormalizados[0]?.programa || 'Formación Técnica / Profesional',
         experiencia: experiencias.map(e => `${e.cargo} en ${e.empresa}`).join(' • ') || 'Experiencia comprobada en telecomunicaciones',
         salarioBase: salarioBasico,
         contrato: {
           tipo: contratoFinal,
-          inicio: fInicioContratoFinal,
+          inicio: fechasUnificadas.contratoInicio,
           fin: fechaTerminacionContrato || '',
           salario: `$${salarioBasico.toLocaleString('es-CO')}`
         },
@@ -966,8 +986,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         },
         laboral: {
           codigoInterno: codFinal,
-          fechaIngreso: fIngresoFinal,
-          fechaInicioLaboral: fInicioLaboralFinal,
+          ...fechasUnificadas.laboralFechas,
           areaId: areaFinal,
           areaNombre: areaSeleccionada?.nombre || 'Operaciones',
           cargoId: cargoFinal,
@@ -976,7 +995,6 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
           jefeInmediatoNombre: jefeSeleccionado?.nombre || '',
           centroCostos,
           tipoContrato: contratoFinal,
-          fechaInicioContrato: fInicioContratoFinal,
           fechaTerminacionContrato: fechaTerminacionContrato || '',
           jornadaLaboral,
           modalidadTrabajo,
@@ -1008,7 +1026,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
           estadoAfiliacion,
           tipoAfiliacion
         },
-        estudios,
+        estudios: estudiosNormalizados,
         experiencias,
         sst: {
           examenesOcupacionales: examenesFinales,
@@ -1016,7 +1034,15 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
           conceptoAptitudVigente: conceptoFinal
         },
         documentos,
-        historialLaboral: historialActualizado
+        historialLaboral: historialActualizado,
+        ...(empleadoAEditar?.vinculacion
+          ? {
+              vinculacion: {
+                ...empleadoAEditar.vinculacion,
+                ...(fechasUnificadas.contratoDigital ? { contratoDigital: fechasUnificadas.contratoDigital } : {})
+              }
+            }
+          : {})
       };
 
       // Si el trabajador se registra o actualiza en estado 'Pre-selección', activar el flujo y despachar invitación por correo
@@ -1129,8 +1155,8 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
             </div>
 
             <div>
-              <span className="text-[10px] text-[#282829] uppercase font-bold block">Fecha Ingreso & Estado:</span>
-              <div className="text-[#282829]">{resumenExito.laboral?.fechaIngreso || resumenExito.contrato.inicio}</div>
+              <span className="text-[10px] text-[#282829] uppercase font-bold block">Fecha de Inicio de Labores & Estado:</span>
+              <div className="text-[#282829] font-mono font-bold">{obtenerFechaInicioLabores(resumenExito)}</div>
               <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                 {resumenExito.laboral?.estado || 'Activo'}
               </span>
@@ -1749,28 +1775,23 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                   )}
                 </div>
 
-                <div>
-                  <label className="block font-bold text-[#18235C] mb-1">Fecha de Ingreso a la Empresa *</label>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-[#18235C] mb-1">Fecha de Inicio de Labores *</label>
                   <input
                     type="date"
-                    value={fechaIngreso}
+                    value={fechaInicioLabores}
                     onChange={e => {
-                      setFechaIngreso(e.target.value);
-                      if (!fechaInicioLaboral) setFechaInicioLaboral(e.target.value);
-                      if (!fechaInicioContrato) setFechaInicioContrato(e.target.value);
+                      const nuevaFecha = e.target.value;
+                      if (!fechaAfiliacion || fechaAfiliacion === fechaInicioLabores) {
+                        setFechaAfiliacion(nuevaFecha);
+                      }
+                      setFechaInicioLabores(nuevaFecha);
                     }}
-                    className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg font-bold"
+                    className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg font-bold text-[#18235C]"
                   />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[#18235C] mb-1">Fecha de Inicio Laboral</label>
-                  <input
-                    type="date"
-                    value={fechaInicioLaboral}
-                    onChange={e => setFechaInicioLaboral(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg"
-                  />
+                  <span className="text-[10px] text-slate-500 block mt-0.5">
+                    Fecha única unificada para contrato laboral, nómina, prestaciones sociales, vacaciones y certificados.
+                  </span>
                 </div>
 
                 <div>
@@ -1928,15 +1949,6 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                   </div>
                 )}
 
-                <div>
-                  <label className="block font-bold text-[#18235C] mb-1">Fecha Inicio Contrato *</label>
-                  <input
-                    type="date"
-                    value={fechaInicioContrato}
-                    onChange={e => setFechaInicioContrato(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg font-bold"
-                  />
-                </div>
 
                 <div>
                   <label className="block font-bold text-[#18235C] mb-1">Fecha Terminación Contrato</label>
@@ -1990,7 +2002,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                             return [
                               {
                                 id: uid(),
-                                fecha: fechaIngreso || new Date().toISOString().slice(0, 10),
+                                fecha: fechaInicioLabores || new Date().toISOString().slice(0, 10),
                                 tipoExamen: 'Ingreso',
                                 entidadIps: 'IPS Médica Laboral del Oriente SAS',
                                 conceptoAptitud: 'Pendiente',
@@ -2118,13 +2130,11 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#18235C] mb-1">Fecha de Inicio en el Cargo</label>
-                  <input
-                    type="date"
-                    value={fechaInicioCargo}
-                    onChange={e => setFechaInicioCargo(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg"
-                  />
+                  <label className="block font-bold text-[#18235C] mb-1">Fecha de Inicio de Labores</label>
+                  <div className="w-full px-3 py-2 bg-slate-100 border border-[#8FA7D6] rounded-lg font-mono text-xs font-bold text-[#18235C]">
+                    {fechaInicioLabores || 'Sin definir'}
+                  </div>
+                  <span className="text-[10px] text-[#282829] block mt-0.5">Sincronizada con Información Laboral (Paso 3)</span>
                 </div>
               </div>
 
@@ -2509,6 +2519,13 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
               </div>
 
               <div className="space-y-3">
+                {estudios.length === 0 && (
+                  <div className="p-6 rounded-xl border border-dashed border-[#8FA7D6] bg-slate-50 text-center space-y-2">
+                    <GraduationCap className="w-7 h-7 text-[#18235C]/60 mx-auto" />
+                    <p className="text-xs font-bold text-[#18235C]">No hay estudios académicos agregados.</p>
+                    <p className="text-[11px] text-slate-500">Haga clic en "Agregar Estudio" para registrar su formación.</p>
+                  </div>
+                )}
                 {estudios.map((est, idx) => (
                   <div key={est.id} className="p-3.5 rounded-xl border border-[#8FA7D6] bg-slate-50 space-y-3">
                     <div className="flex items-center justify-between">
@@ -2526,7 +2543,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Nivel Educativo</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Nivel Educativo *</label>
                         <select
                           value={est.nivelEducativo}
                           onChange={e => {
@@ -2542,25 +2559,29 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Título Obtenido</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Título Obtenido / Programa *</label>
                         <input
                           type="text"
-                          placeholder="Ingeniero de Telecomunicaciones"
-                          value={est.tituloObtenido}
+                          placeholder="Ej. Ingeniero de Telecomunicaciones"
+                          value={est.tituloObtenido || est.programa || ''}
                           onChange={e => {
                             const val = e.target.value;
-                            setEstudios(prev => prev.map(x => x.id === est.id ? { ...x, tituloObtenido: val } : x));
+                            setEstudios(prev =>
+                              prev.map(x =>
+                                x.id === est.id ? { ...x, tituloObtenido: val, programa: val } : x
+                              )
+                            );
                           }}
                           className="w-full px-2.5 py-1.5 bg-white border border-[#8FA7D6] rounded text-xs"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Institución Educativa</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Institución Educativa *</label>
                         <input
                           type="text"
-                          placeholder="Universidad / SENA"
-                          value={est.institucion}
+                          placeholder="Universidad / SENA / Colegio"
+                          value={est.institucion || ''}
                           onChange={e => {
                             const val = e.target.value;
                             setEstudios(prev => prev.map(x => x.id === est.id ? { ...x, institucion: val } : x));
@@ -2583,6 +2604,19 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                           <option value="En curso">En curso</option>
                           <option value="Aplazado">Aplazado</option>
                         </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Fecha Graduación / Fin</label>
+                        <input
+                          type="date"
+                          value={est.fechaGraduacion || est.fechaFin || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setEstudios(prev => prev.map(x => x.id === est.id ? { ...x, fechaGraduacion: val, fechaFin: val } : x));
+                          }}
+                          className="w-full px-2.5 py-1.5 bg-white border border-[#8FA7D6] rounded text-xs font-mono"
+                        />
                       </div>
 
                       <div>
@@ -2816,7 +2850,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                       onClick={() => {
                         setEditExamenId(null);
                         setFormExamenTipo('Ingreso');
-                        setFormExamenFecha(fechaIngreso || new Date().toISOString().slice(0, 10));
+                        setFormExamenFecha(fechaInicioLabores || new Date().toISOString().slice(0, 10));
                         setFormExamenIps('IPS Médica Laboral del Oriente SAS');
                         setFormExamenConcepto('Apto');
                         setFormExamenRecomendaciones('Mantener higiene postural, realizar pausas activas y uso continuo de EPP.');

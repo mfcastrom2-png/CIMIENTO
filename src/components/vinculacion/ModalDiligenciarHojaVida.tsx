@@ -39,6 +39,7 @@ import {
   TALLAS_CALZADO_DOTACION
 } from '../../data/colombiaData';
 import { generarTextoNotificacionHojaVidaCompletada } from '../../services/vinculacionService';
+import { normalizarEstudiosEmpleado, obtenerFechaInicioLabores } from '../../utils/fechaLaboralUtils';
 
 interface ModalDiligenciarHojaVidaProps {
   empleado: Empleado;
@@ -131,8 +132,10 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
   );
 
   // Formación Académica (SIN datos de prueba)
-  const [estudios, setEstudios] = useState<EstudioAcademicoEmpleado[]>(
-    empleado.estudios && empleado.estudios.length > 0 ? empleado.estudios : []
+  const [estudios, setEstudios] = useState<EstudioAcademicoEmpleado[]>(() =>
+    empleado.estudios && empleado.estudios.length > 0
+      ? normalizarEstudiosEmpleado(empleado.estudios, uid)
+      : []
   );
 
   // Experiencia Laboral (SIN datos de prueba)
@@ -168,7 +171,15 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
   };
 
   const handleActualizarEstudio = (id: string, campo: keyof EstudioAcademicoEmpleado, valor: any) => {
-    setEstudios(estudios.map(e => (e.id === id ? { ...e, [campo]: valor } : e)));
+    setEstudios(prev =>
+      prev.map(e => {
+        if (e.id !== id) return e;
+        if (campo === 'tituloObtenido') {
+          return { ...e, tituloObtenido: valor, programa: valor };
+        }
+        return { ...e, [campo]: valor };
+      })
+    );
   };
 
   // Agregar nueva experiencia
@@ -251,10 +262,14 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
         notificaciones: [nuevaNotificacion, ...(empleado.vinculacion?.notificaciones || [])]
       };
 
+      const estudiosNormalizados = normalizarEstudiosEmpleado(estudios, uid).filter(
+        est => Boolean(est.tituloObtenido || est.programa || est.institucion)
+      );
+
       // Resumen de formación y experiencia
       const formacionResumen =
-        estudios.length > 0
-          ? `${estudios[0].nivelEducativo}: ${estudios[0].tituloObtenido || estudios[0].programa} (${estudios[0].institucion})`
+        estudiosNormalizados.length > 0
+          ? `${estudiosNormalizados[0].nivelEducativo}: ${estudiosNormalizados[0].tituloObtenido || estudiosNormalizados[0].programa} (${estudiosNormalizados[0].institucion})`
           : empleado.formacion || 'Formación académica registrada';
 
       const experienciaResumen =
@@ -291,7 +306,7 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
           contactoEmergenciaParentesco: contactoEmergenciaParentesco.trim(),
           contactoEmergenciaTelefono: contactoEmergenciaTelefono.trim()
         },
-        estudios,
+        estudios: estudiosNormalizados,
         experiencias,
         seguridadSocial: {
           ...(empleado.seguridadSocial || {}),
@@ -667,7 +682,7 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
                     <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-1">
                       <span className="text-[10px] text-slate-500 block font-semibold">Fecha de Afiliación Formal</span>
                       <span className="font-bold text-emerald-700 text-sm font-mono">
-                        {empleado.seguridadSocial?.fechaAfiliacion || empleado.laboral?.fechaIngreso || 'Pendiente de formalizar en módulo de afiliación'}
+                        {empleado.seguridadSocial?.fechaAfiliacion || obtenerFechaInicioLabores(empleado) || 'Pendiente de formalizar en módulo de afiliación'}
                       </span>
                     </div>
                   </div>

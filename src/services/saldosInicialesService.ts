@@ -1,4 +1,5 @@
 import { Empleado, Cargo, SaldoInicialEmpleadoNomina, NovedadNominaEmpleado } from '../types';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 
 export interface FilaErrorValidacion {
   fila: number;
@@ -537,7 +538,7 @@ export function parsearTextoCsvOClipboard(
     const nombreCompleto = (getVal(columnas, 'nombreCompleto', 1) || '').trim() || empCoincidente?.nombre || `Colaborador Doc. ${documentoRaw}`;
     const cargoNombre = (getVal(columnas, 'cargoNombre', 2) || '').trim() || empCoincidente?.laboral?.cargoNombre || empCoincidente?.cargoId || 'Colaborador';
     
-    let fechaIngreso = (getVal(columnas, 'fechaIngreso', 3) || '').trim() || empCoincidente?.laboral?.fechaIngreso || empCoincidente?.contrato?.inicio || '';
+    let fechaIngreso = (getVal(columnas, 'fechaIngreso', 3) || '').trim() || obtenerFechaInicioLabores(empCoincidente);
     if (fechaIngreso && !validarFechaYMD(fechaIngreso)) {
       advertencias.push({
         fila: numFila,
@@ -1028,7 +1029,7 @@ export function generarLotePruebaSaldos(empleados: Empleado[] = []): SaldoInicia
         documento: emp.documento || `102089241${idx}`,
         nombreCompleto: emp.nombre,
         cargoNombre: emp.laboral?.cargoNombre || emp.cargoId || 'Colaborador',
-        fechaIngreso: emp.laboral?.fechaIngreso || emp.contrato?.inicio || '2024-01-15',
+        fechaIngreso: obtenerFechaInicioLabores(emp, '2024-01-15'),
         fechaCorteSaldos: fechaCorte,
 
         salarioBasico: salarioBase,

@@ -15,6 +15,7 @@ import {
   CalculoCesantiasResult,
   CalculoVacacionesResult
 } from '../types';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 
 /**
  * PARÁMETROS LEGALES DE REFERENCIA COLOMBIA 2026
@@ -347,7 +348,8 @@ export function simularLiquidacionDefinitiva(
   const auxTransporte = incluyeAuxilioTransporte ? parametros.auxilioTransporte : 0;
   const basePrestaciones = salarioBase + auxTransporte;
 
-  const fechaIngreso = new Date(empleado.contrato.inicio);
+  const fechaInicioStr = obtenerFechaInicioLabores(empleado, new Date().toISOString().slice(0, 10));
+  const fechaIngreso = new Date(fechaInicioStr);
   const fechaRetiro = new Date(fechaRetiroStr || new Date().toISOString().slice(0, 10));
 
   const diffTime = Math.max(0, fechaRetiro.getTime() - fechaIngreso.getTime());
@@ -416,7 +418,7 @@ export function simularLiquidacionDefinitiva(
 
   return {
     empleadoId: empleado.id,
-    fechaIngreso: empleado.contrato.inicio,
+    fechaIngreso: fechaInicioStr,
     fechaRetiro: fechaRetiroStr,
     motivoRetiro,
     salarioBase,
@@ -594,8 +596,9 @@ export function calcularPrimaServiciosSemestral(
     const mesesEnSemestre = (mesActual - mesInicioSemestre) + 1;
     let diasBase = mesesEnSemestre * 30;
 
-    if (empleado.contrato.inicio) {
-      const inicioContrato = new Date(empleado.contrato.inicio);
+    const fechaInicioStr = obtenerFechaInicioLabores(empleado);
+    if (fechaInicioStr) {
+      const inicioContrato = new Date(fechaInicioStr);
       if (inicioContrato.getFullYear() === anoActual) {
         const mesInicioContrato = inicioContrato.getMonth() + 1;
         const diaInicio = Math.min(30, inicioContrato.getDate());
@@ -689,8 +692,9 @@ export function calcularCesantiasEInteresesEmpleado(
 
   // Días laborados acumulados en el año actual (máximo 360 días)
   let diasLaboradosAno = mesActual * 30;
-  if (empleado.contrato.inicio) {
-    const inicioContrato = new Date(empleado.contrato.inicio);
+  const fechaInicioStr = obtenerFechaInicioLabores(empleado);
+  if (fechaInicioStr) {
+    const inicioContrato = new Date(fechaInicioStr);
     if (inicioContrato.getFullYear() === anoActual) {
       const mesInicio = inicioContrato.getMonth() + 1;
       const diaInicio = Math.min(30, inicioContrato.getDate());
@@ -998,25 +1002,10 @@ export function calcularConsolidadoReservas(reservas: ReservaProvisionEmpleado[]
 }
 
 /**
- * Obtiene la fecha de ingreso oficial del empleado examinando sus diferentes fuentes de datos
+ * Obtiene la fecha de inicio de labores unificada del empleado examinando sus diferentes fuentes de datos
  */
 export function obtenerFechaIngresoEmpleado(empleado: Empleado): string {
-  if (empleado.laboral?.fechaIngreso && empleado.laboral.fechaIngreso.trim()) {
-    return empleado.laboral.fechaIngreso.trim();
-  }
-  if (empleado.laboral?.fechaInicioLaboral && empleado.laboral.fechaInicioLaboral.trim()) {
-    return empleado.laboral.fechaInicioLaboral.trim();
-  }
-  if (empleado.laboral?.fechaInicioContrato && empleado.laboral.fechaInicioContrato.trim()) {
-    return empleado.laboral.fechaInicioContrato.trim();
-  }
-  if (empleado.contrato?.inicio && empleado.contrato.inicio.trim()) {
-    return empleado.contrato.inicio.trim();
-  }
-  if (empleado.saldoInicial?.fechaIngreso && empleado.saldoInicial.fechaIngreso.trim()) {
-    return empleado.saldoInicial.fechaIngreso.trim();
-  }
-  return '1970-01-01';
+  return obtenerFechaInicioLabores(empleado, '1970-01-01');
 }
 
 /**

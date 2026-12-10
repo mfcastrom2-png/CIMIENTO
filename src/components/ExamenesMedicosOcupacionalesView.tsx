@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { uid } from '../data/initialData';
 import { useCompanySyncOptional } from '../context/SyncContext';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import {
   Stethoscope,
   Plus,
@@ -142,7 +143,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
         lista.push({
           examen: {
             id: `pre-${emp.id}`,
-            fecha: emp.laboral?.fechaIngreso || emp.contrato?.inicio || new Date().toISOString().slice(0, 10),
+            fecha: obtenerFechaInicioLabores(emp, new Date().toISOString().slice(0, 10)),
             tipoExamen: 'Ingreso',
             entidadIps: 'IPS Médica Laboral (Por definir)',
             conceptoAptitud: 'Pendiente',
@@ -688,7 +689,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
                   <div className="text-[11px] text-slate-600 space-y-0.5 bg-slate-50 p-2 rounded-lg">
                     <div><strong>Cargo:</strong> {cCargo?.nombre || 'Cargo Asignado'}</div>
                     <div><strong>Área:</strong> {cand.laboral?.areaNombre || cArea?.nombre || 'Operaciones'}</div>
-                    <div><strong>Fecha Ingreso Prevista:</strong> {cand.laboral?.fechaIngreso || cand.contrato?.inicio || 'Próxima'}</div>
+                    <div><strong>Inicio de Labores Previsto:</strong> {obtenerFechaInicioLabores(cand) || 'Próxima'}</div>
                     <div className="text-amber-800 font-medium">
                       <strong>Examen:</strong> {examenPendiente ? `${examenPendiente.estado || 'Programado'} (${examenPendiente.entidadIps})` : 'Sin orden registrada'}
                     </div>

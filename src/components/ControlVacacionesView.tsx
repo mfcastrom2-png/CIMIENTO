@@ -14,6 +14,7 @@ import {
   INITIAL_SOLICITUDES_VACACIONES
 } from '../data/usuariosYVotacionesData';
 import { PARAMETROS_COLOMBIA_2026 } from '../services/payrollEngine';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import {
   AlertCircle,
   AlertTriangle,
@@ -112,7 +113,7 @@ export const calcularRegistroVacaciones = (
   diasEnSolicitud: number = 0,
   ultimoPeriodo?: string
 ): ControlVacacionesEmpleado => {
-  const fechaIngreso = empleado.contrato?.inicio || '2026-01-01';
+  const fechaIngreso = obtenerFechaInicioLabores(empleado, '2026-01-01');
   const diasLaborados = calcularDiasLaborados(fechaIngreso);
 
   // Fórmula legal Art. 186 CST: (Días laborados * 15) / 360

@@ -38,6 +38,10 @@ import {
   generarTextoNotificacionContratoListo,
   despacharNotificacionVinculacion
 } from '../../services/vinculacionService';
+import {
+  obtenerFechaInicioLabores,
+  construirCamposFechaInicioUnificada
+} from '../../utils/fechaLaboralUtils';
 
 interface ModalDefinirContratoVinculacionProps {
   empleado: Empleado;
@@ -225,11 +229,20 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
 
   // 3. Condiciones y Término del Contrato
   const [tipoContrato, setTipoContrato] = useState(empleado.laboral?.tipoContrato || 'Contrato a Término Fijo');
-  const [fechaInicio, setFechaInicio] = useState(new Date().toISOString().slice(0, 10));
-  const [duracionMeses, setDuracionMeses] = useState<number>(6);
+  const fechaInicioInicial = obtenerFechaInicioLabores(empleado, new Date().toISOString().slice(0, 10));
+  const [fechaInicio, setFechaInicio] = useState(fechaInicioInicial);
+  const [duracionMeses, setDuracionMeses] = useState<number>(
+    empleado.vinculacion?.contratoDigital?.duracionMeses || 6
+  );
   const [fechaFin, setFechaFin] = useState<string>(() => {
-    const f = new Date();
-    f.setMonth(f.getMonth() + 6);
+    const existente =
+      empleado.vinculacion?.contratoDigital?.fechaFin ||
+      empleado.laboral?.fechaTerminacionContrato ||
+      empleado.contrato?.fin;
+    if (existente && existente.trim()) return existente.trim();
+    const f = new Date(fechaInicioInicial);
+    if (Number.isNaN(f.getTime())) return new Date().toISOString().slice(0, 10);
+    f.setMonth(f.getMonth() + (empleado.vinculacion?.contratoDigital?.duracionMeses || 6));
     f.setDate(f.getDate() - 1);
     return f.toISOString().slice(0, 10);
   });
@@ -361,8 +374,11 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
   const handleCambiarDuracionMeses = (meses: number) => {
     setDuracionMeses(meses);
     const inicio = new Date(fechaInicio);
-    inicio.setMonth(inicio.getMonth() + meses);
-    setFechaFin(inicio.toISOString().slice(0, 10));
+    if (!Number.isNaN(inicio.getTime())) {
+      inicio.setMonth(inicio.getMonth() + meses);
+      inicio.setDate(inicio.getDate() - 1);
+      setFechaFin(inicio.toISOString().slice(0, 10));
+    }
     const dias = calcularPeriodoPruebaAutomaticoCST(tipoContrato, meses);
     setPeriodoPruebaDias(dias);
   };
@@ -479,6 +495,8 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
         });
       }
 
+      const fechasUnificadas = construirCamposFechaInicioUnificada(fechaInicio, empleado);
+
       // Actualizar el empleado con la nueva estructura orgánica, salario y contrato
       const empleadoActualizado: Empleado = {
         ...empleado,
@@ -488,11 +506,9 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
         laboral: {
           ...(empleado.laboral || {
             codigoInterno: empleado.documento,
-            fechaIngreso: fechaInicio,
-            fechaInicioLaboral: fechaInicio,
-            fechaInicioContrato: fechaInicio,
             estado: 'Preingreso'
           }),
+          ...fechasUnificadas.laboralFechas,
           cargoId,
           cargoNombre: cargoActual?.nombre || 'Cargo Asignado',
           areaId,
@@ -500,7 +516,6 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
           jefeInmediatoId,
           jefeInmediatoNombre: jefeSeleccionado?.nombre || undefined,
           tipoContrato,
-          fechaInicioContrato: fechaInicio,
           fechaTerminacionContrato: tipoContrato.toLowerCase().includes('fijo') ? fechaFin : undefined,
           jornadaLaboral,
           modalidadTrabajo,
@@ -509,7 +524,7 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
         },
         contrato: {
           tipo: tipoContrato,
-          inicio: fechaInicio,
+          inicio: fechasUnificadas.contratoInicio,
           fin: tipoContrato.toLowerCase().includes('fijo') ? fechaFin : '',
           salario: String(salarioBasico)
         },
@@ -1081,7 +1096,18 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
                     type="date"
                     required
                     value={fechaInicio}
-                    onChange={e => setFechaInicio(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setFechaInicio(val);
+                      if (tipoContrato.toLowerCase().includes('fijo') && val) {
+                        const f = new Date(val);
+                        if (!Number.isNaN(f.getTime())) {
+                          f.setMonth(f.getMonth() + duracionMeses);
+                          f.setDate(f.getDate() - 1);
+                          setFechaFin(f.toISOString().slice(0, 10));
+                        }
+                      }
+                    }}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold"
                   />
                 </div>

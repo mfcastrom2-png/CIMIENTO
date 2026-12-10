@@ -34,6 +34,7 @@ import {
   generarCartaBienvenida,
   generarAsuntoBienvenida
 } from '../utils/notificacionesCorreo';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import {
   validarCedulaDocumentoDian,
   validarCorreoElectronicoDian
@@ -158,7 +159,7 @@ export function UsuariosView({
             cargoNombre: emp.laboral?.cargoNombre || cargoObj?.nombre || 'Colaborador',
             estado: emp.activo ? 'activo' : 'inactivo',
             ultimoAcceso: 'Nunca',
-            fechaCreacion: emp.laboral?.fechaIngreso || new Date().toISOString().split('T')[0],
+            fechaCreacion: obtenerFechaInicioLabores(emp, new Date().toISOString().split('T')[0]),
             dobleFactorHabilitado: false,
             empleadoId: emp.id,
             permisos: obtenerPermisosPorDefecto('empleado')
@@ -225,7 +226,7 @@ export function UsuariosView({
             cargoNombre: emp.laboral?.cargoNombre || cargoObj?.nombre || 'Colaborador',
             estado: emp.activo ? 'activo' : 'inactivo',
             ultimoAcceso: 'Nunca',
-            fechaCreacion: emp.laboral?.fechaIngreso || new Date().toISOString().split('T')[0],
+            fechaCreacion: obtenerFechaInicioLabores(emp, new Date().toISOString().split('T')[0]),
             dobleFactorHabilitado: false,
             empleadoId: emp.id,
             permisos: obtenerPermisosPorDefecto('empleado')

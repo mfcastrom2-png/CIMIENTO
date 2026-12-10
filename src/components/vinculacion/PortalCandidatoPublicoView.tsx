@@ -57,6 +57,7 @@ import {
   buscarCandidatoPreseleccionFB,
   guardarHojaVidaCandidatoFB
 } from '../../lib/firebase';
+import { normalizarEstudiosEmpleado } from '../../utils/fechaLaboralUtils';
 
 interface PortalCandidatoPublicoViewProps {
   empleados: Empleado[];
@@ -282,7 +283,9 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
 
   // Formación académica (SIN datos de prueba falsos)
   const [estudios, setEstudios] = useState<EstudioAcademicoEmpleado[]>(() => {
-    return candidato?.estudios && candidato.estudios.length > 0 ? candidato.estudios : [];
+    return candidato?.estudios && candidato.estudios.length > 0
+      ? normalizarEstudiosEmpleado(candidato.estudios, uid)
+      : [];
   });
 
   // Trayectoria laboral (SIN datos de prueba falsos)
@@ -329,7 +332,7 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
       );
       setContactoEmergenciaParentesco(candidato.contacto?.contactoEmergenciaParentesco || 'Familiar');
       setContactoEmergenciaTelefono(candidato.contacto?.contactoEmergenciaTelefono || '');
-      setEstudios(candidato.estudios || []);
+      setEstudios(candidato.estudios ? normalizarEstudiosEmpleado(candidato.estudios, uid) : []);
       setExperiencias(candidato.experiencias || []);
 
       if (candidato.seguridadSocial?.eps && candidato.seguridadSocial.eps !== 'Pendiente afiliación') {
@@ -379,7 +382,15 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
   };
 
   const handleUpdateEstudio = (id: string, campo: keyof EstudioAcademicoEmpleado, valor: any) => {
-    setEstudios(prev => prev.map(e => (e.id === id ? { ...e, [campo]: valor } : e)));
+    setEstudios(prev =>
+      prev.map(e => {
+        if (e.id !== id) return e;
+        if (campo === 'tituloObtenido') {
+          return { ...e, tituloObtenido: valor, programa: valor };
+        }
+        return { ...e, [campo]: valor };
+      })
+    );
   };
 
   const handleRemoveEstudio = (id: string) => {
@@ -442,8 +453,11 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
       return;
     }
 
-    if (estudios.length === 0 || !estudios[0].tituloObtenido.trim()) {
-      setErrorValidacion('Debe registrar al menos un título o estudio académico.');
+    const estudiosValidos = estudios.filter(
+      est => Boolean((est.tituloObtenido?.trim() || est.programa?.trim()) && est.institucion?.trim())
+    );
+    if (estudiosValidos.length === 0) {
+      setErrorValidacion('Debe registrar al menos un título o estudio académico con institución educativa.');
       setTabActual('estudios');
       return;
     }
@@ -488,9 +502,13 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
         ...(candidato.vinculacion?.notificaciones || [])
       ];
 
+      const estudiosNormalizados = normalizarEstudiosEmpleado(estudios, uid).filter(
+        est => Boolean(est.tituloObtenido || est.programa || est.institucion)
+      );
+
       const empleadoActualizado: Empleado = {
         ...candidato,
-        formacion: estudios[0]?.tituloObtenido || candidato.formacion,
+        formacion: estudiosNormalizados[0]?.tituloObtenido || estudiosNormalizados[0]?.programa || candidato.formacion,
         experiencia: experiencias.map(ex => `${ex.cargo} en ${ex.empresa}`).join(' • ') || candidato.experiencia,
         email: correoPersonal.trim().toLowerCase() || candidato.email,
         telefono: celular.trim() || candidato.telefono,
@@ -520,7 +538,7 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
           contactoEmergenciaParentesco: contactoEmergenciaParentesco.trim(),
           contactoEmergenciaTelefono: contactoEmergenciaTelefono.trim()
         },
-        estudios,
+        estudios: estudiosNormalizados,
         experiencias,
         seguridadSocial: {
           ...(candidato.seguridadSocial || {}),

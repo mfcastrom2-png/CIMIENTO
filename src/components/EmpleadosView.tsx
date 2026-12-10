@@ -54,6 +54,7 @@ import {
   generarCartaBienvenida,
   generarAsuntoBienvenida
 } from '../utils/notificacionesCorreo';
+import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 
 interface EmpleadosViewProps {
   empleados: Empleado[];
@@ -302,8 +303,8 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
         vA = getAreaNombre(a).toLowerCase();
         vB = getAreaNombre(b).toLowerCase();
       } else if (campoOrden === 'fechaIngreso') {
-        vA = a.laboral?.fechaIngreso || a.contrato?.inicio || '';
-        vB = b.laboral?.fechaIngreso || b.contrato?.inicio || '';
+        vA = obtenerFechaInicioLabores(a);
+        vB = obtenerFechaInicioLabores(b);
       } else if (campoOrden === 'estado') {
         vA = getEstadoNormalizado(a);
         vB = getEstadoNormalizado(b);
@@ -367,7 +368,7 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
       e.laboral?.tipoContrato || e.contrato?.tipo || '',
       e.laboral?.modalidadTrabajo || 'Presencial',
       e.compensacion?.salarioBasico || e.salarioBase || 0,
-      e.laboral?.fechaIngreso || e.contrato?.inicio || '',
+      obtenerFechaInicioLabores(e),
       getEstadoNormalizado(e),
       e.contacto?.ciudad || 'Bogotá D.C.',
       e.contacto?.correoCorporativo || e.email || '',
@@ -845,7 +846,7 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
                   className="py-3 px-3 font-bold cursor-pointer hover:bg-slate-100 transition-colors"
                 >
                   <div className="flex items-center gap-1">
-                    <span>Fecha Ingreso</span>
+                    <span>Inicio Labores</span>
                     <ArrowUpDown className="w-3 h-3 text-slate-400" />
                   </div>
                 </th>
@@ -924,9 +925,9 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
                       {emp.laboral?.tipoContrato || emp.contrato?.tipo || '—'}
                     </td>
 
-                    {/* Fecha Ingreso */}
+                    {/* Fecha de Inicio de Labores */}
                     <td className="py-2.5 px-3 font-mono text-slate-600">
-                      {emp.laboral?.fechaIngreso || emp.contrato?.inicio || '—'}
+                      {obtenerFechaInicioLabores(emp) || '—'}
                     </td>
 
                     {/* Estado */}

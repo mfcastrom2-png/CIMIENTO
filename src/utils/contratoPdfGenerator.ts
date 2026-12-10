@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Empleado, ConfiguracionEmpresa } from '../types';
 import { normalizarCodigoContratoLaboral } from '../services/vinculacionService';
 import { construirJsonQrDocumentoPdf } from '../services/verificacionCertificadosService';
+import { obtenerFechaInicioLabores } from './fechaLaboralUtils';
 
 export interface DatosPdfContratoLaboral {
   codigoContrato: string;
@@ -154,11 +155,10 @@ export function construirDatosPdfContratoDesdeEmpleado(
 
   const codigoContrato = normalizarCodigoContratoLaboral(contrato?.codigoContrato);
 
-  const fechaInicioRaw =
-    contrato?.fechaInicio ||
-    empleado.laboral?.fechaInicioContrato ||
-    empleado.laboral?.fechaIngreso ||
-    new Date().toISOString().slice(0, 10);
+  const fechaInicioRaw = obtenerFechaInicioLabores(
+    empleado,
+    new Date().toISOString().slice(0, 10)
+  );
 
   const duracionMeses = Number(contrato?.duracionMeses || 6);
   const fechaFinRaw =

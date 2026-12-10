@@ -44,6 +44,7 @@ import {
   normalizarCodigoContratoLaboral
 } from '../../services/vinculacionService';
 import { registrarCertificadoEmitido } from '../../services/verificacionCertificadosService';
+import { obtenerFechaInicioLabores } from '../../utils/fechaLaboralUtils';
 
 interface ModalFirmaContratoLaboralProps {
   empleado: Empleado;
@@ -557,7 +558,7 @@ export const ModalFirmaContratoLaboral: React.FC<ModalFirmaContratoLaboralProps>
   const salarioVal = contrato?.salarioBasico || empleado.salarioBase || 1423500;
   const codigoContrato = normalizarCodigoContratoLaboral(contrato?.codigoContrato);
 
-  const fechaInicioRaw = contrato?.fechaInicio || new Date().toISOString().slice(0, 10);
+  const fechaInicioRaw = obtenerFechaInicioLabores(empleado, new Date().toISOString().slice(0, 10));
   const duracionMeses = contrato?.duracionMeses || 6;
   
   // Calcular fecha de fin si no viene
