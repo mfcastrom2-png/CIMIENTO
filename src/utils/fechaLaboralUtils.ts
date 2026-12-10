@@ -78,12 +78,19 @@ export function normalizarEstudiosEmpleado(
 ): EstudioAcademicoEmpleado[] {
   if (!Array.isArray(estudios)) return [];
 
+  const idsUsados = new Set<string>();
+
   return estudios.map(est => {
     const titulo = (est.tituloObtenido || est.programa || '').trim();
     const programa = (est.programa || est.tituloObtenido || '').trim();
+    let idUnico = est.id && typeof est.id === 'string' && est.id.trim() ? est.id.trim() : generarId();
+    while (idsUsados.has(idUnico)) {
+      idUnico = generarId();
+    }
+    idsUsados.add(idUnico);
 
     return {
-      id: est.id || generarId(),
+      id: idUnico,
       nivelEducativo: est.nivelEducativo || 'Técnico',
       programa,
       tituloObtenido: titulo,

@@ -141,12 +141,23 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   const [resumenExito, setResumenExito] = useState<Empleado | null>(null);
 
   // --- PESTAÑA 1: IDENTIFICACIÓN ---
+  const tokensNombreEditar = (empleadoAEditar?.nombre || '').trim().split(/\s+/).filter(Boolean);
+  const fallbackPrimerNombre = tokensNombreEditar[0] || '';
+  const fallbackSegundoNombre = tokensNombreEditar.length >= 3 ? tokensNombreEditar[1] : '';
+  const fallbackPrimerApellido =
+    tokensNombreEditar.length === 2
+      ? tokensNombreEditar[1]
+      : tokensNombreEditar.length >= 3
+      ? tokensNombreEditar[2]
+      : '';
+  const fallbackSegundoApellido = tokensNombreEditar.length >= 4 ? tokensNombreEditar.slice(3).join(' ') : '';
+
   const [tipoDocumento, setTipoDocumento] = useState(empleadoAEditar?.persona?.tipoDocumento || empleadoAEditar?.tipoDocumento || 'CC');
   const [numeroDocumento, setNumeroDocumento] = useState(empleadoAEditar?.documento || '');
-  const [primerNombre, setPrimerNombre] = useState(empleadoAEditar?.persona?.primerNombre || empleadoAEditar?.nombre.split(' ')[0] || '');
-  const [segundoNombre, setSegundoNombre] = useState(empleadoAEditar?.persona?.segundoNombre || (empleadoAEditar?.nombre.split(' ').length > 2 ? empleadoAEditar?.nombre.split(' ')[1] : ''));
-  const [primerApellido, setPrimerApellido] = useState(empleadoAEditar?.persona?.primerApellido || (empleadoAEditar?.nombre.split(' ').length > 1 ? empleadoAEditar?.nombre.split(' ').slice(-2, -1)[0] : ''));
-  const [segundoApellido, setSegundoApellido] = useState(empleadoAEditar?.persona?.segundoApellido || (empleadoAEditar?.nombre.split(' ').length > 2 ? empleadoAEditar?.nombre.split(' ').slice(-1)[0] : ''));
+  const [primerNombre, setPrimerNombre] = useState(empleadoAEditar?.persona?.primerNombre || fallbackPrimerNombre);
+  const [segundoNombre, setSegundoNombre] = useState(empleadoAEditar?.persona?.segundoNombre ?? fallbackSegundoNombre);
+  const [primerApellido, setPrimerApellido] = useState(empleadoAEditar?.persona?.primerApellido || fallbackPrimerApellido);
+  const [segundoApellido, setSegundoApellido] = useState(empleadoAEditar?.persona?.segundoApellido ?? fallbackSegundoApellido);
   const [fechaNacimiento, setFechaNacimiento] = useState(empleadoAEditar?.persona?.fechaNacimiento || '1995-01-01');
   const [lugarNacimiento, setLugarNacimiento] = useState(empleadoAEditar?.persona?.lugarNacimiento || 'Bogotá D.C.');
   const [nacionalidad, setNacionalidad] = useState(empleadoAEditar?.persona?.nacionalidad || 'Colombiana');
@@ -364,20 +375,10 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   });
 
   // --- PESTAÑA 8: EXPERIENCIA LABORAL ---
-  const [experiencias, setExperiencias] = useState<ExperienciaLaboralEmpleado[]>(
+  const [experiencias, setExperiencias] = useState<ExperienciaLaboralEmpleado[]>(() =>
     empleadoAEditar?.experiencias && empleadoAEditar.experiencias.length > 0
       ? empleadoAEditar.experiencias
-      : [
-          {
-            id: uid(),
-            empresa: 'Soluciones Integrales de Conectividad SAS',
-            cargo: 'Técnico de Cuadrilla FTTH',
-            fechaIngreso: '2023-01-15',
-            fechaRetiro: '2025-12-20',
-            mesesExperiencia: 35,
-            funcionesPrincipales: 'Instalación de acometidas de fibra óptica monomodo, fusión en NAP y manejo de OTDR y medidor de potencia.'
-          }
-        ]
+      : []
   );
 
   // --- PESTAÑA 9: INFORMACIÓN SST ---
@@ -508,32 +509,33 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   };
 
   // --- PESTAÑA 10: DOCUMENTOS DEL EXPEDIENTE ---
-  const [documentos, setDocumentos] = useState<DocumentoExpedienteEmpleado[]>(
-    empleadoAEditar?.documentos && empleadoAEditar.documentos.length > 0
-      ? empleadoAEditar.documentos
-      : [
-          {
-            id: uid(),
-            tipoDocumento: 'Documento de Identidad',
-            nombreArchivo: `Cedula_${numeroDocumento || 'Colaborador'}.pdf`,
-            fechaCarga: new Date().toISOString().slice(0, 10),
-            usuarioCarga: currentUser?.nombre || 'Administrador GH',
-            urlArchivo: '#',
-            estado: 'Vigente',
-            observaciones: 'Copia ampliada al 150% verificada con Registraduría'
-          },
-          {
-            id: uid(),
-            tipoDocumento: 'Contrato Laboral',
-            nombreArchivo: `Contrato_${codigoInterno}.pdf`,
-            fechaCarga: new Date().toISOString().slice(0, 10),
-            usuarioCarga: currentUser?.nombre || 'Administrador GH',
-            urlArchivo: '#',
-            estado: 'Vigente',
-            observaciones: 'Firmado digitalmente con constancia de recepción'
-          }
-        ]
-  );
+  const [documentos, setDocumentos] = useState<DocumentoExpedienteEmpleado[]>(() => {
+    if (empleadoAEditar) {
+      return empleadoAEditar.documentos || [];
+    }
+    return [
+      {
+        id: uid(),
+        tipoDocumento: 'Documento de Identidad',
+        nombreArchivo: `Cedula_${numeroDocumento || 'Colaborador'}.pdf`,
+        fechaCarga: new Date().toISOString().slice(0, 10),
+        usuarioCarga: currentUser?.nombre || 'Administrador GH',
+        urlArchivo: '#',
+        estado: 'Vigente',
+        observaciones: 'Copia ampliada al 150% verificada con Registraduría'
+      },
+      {
+        id: uid(),
+        tipoDocumento: 'Contrato Laboral',
+        nombreArchivo: `Contrato_${codigoInterno}.pdf`,
+        fechaCarga: new Date().toISOString().slice(0, 10),
+        usuarioCarga: currentUser?.nombre || 'Administrador GH',
+        urlArchivo: '#',
+        estado: 'Vigente',
+        observaciones: 'Firmado digitalmente con constancia de recepción'
+      }
+    ];
+  });
 
   // Nuevo documento temporal
   const [nuevoDocTipo, setNuevoDocTipo] = useState(TIPOS_DOCUMENTOS_EXPEDIENTE[0]);
@@ -600,8 +602,32 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     { num: 10, label: 'Expediente Documental', icon: FileText }
   ];
 
-  // Validación exhaustiva por paso del expediente para bloquear avances incompletos
+  // Validación por paso (estricta solo para creación de campos críticos; en edición permite actualizar cualquier módulo sin bloquear por vacíos en otras secciones)
   const validarPaso = (paso: number): { valido: boolean; error?: string } => {
+    if (isEditing) {
+      if (paso === 1) {
+        if (!primerNombre.trim()) {
+          return { valido: false, error: 'Paso 1 (Identificación): El Primer Nombre del colaborador no puede estar vacío.' };
+        }
+        if (!(numeroDocumento || '').trim()) {
+          return { valido: false, error: 'Paso 1 (Identificación): El número de documento es obligatorio.' };
+        }
+        if (validacionUnicidad.docDuplicado) {
+          return {
+            valido: false,
+            error: `Paso 1 (Identificación): El documento ${numeroDocumento} ya pertenece a ${validacionUnicidad.empleadoDocDuplicado?.nombre}.`
+          };
+        }
+      }
+      if (paso === 3 && fechaTerminacionContrato && fechaInicioLabores && fechaTerminacionContrato < fechaInicioLabores) {
+        return {
+          valido: false,
+          error: 'Paso 3 (Información Laboral): La fecha de terminación del contrato no puede ser anterior a la fecha de inicio de labores.'
+        };
+      }
+      return { valido: true };
+    }
+
     if (paso === 1) {
       if (!primerNombre.trim()) {
         return { valido: false, error: 'Paso 1 (Identificación): Debe ingresar el Primer Nombre del colaborador.' };
@@ -619,32 +645,11 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     }
 
     if (paso === 2) {
-      if (!direccion.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): Debe ingresar la Dirección de Residencia.' };
-      }
-      if (!departamento.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): Debe indicar el Departamento de residencia.' };
-      }
-      if (!ciudad.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): Debe indicar la Ciudad o Municipio.' };
-      }
-      if (!celular.trim() && !telefonoFijo.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): Debe ingresar al menos un número de teléfono o celular.' };
-      }
       if (correoCorporativo.trim() && !validacionDian.correoCorporativo.esValido) {
         return { valido: false, error: `Paso 2 (Contacto - DIAN): ${validacionDian.correoCorporativo.mensaje}` };
       }
       if (correoPersonal.trim() && !validacionDian.correoPersonal.esValido) {
         return { valido: false, error: `Paso 2 (Contacto - DIAN): ${validacionDian.correoPersonal.mensaje}` };
-      }
-      if (!contactoEmergenciaNombre.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): El Nombre del Contacto de Emergencia es obligatorio para el SG-SST.' };
-      }
-      if (!contactoEmergenciaParentesco.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): El Parentesco del Contacto de Emergencia es obligatorio.' };
-      }
-      if (!contactoEmergenciaTelefono.trim()) {
-        return { valido: false, error: 'Paso 2 (Contacto & Residencia): El Teléfono del Contacto de Emergencia es obligatorio.' };
       }
       return { valido: true };
     }
@@ -654,7 +659,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       if (!docOCod) {
         return { valido: false, error: 'Paso 3 (Información Laboral): Debe ingresar el Documento de Identidad en el Paso 1 para establecer el Código de Empleado.' };
       }
-      if (validacionUnicidad.docDuplicado && !isEditing) {
+      if (validacionUnicidad.docDuplicado) {
         return { valido: false, error: `Paso 3 (Información Laboral): El documento/código ${docOCod} ya existe en el sistema.` };
       }
       if (!fechaInicioLabores) {
@@ -672,18 +677,8 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       if (!lugarTrabajo.trim()) {
         return { valido: false, error: 'Paso 3 (Información Laboral): Debe seleccionar la Sede / Centro de Trabajo asignado.' };
       }
-      return { valido: true };
-    }
-
-    if (paso === 4) {
-      if (!cargoId) {
-        return { valido: false, error: 'Paso 4 (Estructura & Cargo): El expediente requiere un Cargo Orgánico asignado.' };
-      }
-      if (!areaId) {
-        return { valido: false, error: 'Paso 4 (Estructura & Cargo): El expediente requiere un Área Orgánica asignada.' };
-      }
-      if (!nivelJerarquico) {
-        return { valido: false, error: 'Paso 4 (Estructura & Cargo): Debe definir el Nivel Jerárquico del puesto.' };
+      if (fechaTerminacionContrato && fechaInicioLabores && fechaTerminacionContrato < fechaInicioLabores) {
+        return { valido: false, error: 'Paso 3 (Información Laboral): La fecha de terminación del contrato no puede ser anterior a la fecha de inicio de labores.' };
       }
       return { valido: true };
     }
@@ -692,74 +687,8 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       if (!salarioBasico || salarioBasico <= 0) {
         return { valido: false, error: 'Paso 5 (Compensación): El Salario Básico Mensual debe ser mayor a cero.' };
       }
-      if (!validacionDian.salario.esValido) {
+      if (!esContratoSinNominaLaboral(tipoContrato) && !validacionDian.salario.esValido) {
         return { valido: false, error: `Paso 5 (Compensación - Estándar CST/DIAN): ${validacionDian.salario.mensaje}` };
-      }
-      if (!tipoSalario) {
-        return { valido: false, error: 'Paso 5 (Compensación): Debe definir el Tipo de Salario.' };
-      }
-      if (!periodicidadPago) {
-        return { valido: false, error: 'Paso 5 (Compensación): Debe definir la Periodicidad de Pago.' };
-      }
-      if (formaPago === 'Transferencia bancaria' && !numeroCuenta.trim()) {
-        return { valido: false, error: 'Paso 5 (Compensación): Ingrese el Número de Cuenta bancaria para la dispersión de nómina.' };
-      }
-      return { valido: true };
-    }
-
-    if (paso === 6) {
-      if (!eps.trim()) {
-        return { valido: false, error: 'Paso 6 (Seguridad Social): Debe indicar la EPS de afiliación en salud.' };
-      }
-      if (!fondoPensiones.trim()) {
-        return { valido: false, error: 'Paso 6 (Seguridad Social): Debe indicar el Fondo de Pensiones (AFP).' };
-      }
-      if (!arl.trim()) {
-        return { valido: false, error: 'Paso 6 (Seguridad Social): Debe indicar la Administradora de Riesgos Laborales (ARL).' };
-      }
-      if (!cajaCompensacion.trim()) {
-        return { valido: false, error: 'Paso 6 (Seguridad Social): Debe indicar la Caja de Compensación Familiar.' };
-      }
-      if (!fondoCesantias.trim()) {
-        return { valido: false, error: 'Paso 6 (Seguridad Social): Debe indicar el Fondo Administrador de Cesantías.' };
-      }
-      return { valido: true };
-    }
-
-    if (paso === 7) {
-      const estudiosValidos = (estudios || []).filter(
-        est => Boolean((est.tituloObtenido?.trim() || est.programa?.trim()) && est.institucion?.trim())
-      );
-      const estudioIncompleto = (estudios || []).find(est => {
-        const tieneTitulo = Boolean(est.tituloObtenido?.trim() || est.programa?.trim());
-        const tieneInst = Boolean(est.institucion?.trim());
-        return tieneTitulo !== tieneInst;
-      });
-      if (estudioIncompleto) {
-        return {
-          valido: false,
-          error: 'Paso 7 (Información Académica): Complete tanto el Título Obtenido / Programa como la Institución Educativa en el estudio registrado.'
-        };
-      }
-      if (estudiosValidos.length === 0) {
-        return {
-          valido: false,
-          error: 'Paso 7 (Información Académica): Debe registrar al menos un estudio con Título Obtenido e Institución Educativa.'
-        };
-      }
-      return { valido: true };
-    }
-
-    if (paso === 8) {
-      if (!experiencias || experiencias.length === 0 || !experiencias[0]?.empresa?.trim() || !experiencias[0]?.cargo?.trim()) {
-        return { valido: false, error: 'Paso 8 (Experiencia Laboral): Debe registrar la experiencia previa con nombre de empresa y cargo desempeñado.' };
-      }
-      return { valido: true };
-    }
-
-    if (paso === 9) {
-      if (!conceptoAptitudVigente) {
-        return { valido: false, error: 'Paso 9 (Seguridad & Salud SST): Debe definir el Concepto Médico de Aptitud Laboral.' };
       }
       return { valido: true };
     }
@@ -767,27 +696,16 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     return { valido: true };
   };
 
+  // Navegación libre entre las 10 pestañas para no bloquear la edición de cualquier módulo
   const handleIntentarCambiarTab = (nuevoTab: number) => {
     setErrorValidacion(null);
-    if (nuevoTab <= tabActual) {
-      setTabActual(nuevoTab);
-      return;
-    }
-    for (let p = 1; p < nuevoTab; p++) {
-      const res = validarPaso(p);
-      if (!res.valido) {
-        setErrorValidacion(res.error || `Complete todos los datos obligatorios del Paso ${p} antes de avanzar.`);
-        setTabActual(p);
-        return;
-      }
-    }
     setTabActual(nuevoTab);
   };
 
   const handleSiguiente = () => {
     const res = validarPaso(tabActual);
     if (!res.valido) {
-      setErrorValidacion(res.error || 'Por favor diligencie todos los campos requeridos antes de continuar.');
+      setErrorValidacion(res.error || 'Por favor revise los datos obligatorios del paso actual antes de continuar.');
       return;
     }
     setErrorValidacion(null);
@@ -801,13 +719,25 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     }
     setErrorValidacion(null);
 
-    // Validar rigurosamente todos los pasos antes de guardar
-    for (let p = 1; p <= 9; p++) {
-      const res = validarPaso(p);
-      if (!res.valido) {
-        setErrorValidacion(res.error || `Complete todos los campos obligatorios del Paso ${p}.`);
-        setTabActual(p);
-        return;
+    if (isEditing) {
+      // En modificación de expediente: validar solo integridad crítica sin exigir diligenciamiento de otras secciones vacías
+      for (const pasoCritico of [1, 3]) {
+        const res = validarPaso(pasoCritico);
+        if (!res.valido) {
+          setErrorValidacion(res.error || `Revise los datos obligatorios del Paso ${pasoCritico}.`);
+          setTabActual(pasoCritico);
+          return;
+        }
+      }
+    } else {
+      // En creación de nuevo empleado: validar pasos esenciales (identificación, vinculación laboral y compensación)
+      for (const pasoEsencial of [1, 2, 3, 5]) {
+        const res = validarPaso(pasoEsencial);
+        if (!res.valido) {
+          setErrorValidacion(res.error || `Complete los datos obligatorios del Paso ${pasoEsencial}.`);
+          setTabActual(pasoEsencial);
+          return;
+        }
       }
     }
 
@@ -927,7 +857,16 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       }
 
       const estudiosNormalizados = normalizarEstudiosEmpleado(estudios, uid).filter(
-        est => Boolean(est.tituloObtenido || est.programa || est.institucion)
+        est => Boolean(
+          est.tituloObtenido?.trim() ||
+          est.programa?.trim() ||
+          est.institucion?.trim() ||
+          est.tarjetaProfesional?.trim()
+        )
+      );
+
+      const experienciasLimpias = (experiencias || []).filter(exp =>
+        Boolean(exp.empresa?.trim() || exp.cargo?.trim() || exp.funcionesPrincipales?.trim())
       );
 
       const empleadoCompleto: Empleado = {
@@ -941,8 +880,20 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         telefono: celular.trim() || telefonoFijo.trim(),
         cargoId: cargoFinal,
         areaId: areaFinal,
-        formacion: estudiosNormalizados[0]?.tituloObtenido || estudiosNormalizados[0]?.programa || 'Formación Técnica / Profesional',
-        experiencia: experiencias.map(e => `${e.cargo} en ${e.empresa}`).join(' • ') || 'Experiencia comprobada en telecomunicaciones',
+        formacion:
+          estudiosNormalizados[0]?.tituloObtenido ||
+          estudiosNormalizados[0]?.programa ||
+          estudiosNormalizados[0]?.institucion ||
+          (estudiosNormalizados.length > 0 ? estudiosNormalizados[0].nivelEducativo : undefined) ||
+          empleadoAEditar?.formacion ||
+          'Formación Técnica / Profesional',
+        experiencia:
+          experienciasLimpias
+            .map(e => [e.cargo, e.empresa].filter(Boolean).join(' en '))
+            .filter(Boolean)
+            .join(' • ') ||
+          empleadoAEditar?.experiencia ||
+          'Sin experiencia previa registrada',
         salarioBase: salarioBasico,
         contrato: {
           tipo: contratoFinal,
@@ -1027,7 +978,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
           tipoAfiliacion
         },
         estudios: estudiosNormalizados,
-        experiencias,
+        experiencias: experienciasLimpias,
         sst: {
           examenesOcupacionales: examenesFinales,
           restriccionesActivas,
@@ -2520,30 +2471,51 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
               <div className="space-y-3">
                 {estudios.length === 0 && (
-                  <div className="p-6 rounded-xl border border-dashed border-[#8FA7D6] bg-slate-50 text-center space-y-2">
+                  <div className="p-6 rounded-xl border border-dashed border-[#8FA7D6] bg-slate-50 text-center space-y-2.5">
                     <GraduationCap className="w-7 h-7 text-[#18235C]/60 mx-auto" />
                     <p className="text-xs font-bold text-[#18235C]">No hay estudios académicos agregados.</p>
-                    <p className="text-[11px] text-slate-500">Haga clic en "Agregar Estudio" para registrar su formación.</p>
+                    <p className="text-[11px] text-slate-500">Haga clic en "Agregar Estudio" para registrar su formación académica.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEstudios([
+                          {
+                            id: uid(),
+                            nivelEducativo: 'Profesional',
+                            programa: '',
+                            tituloObtenido: '',
+                            institucion: '',
+                            fechaInicio: '',
+                            fechaFin: '',
+                            estado: 'Graduado'
+                          }
+                        ]);
+                      }}
+                      className="px-3.5 py-1.5 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                      <span>Agregar Estudio</span>
+                    </button>
                   </div>
                 )}
                 {estudios.map((est, idx) => (
                   <div key={est.id} className="p-3.5 rounded-xl border border-[#8FA7D6] bg-slate-50 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-[#18235C]">Estudio #{idx + 1}</span>
-                      {estudios.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setEstudios(prev => prev.filter(x => x.id !== est.id))}
-                          className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEstudios(prev => prev.filter(x => x.id !== est.id))}
+                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+                        title="Eliminar este estudio"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar</span>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Nivel Educativo *</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Nivel Educativo</label>
                         <select
                           value={est.nivelEducativo}
                           onChange={e => {
@@ -2559,7 +2531,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Título Obtenido / Programa *</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Título Obtenido / Programa</label>
                         <input
                           type="text"
                           placeholder="Ej. Ingeniero de Telecomunicaciones"
@@ -2577,7 +2549,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Institución Educativa *</label>
+                        <label className="block text-[11px] font-bold text-[#18235C] mb-1">Institución Educativa</label>
                         <input
                           type="text"
                           placeholder="Universidad / SENA / Colegio"
@@ -2677,21 +2649,47 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
               </div>
 
               <div className="space-y-3">
+                {experiencias.length === 0 && (
+                  <div className="p-6 rounded-xl border border-dashed border-[#8FA7D6] bg-slate-50 text-center space-y-2.5">
+                    <History className="w-7 h-7 text-[#18235C]/60 mx-auto" />
+                    <p className="text-xs font-bold text-[#18235C]">No hay experiencias laborales previas registradas.</p>
+                    <p className="text-[11px] text-slate-500">Si el colaborador cuenta con experiencia previa, haga clic en "Agregar Experiencia".</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExperiencias([
+                          {
+                            id: uid(),
+                            empresa: '',
+                            cargo: '',
+                            fechaIngreso: '',
+                            fechaRetiro: '',
+                            funcionesPrincipales: ''
+                          }
+                        ]);
+                      }}
+                      className="px-3.5 py-1.5 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                      <span>Agregar Experiencia</span>
+                    </button>
+                  </div>
+                )}
                 {experiencias.map((exp, idx) => (
                   <div key={exp.id} className="p-3.5 rounded-xl border border-[#8FA7D6] bg-slate-50 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-[#18235C]">
                         Experiencia #{idx + 1} — {exp.mesesExperiencia ? `${Math.floor(exp.mesesExperiencia / 12)} años y ${exp.mesesExperiencia % 12} meses` : 'En cálculo'}
                       </span>
-                      {experiencias.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setExperiencias(prev => prev.filter(x => x.id !== exp.id))}
-                          className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setExperiencias(prev => prev.filter(x => x.id !== exp.id))}
+                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+                        title="Eliminar esta experiencia"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar</span>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">

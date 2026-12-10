@@ -815,7 +815,7 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
           </div>
         ) : (
           /* MODO FORMULARIO: PRE-SELECCIÓN O EDICIÓN HABILITADA */
-          <form onSubmit={handleGuardarFinal} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs text-slate-700">
+          <form noValidate onSubmit={handleGuardarFinal} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs text-slate-700">
             {errorValidacion && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />

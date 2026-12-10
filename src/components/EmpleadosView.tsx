@@ -491,6 +491,110 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
     );
   }
 
+  const renderModalesCompartidos = () => (
+    <>
+      {/* Modal Wizard: Nuevo Empleado / Editar Empleado (10 Pestañas) */}
+      {wizardOpen && (
+        <ModalNuevoEmpleadoWizard
+          key={empleadoAEditar?.id || 'nuevo'}
+          cargos={cargosUnicos}
+          empleados={empleados}
+          empresa={empresa}
+          centrosTrabajo={centrosTrabajo || empresa?.centrosTrabajo}
+          areas={areas}
+          procesos={procesos}
+          currentUser={currentUser}
+          empleadoAEditar={empleadoAEditar}
+          onClose={() => {
+            setWizardOpen(false);
+            setEmpleadoAEditar(null);
+          }}
+          onVerExpediente={(id) => {
+            setSelectedEmpleadoId(id);
+            setWizardOpen(false);
+            setEmpleadoAEditar(null);
+          }}
+          onGuardar={async (empleadoGuardado, opciones) => {
+            if (empleadoAEditar) {
+              if (onUpdateEmpleado) {
+                await onUpdateEmpleado(empleadoGuardado);
+              }
+            } else {
+              const res = await onAddEmpleado(empleadoGuardado, opciones);
+              if (res && res.usuarioCreado) {
+                setComprobanteData({
+                  usuario: res.usuarioCreado,
+                  passwordTemporal: res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*',
+                  asunto: generarAsuntoBienvenida(res.usuarioCreado),
+                  cuerpo: generarCartaBienvenida(res.usuarioCreado, res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*'),
+                  fechaEnvio: new Date().toLocaleString('es-CO'),
+                  resultadoFirebase: res.resultadoEnvio
+                });
+              }
+            }
+          }}
+        />
+      )}
+
+      {/* Modal: Registrar Nuevo Candidato (Flujo de Vinculación y Pre-selección) */}
+      {modalCandidatoOpen && (
+        <ModalNuevoCandidatoVinculacion
+          cargos={cargosUnicos}
+          empresa={empresa}
+          onClose={() => setModalCandidatoOpen(false)}
+          onCandidatoCreado={async (nuevoCandidato) => {
+            if (onAddEmpleado) {
+              await onAddEmpleado(nuevoCandidato, { crearUsuario: false });
+            }
+            setModalCandidatoOpen(false);
+            // Abrir directamente el expediente del candidato para continuar el flujo de vinculación
+            setSelectedEmpleadoId(nuevoCandidato.id);
+            setInitialExpedienteTab('general');
+          }}
+        />
+      )}
+
+      {/* Modal Gestión de Estado Laboral */}
+      {empleadoParaGestionarEstado && (
+        <ModalGestionEstadoEmpleado
+          empleado={empleadoParaGestionarEstado}
+          cargoNombre={getCargoNombre(empleadoParaGestionarEstado.cargoId)}
+          currentUser={currentUser}
+          onClose={() => setEmpleadoParaGestionarEstado(null)}
+          onGuardar={async (empleadoActualizado) => {
+            if (onUpdateEmpleado) {
+              await onUpdateEmpleado(empleadoActualizado);
+            }
+          }}
+        />
+      )}
+
+      {/* Modal Eliminación de Expediente */}
+      {empleadoParaEliminar && (
+        <ModalEliminarEmpleado
+          empleado={empleadoParaEliminar}
+          onClose={() => setEmpleadoParaEliminar(null)}
+          onConfirmar={async (id) => {
+            if (onDeleteEmpleado) {
+              await onDeleteEmpleado(id);
+              if (selectedEmpleadoId === id) {
+                setSelectedEmpleadoId(null);
+              }
+            }
+          }}
+        />
+      )}
+
+      {/* Modal Comprobante y Envío de Bienvenida */}
+      {comprobanteData && (
+        <ComprobanteNotificacionModal
+          data={comprobanteData}
+          onClose={() => setComprobanteData(null)}
+        />
+      )}
+    </>
+  );
+
   // Si hay un empleado seleccionado (vista administrador), mostramos su expediente digital completo
   const currentEmpleadoSeleccionado = empleados.find(e => e.id === selectedEmpleadoId);
   if (currentEmpleadoSeleccionado) {
@@ -501,29 +605,32 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
     );
 
     return (
-      <ExpedienteDigitalView
-        empleado={currentEmpleadoSeleccionado}
-        cargos={cargosUnicos}
-        empresa={empresa}
-        centrosTrabajo={centrosTrabajo || empresa?.centrosTrabajo}
-        areas={areas}
-        procesos={procesos}
-        empleados={empleados}
-        currentUser={currentUser}
-        solicitudes={solicitudes.filter(s => s.empleadoId === currentEmpleadoSeleccionado.id)}
-        evaluaciones={evaluaciones.filter(ev => ev.empleadoId === currentEmpleadoSeleccionado.id)}
-        onVolver={() => setSelectedEmpleadoId(null)}
-        onEditar={(emp) => {
-          setEmpleadoAEditar(emp);
-          setWizardOpen(true);
-        }}
-        onGestionarEstado={(emp) => setEmpleadoParaGestionarEstado(emp)}
-        onEliminar={(emp) => setEmpleadoParaEliminar(emp)}
-        onActualizarEmpleado={onUpdateEmpleado}
-        usuarioVinculado={usuarioVinculado}
-        initialTab={initialExpedienteTab}
-        isSuperAdmin={canManageEmployees}
-      />
+      <>
+        <ExpedienteDigitalView
+          empleado={currentEmpleadoSeleccionado}
+          cargos={cargosUnicos}
+          empresa={empresa}
+          centrosTrabajo={centrosTrabajo || empresa?.centrosTrabajo}
+          areas={areas}
+          procesos={procesos}
+          empleados={empleados}
+          currentUser={currentUser}
+          solicitudes={solicitudes.filter(s => s.empleadoId === currentEmpleadoSeleccionado.id)}
+          evaluaciones={evaluaciones.filter(ev => ev.empleadoId === currentEmpleadoSeleccionado.id)}
+          onVolver={() => setSelectedEmpleadoId(null)}
+          onEditar={(emp) => {
+            setEmpleadoAEditar(emp);
+            setWizardOpen(true);
+          }}
+          onGestionarEstado={(emp) => setEmpleadoParaGestionarEstado(emp)}
+          onEliminar={(emp) => setEmpleadoParaEliminar(emp)}
+          onActualizarEmpleado={onUpdateEmpleado}
+          usuarioVinculado={usuarioVinculado}
+          initialTab={initialExpedienteTab}
+          isSuperAdmin={canManageEmployees}
+        />
+        {renderModalesCompartidos()}
+      </>
     );
   }
 
@@ -1095,104 +1202,7 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
         </div>
       </div>
 
-      {/* Modal Wizard: Nuevo Empleado / Editar Empleado (10 Pestañas) */}
-      {wizardOpen && (
-        <ModalNuevoEmpleadoWizard
-          cargos={cargosUnicos}
-          empleados={empleados}
-          empresa={empresa}
-          centrosTrabajo={centrosTrabajo || empresa?.centrosTrabajo}
-          areas={areas}
-          procesos={procesos}
-          currentUser={currentUser}
-          empleadoAEditar={empleadoAEditar}
-          onClose={() => {
-            setWizardOpen(false);
-            setEmpleadoAEditar(null);
-          }}
-          onVerExpediente={(id) => {
-            setSelectedEmpleadoId(id);
-            setWizardOpen(false);
-            setEmpleadoAEditar(null);
-          }}
-          onGuardar={async (empleadoGuardado, opciones) => {
-            if (empleadoAEditar) {
-              if (onUpdateEmpleado) {
-                await onUpdateEmpleado(empleadoGuardado);
-              }
-            } else {
-              const res = await onAddEmpleado(empleadoGuardado, opciones);
-              if (res && res.usuarioCreado) {
-                setComprobanteData({
-                  usuario: res.usuarioCreado,
-                  passwordTemporal: res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*',
-                  asunto: generarAsuntoBienvenida(res.usuarioCreado),
-                  cuerpo: generarCartaBienvenida(res.usuarioCreado, res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*'),
-                  fechaEnvio: new Date().toLocaleString('es-CO'),
-                  resultadoFirebase: res.resultadoEnvio
-                });
-              }
-            }
-          }}
-        />
-      )}
-
-      {/* Modal: Registrar Nuevo Candidato (Flujo de Vinculación y Pre-selección) */}
-      {modalCandidatoOpen && (
-        <ModalNuevoCandidatoVinculacion
-          cargos={cargosUnicos}
-          empresa={empresa}
-          onClose={() => setModalCandidatoOpen(false)}
-          onCandidatoCreado={async (nuevoCandidato) => {
-            if (onAddEmpleado) {
-              await onAddEmpleado(nuevoCandidato, { crearUsuario: false });
-            }
-            setModalCandidatoOpen(false);
-            // Abrir directamente el expediente del candidato para continuar el flujo de vinculación
-            setSelectedEmpleadoId(nuevoCandidato.id);
-            setInitialExpedienteTab('general');
-          }}
-        />
-      )}
-
-      {/* Modal Gestión de Estado Laboral */}
-      {empleadoParaGestionarEstado && (
-        <ModalGestionEstadoEmpleado
-          empleado={empleadoParaGestionarEstado}
-          cargoNombre={getCargoNombre(empleadoParaGestionarEstado.cargoId)}
-          currentUser={currentUser}
-          onClose={() => setEmpleadoParaGestionarEstado(null)}
-          onGuardar={async (empleadoActualizado) => {
-            if (onUpdateEmpleado) {
-              await onUpdateEmpleado(empleadoActualizado);
-            }
-          }}
-        />
-      )}
-
-      {/* Modal Eliminación de Expediente */}
-      {empleadoParaEliminar && (
-        <ModalEliminarEmpleado
-          empleado={empleadoParaEliminar}
-          onClose={() => setEmpleadoParaEliminar(null)}
-          onConfirmar={async (id) => {
-            if (onDeleteEmpleado) {
-              await onDeleteEmpleado(id);
-              if (selectedEmpleadoId === id) {
-                setSelectedEmpleadoId(null);
-              }
-            }
-          }}
-        />
-      )}
-
-      {/* Modal Comprobante y Envío de Bienvenida */}
-      {comprobanteData && (
-        <ComprobanteNotificacionModal
-          data={comprobanteData}
-          onClose={() => setComprobanteData(null)}
-        />
-      )}
+      {renderModalesCompartidos()}
     </div>
   );
 };
