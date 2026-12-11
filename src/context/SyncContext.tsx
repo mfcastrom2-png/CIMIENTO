@@ -47,7 +47,17 @@ import {
   registrarEventoAuditoria
 } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import { doc, getDoc, QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  where,
+  QueryDocumentSnapshot,
+  DocumentData
+} from 'firebase/firestore';
 
 /**
  * Normaliza el código de empleado para que sea de forma inmutable
@@ -229,31 +239,122 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [hayMasSolicitudesNube, setHayMasSolicitudesNube] = useState<boolean>(false);
   const [cargandoMasSolicitudes, setCargandoMasSolicitudes] = useState<boolean>(false);
 
-  // Recarga bajo demanda con consultas paginadas iniciales (eliminando suscripciones globales onSnapshot)
+  // Recarga bajo demanda con consultas paginadas o acotadas según el rol del usuario autenticado
   const recargarDatosBajoDemanda = useCallback(async () => {
-    if (!fbUser) return;
+    if (!fbUser || !currentUser) return;
     setCargandoNube(true);
     setCloudError(null);
     try {
-      const [resEmp, resSol, carData, evalData, eppData, solEppData, usrData, procData, areaData] = await Promise.all([
-        obtenerColeccionPaginada<Empleado>('empleados', 25, null),
-        obtenerColeccionPaginada<Solicitud>('solicitudes', 25, null),
+      const esAdminFull = currentUser.rol === 'superadmin' || currentUser.rol === 'admin_gh';
+      const esSST = currentUser.rol === 'responsable_sst';
+      const empId = currentUser.empleadoId;
+      const emailLower = (currentUser.email || fbUser.email || '').trim().toLowerCase();
+      const tieneEmailVerificado = Boolean(
+        fbUser.emailVerified ||
+        fbUser.providerData?.some(p => p.providerId === 'google.com')
+      );
+
+      let empItems: Empleado[] = [];
+      let ultimoEmpDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+      let hayMasEmp = false;
+      let solItems: Solicitud[] = [];
+      let ultimoSolDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+      let hayMasSol = false;
+      let evalData: EvaluacionDesempeno[] = [];
+      let solEppData: SolicitudEntregaEPP[] = [];
+      let usrData: UsuarioSistema[] = [];
+
+      const [carData, eppData, procData, areaData] = await Promise.all([
         obtenerColeccionDirecta<Cargo>('cargos'),
-        obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
         obtenerColeccionDirecta<ItemInventarioEPP>('inventario_epp'),
-        obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp'),
-        obtenerColeccionDirecta<UsuarioSistema>('usuarios'),
         obtenerColeccionDirecta<ProcesoOrganizacion>('procesos'),
         obtenerColeccionDirecta<AreaOrganizacion>('areas')
       ]);
 
-      if (resEmp.items && resEmp.items.length > 0) {
-        const norm = normalizarListaEmpleados(resEmp.items);
-        setEmpleados(norm);
-        try {
-          localStorage.setItem('bgroup_empleados_cache', JSON.stringify(norm));
-        } catch {}
+      if (esAdminFull) {
+        const [resEmp, resSol, evAll, solEppAll, usrAll] = await Promise.all([
+          obtenerColeccionPaginada<Empleado>('empleados', 25, null),
+          obtenerColeccionPaginada<Solicitud>('solicitudes', 25, null),
+          obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
+          obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp'),
+          obtenerColeccionDirecta<UsuarioSistema>('usuarios')
+        ]);
+        empItems = resEmp.items;
+        ultimoEmpDoc = resEmp.ultimoDoc;
+        hayMasEmp = resEmp.hayMas;
+        solItems = resSol.items;
+        ultimoSolDoc = resSol.ultimoDoc;
+        hayMasSol = resSol.hayMas;
+        evalData = evAll;
+        solEppData = solEppAll;
+        usrData = usrAll;
       } else {
+        // Consultas acotadas por titularidad para colaboradores y perfiles operativos (cumpliendo RBAC y Habeas Data)
+        if (empId) {
+          try {
+            const empSnap = await getDoc(doc(db, 'empleados', empId));
+            if (empSnap.exists()) {
+              empItems = [{ ...(empSnap.data() as Empleado), id: empSnap.id }];
+            }
+          } catch {}
+        } else if (tieneEmailVerificado && emailLower) {
+          try {
+            const empQ = query(collection(db, 'empleados'), where('email', '==', emailLower), limit(1));
+            const empSnap = await getDocs(empQ);
+            if (!empSnap.empty) {
+              empItems = empSnap.docs.map(d => ({ ...(d.data() as Empleado), id: d.id }));
+            }
+          } catch {}
+        }
+
+        const empIdResuelto = empId || empItems[0]?.id;
+
+        if (empIdResuelto) {
+          try {
+            const solSnap = await getDocs(
+              query(collection(db, 'solicitudes'), where('empleadoId', '==', empIdResuelto), limit(25))
+            );
+            solItems = solSnap.docs.map(d => ({ ...(d.data() as Solicitud), id: d.id }));
+          } catch {}
+
+          if (!esSST) {
+            try {
+              const evSnap = await getDocs(
+                query(collection(db, 'evaluaciones'), where('empleadoId', '==', empIdResuelto), limit(25))
+              );
+              evalData = evSnap.docs.map(d => ({ ...(d.data() as EvaluacionDesempeno), id: d.id }));
+            } catch {}
+
+            try {
+              const eppSolSnap = await getDocs(
+                query(collection(db, 'solicitudes_epp'), where('empleadoId', '==', empIdResuelto), limit(25))
+              );
+              solEppData = eppSolSnap.docs.map(d => ({ ...(d.data() as SolicitudEntregaEPP), id: d.id }));
+            } catch {}
+          }
+        }
+
+        if (esSST) {
+          const [evAll, solEppAll] = await Promise.all([
+            obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
+            obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp')
+          ]);
+          evalData = evAll;
+          solEppData = solEppAll;
+        }
+
+        usrData = [currentUser];
+      }
+
+      if (empItems.length > 0) {
+        const norm = normalizarListaEmpleados(empItems);
+        setEmpleados(norm);
+        if (esAdminFull) {
+          try {
+            localStorage.setItem('bgroup_empleados_cache', JSON.stringify(norm));
+          } catch {}
+        }
+      } else if (esAdminFull) {
         try {
           const cached = localStorage.getItem('bgroup_empleados_cache');
           if (cached) {
@@ -263,9 +364,12 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
         } catch {}
+      } else {
+        setEmpleados([]);
       }
-      setCursorUltimoEmpleado(resEmp.ultimoDoc);
-      setHayMasEmpleadosNube(resEmp.hayMas);
+      setCursorUltimoEmpleado(ultimoEmpDoc);
+      setHayMasEmpleadosNube(hayMasEmp);
+      const resSol = { items: solItems, ultimoDoc: ultimoSolDoc, hayMas: hayMasSol };
 
       if (carData && carData.length > 0) {
         const seenId = new Set<string>();
@@ -408,7 +512,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setCargandoNube(false);
     }
-  }, [fbUser]);
+  }, [fbUser, currentUser]);
 
   // Carga de la siguiente página de empleados con cursores (limit(25), startAfter(cursor))
   const cargarMasEmpleadosNube = async () => {
@@ -472,7 +576,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Uso de caché local o valores predeterminados
     });
 
-    if (!authReady || !fbUser) {
+    if (!authReady || !fbUser || !currentUser) {
       setCloudSynced(false);
       return;
     }
@@ -489,14 +593,25 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       window.removeEventListener('focus', handleFocus);
     };
-  }, [authReady, fbUser, recargarDatosBajoDemanda]);
+  }, [authReady, fbUser, currentUser, recargarDatosBajoDemanda]);
 
   // Handlers con Trazabilidad Inmutable
   const handleAddEmpleado = async (
     empleadoRaw: Empleado,
     opciones?: { crearUsuario?: boolean; passwordTemporal?: string }
   ) => {
-    const empleado = normalizarCodigoEmpleado(empleadoRaw);
+    const emailNormalizado = (
+      empleadoRaw.email ||
+      empleadoRaw.contacto?.correoCorporativo ||
+      empleadoRaw.contacto?.correoPersonal ||
+      ''
+    ).trim().toLowerCase();
+
+    const empleado = normalizarCodigoEmpleado({
+      ...empleadoRaw,
+      email: emailNormalizado
+    });
+
     setEmpleados(prev => {
       const updated = [...prev.filter(e => e.id !== empleado.id), empleado];
       try {
@@ -512,10 +627,10 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let usuarioCreado: UsuarioSistema | undefined;
     let resultadoEnvio: any;
+    const passwordAsignado = (opciones?.passwordTemporal || 'BGroup2026*').trim();
 
-    if (opciones?.crearUsuario && (empleado.email || empleado.persona?.numeroDocumento)) {
-      const emailFinal = (empleado.email || `${empleado.documento || empleado.codigo}@bgroup.com.co`).trim().toLowerCase();
-      const pass = opciones.passwordTemporal || 'BGroup2026*';
+    if (opciones?.crearUsuario && (emailNormalizado || empleado.persona?.numeroDocumento)) {
+      const emailFinal = (emailNormalizado || `${empleado.documento || empleado.codigo}@bgroup.com.co`).trim().toLowerCase();
       const nuevoUsuario: UsuarioSistema = {
         id: `usr-${empleado.id}`,
         nombre: empleado.nombre,
@@ -528,28 +643,63 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         fechaCreacion: new Date().toISOString().slice(0, 10),
         dobleFactorHabilitado: false,
         permisos: obtenerPermisosPorDefecto('empleado'),
-        empleadoId: empleado.id
+        empleadoId: empleado.id,
+        requiereCambioPassword: true
       };
 
-      try {
-        const authRes = await registrarUsuarioEnAuth(emailFinal, pass, empleado.nombre);
-        if (authRes.success && authRes.uid) {
-          nuevoUsuario.id = authRes.uid;
-          resultadoEnvio = { exitoAuth: true, uid: authRes.uid };
-        } else {
-          resultadoEnvio = { exitoAuth: false, mensaje: authRes.message };
+      const authRes = await registrarUsuarioEnAuth(emailFinal, passwordAsignado, empleado.nombre);
+      if (authRes.success && authRes.uid) {
+        nuevoUsuario.id = authRes.uid;
+        try {
+          await guardarUsuarioFB(nuevoUsuario);
+          setUsuariosList(prev => [
+            ...prev.filter(u => u.id !== nuevoUsuario.id && (u.email || '').trim().toLowerCase() !== emailFinal),
+            nuevoUsuario
+          ]);
+          usuarioCreado = nuevoUsuario;
+          resultadoEnvio = {
+            success: true,
+            uid: authRes.uid,
+            method: 'firebase_auth',
+            esEnlaceRestablecimiento: false,
+            message: authRes.created
+              ? `Cuenta creada y activada en Firebase Authentication para ${emailFinal}. El colaborador ya puede iniciar sesión con la contraseña asignada.`
+              : `Cuenta verificada en Firebase Authentication para ${emailFinal}. El colaborador puede iniciar sesión con la contraseña asignada.`
+          };
+        } catch (errSave: any) {
+          console.warn('Error al guardar perfil de usuario en Firestore:', errSave);
+          resultadoEnvio = {
+            success: false,
+            method: 'error_auth',
+            errorDetalle: errSave?.code || errSave?.message,
+            message: `La cuenta Auth se creó (${authRes.uid}), pero falló el guardado del perfil en Firestore: ${errSave?.message || 'Error de permisos'}.`
+          };
+          usuarioCreado = nuevoUsuario;
         }
-        await guardarUsuarioFB(nuevoUsuario);
-        setUsuariosList(prev => [...prev.filter(u => u.email !== emailFinal), nuevoUsuario]);
+      } else {
+        // Si falló el registro en Firebase Auth, guardar el perfil pendiente para gestión en UsuariosView pero informar el error real
+        try {
+          await guardarUsuarioFB(nuevoUsuario);
+          setUsuariosList(prev => [
+            ...prev.filter(u => u.id !== nuevoUsuario.id && (u.email || '').trim().toLowerCase() !== emailFinal),
+            nuevoUsuario
+          ]);
+        } catch (errSave: any) {
+          console.warn('Error al guardar perfil pendiente en Firestore:', errSave);
+        }
         usuarioCreado = nuevoUsuario;
-      } catch (err: any) {
-        console.warn('Error al aprovisionar usuario para empleado:', err);
+        resultadoEnvio = {
+          success: false,
+          method: 'error_auth',
+          errorDetalle: authRes.code || 'auth-error',
+          message: authRes.message || 'No fue posible crear la cuenta en Firebase Authentication con la contraseña asignada.'
+        };
       }
     }
 
     return {
       usuarioCreado,
-      passwordTemporal: opciones?.passwordTemporal || 'BGroup2026*',
+      passwordTemporal: passwordAsignado,
       resultadoEnvio
     };
   };
@@ -572,6 +722,15 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const handleDeleteEmpleado = async (id: string) => {
     const victima = empleados.find(e => e.id === id);
+    if (fbUser) {
+      await eliminarEmpleadoFB(id, victima?.nombre, currentUser);
+    } else {
+      try {
+        await eliminarEmpleadoFB(id, victima?.nombre, currentUser);
+      } catch (err) {
+        console.warn('Error al eliminar empleado en Firestore:', err);
+      }
+    }
     setEmpleados(prev => {
       const updated = prev.filter(e => e.id !== id);
       try {
@@ -579,11 +738,6 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {}
       return updated;
     });
-    try {
-      await eliminarEmpleadoFB(id, victima?.nombre, currentUser);
-    } catch (err) {
-      console.warn('Error al eliminar empleado en Firestore:', err);
-    }
   };
 
   const handleEmpleadosImportados = (nuevos: Empleado[]) => {

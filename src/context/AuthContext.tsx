@@ -52,6 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    let isMounted = true;
     let unsubscribeDoc: (() => void) | null = null;
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
@@ -60,6 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unsubscribeDoc = null;
       }
 
+      if (!isMounted) return;
       setFbUser(user);
       setAuthReady(true);
       if (!user) {
@@ -70,8 +72,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         const profile = await obtenerPerfilUsuario(user.uid, user.email || undefined);
-        if (!profile || profile.estado !== 'activo') {
+        if (!isMounted) return;
+
+        const estadoInicial = (profile?.estado || 'activo').trim().toLowerCase();
+        if (!profile || estadoInicial !== 'activo') {
           await cerrarSesion();
+          if (!isMounted) return;
           setCurrentUser(null);
           setUserRoleState('empleado');
           return;
@@ -87,6 +93,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const profileNormalizado: UsuarioSistema = {
           ...profile,
+          id: profile.id || user.uid,
+          estado: 'activo',
           rol: rolNormalizado,
           permisos: permisosFiltrados
         };
@@ -94,17 +102,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setCurrentUser(profileNormalizado);
         setUserRoleState(profileNormalizado.rol === 'empleado' ? 'empleado' : 'admin');
 
-        // Suscripción en tiempo real: Inactivación o eliminación expulsa de inmediato (SEC-B05)
+        // Suscripción en tiempo real: Inactivación o eliminación en servidor expulsa de inmediato (SEC-B05)
         unsubscribeDoc = onSnapshot(doc(db, 'usuarios', user.uid), async (docSnap) => {
+          if (!isMounted) return;
+          const fromCache = docSnap.metadata.fromCache;
           if (!docSnap.exists()) {
+            if (fromCache) return;
             await cerrarSesion();
+            if (!isMounted) return;
             setCurrentUser(null);
             setUserRoleState('empleado');
             return;
           }
           const data = docSnap.data() as UsuarioSistema;
-          if (data.estado !== 'activo') {
+          const estadoDoc = (data.estado || 'activo').trim().toLowerCase();
+          if (estadoDoc !== 'activo') {
             await cerrarSesion();
+            if (!isMounted) return;
             setCurrentUser(null);
             setUserRoleState('empleado');
             return;
@@ -119,6 +133,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           const dataNormalizada: UsuarioSistema = {
             ...data,
+            id: data.id || docSnap.id,
+            estado: 'activo',
             rol: rolDoc,
             permisos: permisosFiltradosDoc
           };
@@ -131,12 +147,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       } catch (err) {
         console.warn('Error al verificar perfil institucional:', err);
+        if (!isMounted) return;
         setCurrentUser(null);
         setUserRoleState('empleado');
       }
     });
 
     return () => {
+      isMounted = false;
       if (unsubscribeDoc) {
         unsubscribeDoc();
       }

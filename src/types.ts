@@ -1243,6 +1243,7 @@ export interface UsuarioSistema {
   ultimoAcceso: string;
   fechaCreacion: string;
   dobleFactorHabilitado: boolean;
+  requiereCambioPassword?: boolean;
   password?: string; // Solo volátil en memoria durante el despacho inicial; NUNCA persistido en Firestore
   permisos: string[]; // IDs de módulos autorizados: 'estructura', 'cargos', 'empleados', 'evaluaciones', 'solicitudes', 'capacitaciones', 'sst', 'nomina', 'usuarios', 'documentos'
 }

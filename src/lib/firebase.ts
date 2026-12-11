@@ -10,6 +10,9 @@ import {
   signInWithPopup,
   updateProfile,
   sendPasswordResetEmail,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   User as FirebaseUser
 } from 'firebase/auth';
 import {
@@ -153,12 +156,97 @@ export async function testConnection(): Promise<boolean> {
 }
 
 // 2. Servicios de Autenticación
+export const traducirErrorAuth = (err: any): string => {
+  const code = err?.code || '';
+  const msg = err?.message || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'Credenciales inválidas. Verifique su correo electrónico y contraseña asignada.';
+    case 'auth/user-not-found':
+      return 'No existe una cuenta activada con este correo en Firebase Authentication. Solicite a Gestión Humana activar su acceso en Gestión de Usuarios.';
+    case 'auth/user-disabled':
+      return 'Esta cuenta de acceso se encuentra deshabilitada. Contacte a Gestión Humana.';
+    case 'auth/invalid-email':
+      return 'El formato del correo electrónico no es válido.';
+    case 'auth/email-already-in-use':
+      return 'Este correo ya se encuentra registrado en Firebase Authentication.';
+    case 'auth/weak-password':
+      return 'La contraseña debe tener al menos 6 caracteres.';
+    case 'auth/operation-not-allowed':
+      return 'El inicio de sesión con Correo y Contraseña no está habilitado en Firebase Authentication Console.';
+    case 'auth/too-many-requests':
+      return 'Demasiados intentos recientes. Por seguridad, espere unos minutos antes de intentar nuevamente.';
+    case 'auth/unauthorized-domain':
+      return 'El dominio actual no está autorizado en Firebase Authentication.';
+    case 'auth/requires-recent-login':
+      return 'Por seguridad, vuelva a iniciar sesión antes de actualizar su contraseña.';
+    case 'auth/network-request-failed':
+      return 'Error de conexión de red al comunicarse con el servidor de autenticación.';
+    case 'auth/popup-closed-by-user':
+      return 'Se cerró la ventana de autenticación con Google antes de completar el ingreso.';
+    case 'auth/popup-blocked':
+      return 'El navegador bloqueó la ventana emergente de Google. Permita las ventanas emergentes para este sitio.';
+    default:
+      return msg || 'No fue posible completar la operación de autenticación.';
+  }
+};
+
 export const loginConEmail = async (email: string, pass: string) => {
-  return await signInWithEmailAndPassword(auth, email.trim(), pass);
+  return await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), pass);
 };
 
 export const solicitarRestablecimientoClave = async (email: string) => {
-  return await sendPasswordResetEmail(auth, email.trim());
+  const emailLimpio = email.trim().toLowerCase();
+  if (!emailLimpio || !emailLimpio.includes('@')) {
+    const err: any = new Error('El formato del correo electrónico no es válido.');
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+  auth.languageCode = 'es';
+  const originUrl = typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
+    ? window.location.origin
+    : '';
+  if (originUrl) {
+    try {
+      return await sendPasswordResetEmail(auth, emailLimpio, {
+        url: originUrl,
+        handleCodeInApp: false
+      });
+    } catch (err: any) {
+      if (err?.code === 'auth/unauthorized-continue-uri' || err?.code === 'auth/invalid-continue-uri') {
+        return await sendPasswordResetEmail(auth, emailLimpio);
+      }
+      throw err;
+    }
+  }
+  return await sendPasswordResetEmail(auth, emailLimpio);
+};
+
+export const cambiarContrasenaUsuarioActual = async (claveActual: string, claveNueva: string): Promise<void> => {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error('No hay una sesión autenticada activa.');
+  }
+  if (!claveNueva || claveNueva.length < 6) {
+    const err: any = new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+    err.code = 'auth/weak-password';
+    throw err;
+  }
+  const hasPasswordProvider = user.providerData?.some(p => p.providerId === 'password');
+  if (!hasPasswordProvider) {
+    throw new Error('Esta cuenta inició sesión únicamente con Google. Gestione su contraseña desde su cuenta de Google o utilice "¿Olvidó su contraseña?" para vincular una clave local.');
+  }
+  const credential = EmailAuthProvider.credential(user.email, claveActual);
+  await reauthenticateWithCredential(user, credential);
+  await updatePassword(user, claveNueva);
+  try {
+    await updateDoc(doc(db, 'usuarios', user.uid), {
+      requiereCambioPassword: false
+    });
+  } catch {
+    // No bloquear el cambio si el documento aún no requiere actualización
+  }
 };
 
 export const registrarConEmail = async (
@@ -168,7 +256,8 @@ export const registrarConEmail = async (
   rol: RolSistema | string = 'empleado',
   documento: string = ''
 ) => {
-  const credential = await createUserWithEmailAndPassword(auth, email.trim(), pass);
+  const emailLimpio = email.trim().toLowerCase();
+  const credential = await createUserWithEmailAndPassword(auth, emailLimpio, pass);
   await updateProfile(credential.user, { displayName: nombre });
 
   const rolValido = (rol as RolSistema) || 'empleado';
@@ -176,7 +265,7 @@ export const registrarConEmail = async (
   const userProfile: UsuarioSistema = {
     id: credential.user.uid,
     nombre,
-    email: email.trim().toLowerCase(),
+    email: emailLimpio,
     documento: documento || '—',
     rol: rolValido,
     estado: 'activo',
@@ -215,6 +304,13 @@ export const cerrarSesion = async () => {
   return await signOut(auth);
 };
 
+const normalizarEstadoUsuario = (estado?: string): 'activo' | 'inactivo' | 'bloqueado' => {
+  const clean = (estado || 'activo').trim().toLowerCase();
+  if (clean === 'inactivo') return 'inactivo';
+  if (clean === 'bloqueado') return 'bloqueado';
+  return 'activo';
+};
+
 export const obtenerPerfilUsuario = async (uid: string, emailOpcional?: string): Promise<UsuarioSistema | null> => {
   try {
     const userDocRef = doc(db, 'usuarios', uid);
@@ -230,6 +326,8 @@ export const obtenerPerfilUsuario = async (uid: string, emailOpcional?: string):
         : permisosRaw;
       const data: UsuarioSistema = {
         ...rawData,
+        id: rawData.id || uid,
+        estado: normalizarEstadoUsuario(rawData.estado),
         rol: rolNormalizado,
         permisos: permisosNormalizados
       };
@@ -237,7 +335,8 @@ export const obtenerPerfilUsuario = async (uid: string, emailOpcional?: string):
       // Auto-enlace con expediente de empleado si aún no tiene empleadoId asignado
       if (!data.empleadoId && data.email) {
         try {
-          const empQuery = query(collection(db, 'empleados'), where('email', '==', data.email.toLowerCase()));
+          const emailBuscado = data.email.trim().toLowerCase();
+          const empQuery = query(collection(db, 'empleados'), where('email', '==', emailBuscado), limit(1));
           const empSnap = await getDocs(empQuery);
           if (!empSnap.empty) {
             const empDoc = empSnap.docs[0];
@@ -265,28 +364,42 @@ export const obtenerPerfilUsuario = async (uid: string, emailOpcional?: string):
     const userEmail = (emailOpcional || currentFbUser?.email || '').trim().toLowerCase();
 
     if (userEmail) {
-      // 1. Buscar si ya existe un expediente de empleado para asociarlo automáticamente (SEC-B02)
+      // 1. Buscar si ya existe un expediente de empleado o un perfil pre-aprovisionado
       let vinculadoEmpleadoId: string | undefined;
       let cargoVinculado = 'Colaborador';
       let docVinculado = '—';
       let nombreVinculado = currentFbUser?.displayName || userEmail.split('@')[0].replace('.', ' ').toUpperCase();
 
       try {
-        const empQuery = query(collection(db, 'empleados'), where('email', '==', userEmail));
-        const empSnap = await getDocs(empQuery);
-        if (!empSnap.empty) {
-          const empDoc = empSnap.docs[0];
-          const empData = empDoc.data();
-          vinculadoEmpleadoId = empDoc.id;
-          cargoVinculado = empData?.laboral?.cargoNombre || empData?.cargoId || 'Colaborador';
-          docVinculado = empData?.documento || '—';
-          if (empData?.nombre) {
-            nombreVinculado = empData.nombre;
-          }
+        const usrQuery = query(collection(db, 'usuarios'), where('email', '==', userEmail), limit(1));
+        const usrSnap = await getDocs(usrQuery);
+        if (!usrSnap.empty) {
+          const preData = usrSnap.docs[0].data() as UsuarioSistema;
+          if (preData.empleadoId) vinculadoEmpleadoId = preData.empleadoId;
+          if (preData.cargoNombre) cargoVinculado = preData.cargoNombre;
+          if (preData.documento && preData.documento !== '—') docVinculado = preData.documento;
+          if (preData.nombre) nombreVinculado = preData.nombre;
         }
       } catch {}
 
-      // Usuario nuevo (Google o Email): Siempre rol: 'empleado' por defecto
+      if (!vinculadoEmpleadoId) {
+        try {
+          const empQuery = query(collection(db, 'empleados'), where('email', '==', userEmail), limit(1));
+          const empSnap = await getDocs(empQuery);
+          if (!empSnap.empty) {
+            const empDoc = empSnap.docs[0];
+            const empData = empDoc.data();
+            vinculadoEmpleadoId = empDoc.id;
+            cargoVinculado = empData?.laboral?.cargoNombre || empData?.cargoId || 'Colaborador';
+            docVinculado = empData?.documento || '—';
+            if (empData?.nombre) {
+              nombreVinculado = empData.nombre;
+            }
+          }
+        } catch {}
+      }
+
+      // Usuario nuevo (Google o Email sin documento en /usuarios/{uid}): rol 'empleado' seguro por defecto
       const perfilColaboradorDefault: UsuarioSistema = {
         id: uid,
         nombre: nombreVinculado,
@@ -907,7 +1020,11 @@ export const guardarUsuarioFB = async (usuario: UsuarioSistema) => {
   const docRef = doc(db, 'usuarios', usuario.id);
   // CRÍTICO PARA SEGURIDAD: NUNCA persistir contraseñas en texto plano en la base de datos Firestore
   const { password, ...usuarioSinPassword } = usuario;
-  const data = limpiarParaFirestore(usuarioSinPassword);
+  const data = limpiarParaFirestore({
+    ...usuarioSinPassword,
+    email: (usuarioSinPassword.email || '').trim().toLowerCase(),
+    estado: normalizarEstadoUsuario(usuarioSinPassword.estado)
+  });
   await setDoc(docRef, data, { merge: true });
 };
 
@@ -915,53 +1032,115 @@ export const eliminarUsuarioFB = async (usuarioId: string) => {
   await deleteDoc(doc(db, 'usuarios', usuarioId));
 };
 
+export interface ResultadoRegistroAuth {
+  success: boolean;
+  created: boolean;
+  verifiedExistingPassword?: boolean;
+  uid?: string;
+  code?: string;
+  message?: string;
+}
+
 // Registrar cuenta de usuario en Firebase Authentication de manera aislada (sin cerrar sesión del administrador)
 export const registrarUsuarioEnAuth = async (
   email: string,
   pass: string,
   nombre?: string
-): Promise<{ success: boolean; uid?: string; code?: string; message?: string }> => {
-  const emailLimpio = email.trim().toLowerCase();
+): Promise<ResultadoRegistroAuth> => {
+  const emailLimpio = (email || '').trim().toLowerCase();
+  if (!emailLimpio || !emailLimpio.includes('@')) {
+    return {
+      success: false,
+      created: false,
+      code: 'auth/invalid-email',
+      message: `El correo "${email}" no tiene un formato válido.`
+    };
+  }
+  if (!pass || pass.length < 6) {
+    return {
+      success: false,
+      created: false,
+      code: 'auth/weak-password',
+      message: 'La contraseña asignada debe tener al menos 6 caracteres para ser aceptada por el sistema.'
+    };
+  }
+
   const tempAppName = `auth-worker-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  let tempApp: ReturnType<typeof initializeApp> | null = null;
+  let tempAuth: ReturnType<typeof getAuth> | null = null;
+
   try {
-    const tempApp = initializeApp(firebaseConfig, tempAppName);
-    const tempAuth = getAuth(tempApp);
+    tempApp = initializeApp(firebaseConfig, tempAppName);
+    tempAuth = getAuth(tempApp);
     const cred = await createUserWithEmailAndPassword(tempAuth, emailLimpio, pass);
     if (nombre && cred.user) {
-      await updateProfile(cred.user, { displayName: nombre });
+      await updateProfile(cred.user, { displayName: nombre }).catch(() => {});
     }
-    const uid = cred.user.uid;
-    try {
-      await deleteApp(tempApp);
-    } catch {
-      // Ignorar error al limpiar app temporal
-    }
-    return { success: true, uid };
+    return {
+      success: true,
+      created: true,
+      verifiedExistingPassword: true,
+      uid: cred.user.uid,
+      message: 'Cuenta creada y activada con éxito en Firebase Authentication.'
+    };
   } catch (err: any) {
-    if (err?.code === 'auth/email-already-in-use') {
-      return {
-        success: true,
-        code: 'auth/email-already-in-use',
-        message: 'La cuenta ya existía en Firebase Auth. Se procederá a enviar el enlace de activación.'
-      };
+    if (err?.code === 'auth/email-already-in-use' && tempAuth) {
+      // Verificar en el trabajador aislado si la contraseña asignada coincide con la cuenta existente y obtener su UID real
+      try {
+        const signInCred = await signInWithEmailAndPassword(tempAuth, emailLimpio, pass);
+        return {
+          success: true,
+          created: false,
+          verifiedExistingPassword: true,
+          uid: signInCred.user.uid,
+          code: 'auth/email-already-in-use',
+          message: 'La cuenta ya existía en Firebase Auth y la contraseña asignada coincide correctamente.'
+        };
+      } catch {
+        return {
+          success: false,
+          created: false,
+          verifiedExistingPassword: false,
+          code: 'auth/email-already-in-use',
+          message: 'Este correo ya tiene una cuenta registrada en Firebase Authentication con otra contraseña o acceso Google. El usuario debe ingresar con su clave anterior o restablecerla mediante "¿Olvidó su contraseña?".'
+        };
+      }
     }
+
     console.warn('Registro en Firebase Auth secundario:', err?.code, err?.message);
-    return { success: false, code: err?.code, message: err?.message };
+    return {
+      success: false,
+      created: false,
+      code: err?.code,
+      message: traducirErrorAuth(err)
+    };
+  } finally {
+    if (tempAuth) {
+      await signOut(tempAuth).catch(() => {});
+    }
+    if (tempApp) {
+      await deleteApp(tempApp).catch(() => {});
+    }
   }
 };
+
+export interface ResultadoNotificacionAuth {
+  success: boolean;
+  message: string;
+  method: 'firebase_auth' | 'firebase_reset' | 'sistema_corporativo' | 'error_auth';
+  errorDetalle?: string;
+  uid?: string;
+  esEnlaceRestablecimiento?: boolean;
+}
 
 export const enviarNotificacionCorreoNuevoUsuario = async (
   email: string,
   nombre: string,
-  rol: string,
-  passwordTemporal?: string
-): Promise<{
-  success: boolean;
-  message: string;
-  method: 'firebase_auth' | 'sistema_corporativo' | 'error_auth';
-  errorDetalle?: string;
-}> => {
-  const emailLimpio = email.trim().toLowerCase();
+  _rol: string,
+  passwordTemporal?: string,
+  opciones?: { soloRestablecimiento?: boolean }
+): Promise<ResultadoNotificacionAuth> => {
+  const emailLimpio = (email || '').trim().toLowerCase();
   if (!emailLimpio || !emailLimpio.includes('@')) {
     return {
       success: false,
@@ -971,26 +1150,49 @@ export const enviarNotificacionCorreoNuevoUsuario = async (
     };
   }
 
-  const passAUsar = passwordTemporal?.trim() || 'BGroup2026*';
+  const passAUsar = (passwordTemporal || 'BGroup2026*').trim();
 
-  // 1. Garantizar que el usuario exista primero en Firebase Authentication
-  await registrarUsuarioEnAuth(emailLimpio, passAUsar, nombre);
+  // 1. Si no es exclusivamente enlace de restablecimiento, intentar crear/verificar cuenta en Firebase Authentication
+  if (!opciones?.soloRestablecimiento) {
+    const resAuth = await registrarUsuarioEnAuth(emailLimpio, passAUsar, nombre);
+    if (resAuth.success && resAuth.uid) {
+      return {
+        success: true,
+        uid: resAuth.uid,
+        method: 'firebase_auth',
+        esEnlaceRestablecimiento: false,
+        message: resAuth.created
+          ? `Cuenta creada y activada para ${emailLimpio}. El colaborador ya puede iniciar sesión inmediatamente con la contraseña asignada.`
+          : `Cuenta verificada para ${emailLimpio}. El colaborador puede iniciar sesión con la contraseña asignada.`
+      };
+    }
 
-  // 2. Despachar correo oficial de restablecimiento/activación vía Firebase Auth
+    if (resAuth.code !== 'auth/email-already-in-use') {
+      return {
+        success: false,
+        method: 'error_auth',
+        errorDetalle: resAuth.code || resAuth.message,
+        message: resAuth.message || 'No fue posible registrar la cuenta en Firebase Authentication.'
+      };
+    }
+  }
+
+  // 2. Si la cuenta ya existía con otra clave (o se solicitó restablecimiento directo), enviar enlace oficial de restablecimiento
   try {
-    await sendPasswordResetEmail(auth, emailLimpio);
+    await solicitarRestablecimientoClave(emailLimpio);
     return {
       success: true,
-      message: `Enlace oficial de activación y restablecimiento de contraseña enviado a ${emailLimpio} a través de Firebase Authentication. Recuerde verificar la carpeta de Spam / Correo no deseado.`,
-      method: 'firebase_auth'
+      method: 'firebase_reset',
+      esEnlaceRestablecimiento: true,
+      message: `La cuenta ya existía en Firebase Authentication. Se envió un enlace oficial de restablecimiento de contraseña a ${emailLimpio} (verifique bandeja de entrada y Spam).`
     };
   } catch (err: any) {
     console.warn('Error al enviar correo vía Firebase Auth:', err?.code, err?.message);
     return {
       success: false,
-      message: `Firebase no pudo despachar el correo automático (${err?.code || err?.message || 'Error'}). Utilice los accesos directos de Gmail Web, Outlook o Copiar Mensaje para entregar las credenciales al colaborador.`,
       method: 'error_auth',
-      errorDetalle: err?.code || err?.message
+      errorDetalle: err?.code || err?.message,
+      message: `No se pudo enviar el enlace automático de restablecimiento (${traducirErrorAuth(err)}).`
     };
   }
 };

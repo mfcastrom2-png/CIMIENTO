@@ -386,25 +386,35 @@ export function UsuariosView({
       }
 
       const claveAsignada = passwordTemporal.trim() || 'BGroup2026*';
+      if (claveAsignada.length < 6) {
+        setErrorFormulario('La contraseña provisoria debe tener al menos 6 caracteres para ser válida en Firebase Authentication.');
+        return;
+      }
+
+      const empleadoCoincidente = empleados.find(
+        emp =>
+          (emp.id && nuevoUsuario.empleadoId && emp.id === nuevoUsuario.empleadoId) ||
+          (emp.email && emp.email.trim().toLowerCase() === emailLimpio) ||
+          (docLimpio && docLimpio !== '—' && emp.documento === docLimpio)
+      );
 
       // 4. Crear cuenta en Firebase Authentication
       let authUid = '';
+      let resAuth: Awaited<ReturnType<typeof registrarUsuarioEnAuth>> | null = null;
       try {
-        const resAuth = await registrarUsuarioEnAuth(
+        resAuth = await registrarUsuarioEnAuth(
           emailLimpio,
           claveAsignada,
           (nuevoUsuario.nombre || '').trim()
         );
-        if (resAuth.uid) {
+        if (resAuth.success && resAuth.uid) {
           authUid = resAuth.uid;
-        } else if (resAuth.code === 'auth/email-already-in-use') {
-          console.warn('Correo ya presente en Firebase Auth:', emailLimpio);
         }
       } catch (errAuth) {
         console.warn('Registro en Firebase Auth:', errAuth);
       }
 
-      // ID determinista: si no hay UID de auth, deriva del correo para que nunca se dupliquen documentos
+      // ID determinista: si hay UID real de Firebase Auth se usa directamente; de lo contrario queda marcado usr- pendiente
       const finalId = authUid || `usr-${emailLimpio.replace(/[^a-z0-9]/g, '_')}`;
 
       const nuevo: UsuarioSistema = {
@@ -413,13 +423,13 @@ export function UsuariosView({
         documento: docLimpio,
         email: emailLimpio,
         rol: (nuevoUsuario.rol as RolSistema) || 'empleado',
-        cargoNombre: (nuevoUsuario.cargoNombre || 'Colaborador').trim(),
+        cargoNombre: (nuevoUsuario.cargoNombre || empleadoCoincidente?.laboral?.cargoNombre || 'Colaborador').trim(),
         estado: (nuevoUsuario.estado as any) || 'activo',
         ultimoAcceso: 'Nunca',
         fechaCreacion: new Date().toISOString().split('T')[0],
         dobleFactorHabilitado: Boolean(nuevoUsuario.dobleFactorHabilitado),
-        password: claveAsignada,
-        empleadoId: nuevoUsuario.empleadoId,
+        empleadoId: nuevoUsuario.empleadoId || empleadoCoincidente?.id,
+        requiereCambioPassword: true,
         permisos: (nuevoUsuario.permisos && nuevoUsuario.permisos.length > 0)
           ? nuevoUsuario.permisos
           : obtenerPermisosPorDefecto((nuevoUsuario.rol as RolSistema) || 'empleado')
@@ -434,22 +444,51 @@ export function UsuariosView({
       setUsuarios(actualizados);
       onActualizarUsuarios?.(actualizados);
 
-      // 7. Notificación por correo
-      let resultadoEnvio: { success: boolean; message: string; method?: string; errorDetalle?: string } = {
-        success: true,
-        message: 'Cuenta creada y activada con éxito en la plataforma.'
+      // 7. Resultado y notificación por correo
+      let resultadoEnvio: {
+        success: boolean;
+        message: string;
+        method?: string;
+        errorDetalle?: string;
+        esEnlaceRestablecimiento?: boolean;
       };
-      if (enviarNotificacionEmail) {
-        try {
+      let claveParaComprobante = claveAsignada;
+
+      if (authUid) {
+        resultadoEnvio = {
+          success: true,
+          method: 'firebase_auth',
+          esEnlaceRestablecimiento: false,
+          message: resAuth?.created
+            ? `Cuenta creada y activada para ${emailLimpio}. Ya puede iniciar sesión con la contraseña asignada.`
+            : `Cuenta verificada en Firebase Auth para ${emailLimpio}. Puede iniciar sesión con la contraseña asignada.`
+        };
+      } else if (resAuth?.code === 'auth/email-already-in-use') {
+        claveParaComprobante = '';
+        if (enviarNotificacionEmail) {
           resultadoEnvio = await enviarNotificacionCorreoNuevoUsuario(
             nuevo.email,
             nuevo.nombre,
             nuevo.rol,
-            claveAsignada
+            '',
+            { soloRestablecimiento: true }
           );
-        } catch (errEmail) {
-          console.warn('Error al despachar correo:', errEmail);
+        } else {
+          resultadoEnvio = {
+            success: false,
+            method: 'error_auth',
+            errorDetalle: 'auth/email-already-in-use',
+            esEnlaceRestablecimiento: true,
+            message: resAuth.message || 'El correo ya tenía otra cuenta en Authentication. Envíe un enlace de restablecimiento.'
+          };
         }
+      } else {
+        resultadoEnvio = {
+          success: false,
+          method: 'error_auth',
+          errorDetalle: resAuth?.code || 'auth-error',
+          message: resAuth?.message || 'No fue posible registrar la cuenta en Firebase Authentication.'
+        };
       }
 
       // 8. Registro de Auditoría
@@ -457,7 +496,7 @@ export function UsuariosView({
         id: `log-${Date.now()}`,
         usuarioId: currentUser?.id || 'usr-admin',
         usuarioNombre: currentUser?.nombre || 'Administrador GH',
-        accion: `Creación de usuario: ${nuevo.nombre} (${nuevo.email}) con rol ${nuevo.rol}. ID asignado: ${finalId}. ${enviarNotificacionEmail ? `Notificación despachada: ${resultadoEnvio.message}` : 'Sin notificación por correo'}`,
+        accion: `Creación de usuario: ${nuevo.nombre} (${nuevo.email}) con rol ${nuevo.rol}. ID asignado: ${finalId}. Estado Auth: ${resultadoEnvio.message}`,
         modulo: 'Gestión de Usuarios',
         ip: '190.158.42.12',
         fechaHora: new Date().toLocaleString('es-CO'),
@@ -467,12 +506,12 @@ export function UsuariosView({
 
       setModalCrearOpen(false);
 
-      if (enviarNotificacionEmail) {
+      if (enviarNotificacionEmail || !resultadoEnvio.success) {
         setNotificacionModalData({
           usuario: nuevo,
-          passwordTemporal: claveAsignada,
+          passwordTemporal: claveParaComprobante,
           asunto: generarAsuntoBienvenida(nuevo),
-          cuerpo: generarCartaBienvenida(nuevo, claveAsignada),
+          cuerpo: generarCartaBienvenida(nuevo, claveParaComprobante || undefined),
           fechaEnvio: new Date().toLocaleString('es-CO'),
           resultadoFirebase: resultadoEnvio
         });
@@ -489,7 +528,11 @@ export function UsuariosView({
         permisos: obtenerPermisosPorDefecto('empleado')
       });
 
-      mostrarNotificacion(`Usuario ${nuevo.nombre} creado con éxito.`);
+      mostrarNotificacion(
+        authUid
+          ? `Usuario ${nuevo.nombre} creado y activado con éxito.`
+          : `Perfil guardado para ${nuevo.nombre}. Revise el estado de activación Auth.`
+      );
     } catch (err: any) {
       setErrorFormulario(`Error al registrar el usuario: ${err?.message || err}`);
     } finally {
@@ -565,25 +608,102 @@ export function UsuariosView({
     mostrarNotificacion('Estado de usuario actualizado.');
   };
 
-  // Restablecer contraseña y despachar notificación
+  // Activar cuenta pendiente o restablecer contraseña en Firebase Auth
   const handleResetPassword = async (nombre: string, email: string) => {
-    const usr = usuarios.find(u => u.email.toLowerCase() === email.toLowerCase());
+    const emailLimpio = email.trim().toLowerCase();
+    const usr = usuarios.find(u => (u.email || '').trim().toLowerCase() === emailLimpio);
+    const empAsociado = empleados.find(
+      e =>
+        (usr?.empleadoId && e.id === usr.empleadoId) ||
+        (e.email && e.email.trim().toLowerCase() === emailLimpio)
+    );
     const tempPass = 'BGroup' + Math.floor(1000 + Math.random() * 9000) + '*';
-    if (usr) {
-      const actualizado = { ...usr, password: tempPass };
-      const actualizadosPass = usuarios.map(u => (u.id === usr.id ? actualizado : u));
-      setUsuarios(actualizadosPass);
-      onActualizarUsuarios?.(actualizadosPass);
-      guardarUsuarioFB(actualizado).catch(() => {});
-    }
 
-    const resultado = await enviarNotificacionCorreoNuevoUsuario(email, nombre, usr?.rol || 'empleado', tempPass);
+    const esPerfilPendienteAuth = !usr || usr.id.startsWith('usr-');
+    let resultado: Awaited<ReturnType<typeof enviarNotificacionCorreoNuevoUsuario>>;
+    let usuarioParaModal: UsuarioSistema = usr || {
+      id: empAsociado ? `usr-${empAsociado.id}` : 'usr-temp',
+      nombre,
+      email: emailLimpio,
+      documento: empAsociado?.documento || '—',
+      rol: 'empleado',
+      cargoNombre: empAsociado?.laboral?.cargoNombre || 'Colaborador',
+      empleadoId: empAsociado?.id,
+      estado: 'activo',
+      ultimoAcceso: '—',
+      fechaCreacion: new Date().toISOString().split('T')[0],
+      dobleFactorHabilitado: false,
+      permisos: obtenerPermisosPorDefecto('empleado')
+    };
+    let claveMostrada = '';
+
+    if (esPerfilPendienteAuth) {
+      // Si el usuario nunca fue registrado en Firebase Auth (perfil usr-...), crear la cuenta con tempPass y migrar al UID real
+      const resAuth = await registrarUsuarioEnAuth(emailLimpio, tempPass, nombre);
+      if (resAuth.success && resAuth.uid) {
+        const legacyId = usr?.id;
+        const perfilMigrado: UsuarioSistema = {
+          ...usuarioParaModal,
+          id: resAuth.uid,
+          email: emailLimpio,
+          empleadoId: usuarioParaModal.empleadoId || empAsociado?.id,
+          requiereCambioPassword: true
+        };
+        try {
+          await guardarUsuarioFB(perfilMigrado);
+          if (legacyId && legacyId !== resAuth.uid) {
+            await eliminarUsuarioFB(legacyId).catch(() => {});
+          }
+          const actualizados = [
+            perfilMigrado,
+            ...usuarios.filter(u => u.id !== legacyId && (u.email || '').trim().toLowerCase() !== emailLimpio)
+          ];
+          setUsuarios(actualizados);
+          onActualizarUsuarios?.(actualizados);
+          usuarioParaModal = perfilMigrado;
+        } catch (errSave: any) {
+          console.warn('Error al migrar usuario a UID real:', errSave);
+        }
+        claveMostrada = tempPass;
+        resultado = {
+          success: true,
+          uid: resAuth.uid,
+          method: 'firebase_auth',
+          esEnlaceRestablecimiento: false,
+          message: `Cuenta activada en Firebase Auth para ${emailLimpio}. El usuario ya puede ingresar con la contraseña temporal asignada.`
+        };
+      } else if (resAuth.code === 'auth/email-already-in-use') {
+        resultado = await enviarNotificacionCorreoNuevoUsuario(
+          emailLimpio,
+          nombre,
+          usuarioParaModal.rol,
+          '',
+          { soloRestablecimiento: true }
+        );
+      } else {
+        resultado = {
+          success: false,
+          method: 'error_auth',
+          errorDetalle: resAuth.code || 'auth-error',
+          message: resAuth.message || 'No fue posible activar la cuenta en Firebase Authentication.'
+        };
+      }
+    } else {
+      // Usuario ya tiene UID en Auth: enviar enlace oficial de restablecimiento de Firebase
+      resultado = await enviarNotificacionCorreoNuevoUsuario(
+        emailLimpio,
+        nombre,
+        usuarioParaModal.rol,
+        '',
+        { soloRestablecimiento: true }
+      );
+    }
 
     const nuevoLog: LogAuditoriaUsuario = {
       id: `log-${Date.now()}`,
       usuarioId: currentUser?.id || 'usr-admin-principal',
       usuarioNombre: currentUser?.nombre || 'Super Administrador',
-      accion: `Envío de credenciales de restablecimiento a ${email} (${resultado.message})`,
+      accion: `Gestión de credenciales / restablecimiento para ${emailLimpio} (${resultado.message})`,
       modulo: 'Seguridad / Usuarios',
       ip: '190.158.42.12',
       fechaHora: new Date().toLocaleString('es-CO'),
@@ -591,46 +711,40 @@ export function UsuariosView({
     };
     setLogs(prev => [nuevoLog, ...prev]);
 
-    const usuarioParaModal = usr || {
-      id: 'usr-temp',
-      nombre,
-      email,
-      documento: '—',
-      rol: 'empleado',
-      cargoNombre: 'Colaborador',
-      estado: 'activo',
-      ultimoAcceso: '—',
-      fechaCreacion: new Date().toISOString().split('T')[0],
-      dobleFactorHabilitado: false,
-      permisos: ['dashboard']
-    };
-
     setNotificacionModalData({
       usuario: usuarioParaModal,
-      passwordTemporal: tempPass,
-      asunto: `Restablecimiento de Credenciales de Acceso — B GROUP INGENIERIA S.A.S.`,
-      cuerpo: generarCartaBienvenida(usuarioParaModal, tempPass),
+      passwordTemporal: claveMostrada,
+      asunto: claveMostrada
+        ? `Credenciales de Acceso Activadas — B GROUP INGENIERIA S.A.S.`
+        : `Restablecimiento de Contraseña — B GROUP INGENIERIA S.A.S.`,
+      cuerpo: generarCartaBienvenida(usuarioParaModal, claveMostrada || undefined),
       fechaEnvio: new Date().toLocaleString('es-CO'),
       resultadoFirebase: resultado
     });
 
-    mostrarNotificacion(`Notificación y credenciales enviadas a ${email}.`);
+    mostrarNotificacion(
+      resultado.success
+        ? (claveMostrada
+          ? `Cuenta activada con contraseña temporal para ${emailLimpio}.`
+          : `Enlace de restablecimiento enviado a ${emailLimpio}.`)
+        : `Revise el detalle del envío para ${emailLimpio}.`
+    );
   };
 
   // Reenviar notificación de correo desde el modal
   const handleReenviarNotificacion = async () => {
     if (!notificacionModalData) return;
     setNotificacionReenviando(true);
-    await enviarNotificacionCorreoNuevoUsuario(
+    const res = await enviarNotificacionCorreoNuevoUsuario(
       notificacionModalData.usuario.email,
       notificacionModalData.usuario.nombre,
       notificacionModalData.usuario.rol,
-      notificacionModalData.passwordTemporal
+      notificacionModalData.passwordTemporal,
+      { soloRestablecimiento: !notificacionModalData.passwordTemporal }
     );
-    setTimeout(() => {
-      setNotificacionReenviando(false);
-      mostrarNotificacion(`Notificación reenviada a ${notificacionModalData.usuario.email}`);
-    }, 600);
+    setNotificacionModalData(prev => (prev ? { ...prev, resultadoFirebase: res } : prev));
+    setNotificacionReenviando(false);
+    mostrarNotificacion(res.message);
   };
 
   const handleCopiarCredenciales = () => {
@@ -1115,7 +1229,24 @@ export function UsuariosView({
                             {u.nombre.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-bold text-[#18235C]">{u.nombre}</div>
+                            <div className="font-bold text-[#18235C] flex items-center gap-1.5 flex-wrap">
+                              <span>{u.nombre}</span>
+                              {u.id.startsWith('usr-') ? (
+                                <span
+                                  className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-300"
+                                  title="Perfil local o pendiente de activar en Firebase Authentication. Use el botón de restablecer clave para activarlo."
+                                >
+                                  Pendiente Auth
+                                </span>
+                              ) : (
+                                <span
+                                  className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  title="Cuenta vinculada a Firebase Authentication"
+                                >
+                                  Auth Activo
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] text-[#282829] flex items-center gap-1">
                               <Mail className="w-3 h-3 text-[#8FA7D6]" />
                               {u.email}

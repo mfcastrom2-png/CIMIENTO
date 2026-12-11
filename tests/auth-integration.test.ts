@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { UsuarioSistema, Role } from '../src/types';
+import { traducirErrorAuth, registrarUsuarioEnAuth } from '../src/lib/firebase';
 
 describe('Suite de Pruebas: Control de Acceso y Contexto de Autenticación (AuthContext / RBAC)', () => {
   // Simulador de la función de seguridad setUserRole de AuthContext
@@ -91,5 +92,22 @@ describe('Suite de Pruebas: Control de Acceso y Contexto de Autenticación (Auth
     const resultado = simularSetUserRole(superAdminUser, 'admin');
     expect(resultado.blocked).toBe(false);
     expect(resultado.finalRole).toBe('admin');
+  });
+
+  it('Debe traducir códigos de error de Firebase Auth a mensajes claros en español', () => {
+    expect(traducirErrorAuth({ code: 'auth/invalid-credential' })).toContain('Credenciales inválidas');
+    expect(traducirErrorAuth({ code: 'auth/user-not-found' })).toContain('Firebase Authentication');
+    expect(traducirErrorAuth({ code: 'auth/weak-password' })).toContain('6 caracteres');
+    expect(traducirErrorAuth({ code: 'auth/too-many-requests' })).toContain('Demasiados intentos');
+  });
+
+  it('Debe rechazar contraseñas menores a 6 caracteres o correos inválidos en registrarUsuarioEnAuth antes de llamar a Firebase', async () => {
+    const resWeak = await registrarUsuarioEnAuth('colaborador@empresa.com', '12345', 'Colaborador Prueba');
+    expect(resWeak.success).toBe(false);
+    expect(resWeak.code).toBe('auth/weak-password');
+
+    const resInvalidEmail = await registrarUsuarioEnAuth('correo-invalido', 'Clave123!', 'Colaborador Prueba');
+    expect(resInvalidEmail.success).toBe(false);
+    expect(resInvalidEmail.code).toBe('auth/invalid-email');
   });
 });

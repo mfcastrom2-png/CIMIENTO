@@ -530,6 +530,18 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               </button>
             )}
 
+            {!esColaborador && isSuperAdmin && onEliminar && (
+              <button
+                type="button"
+                onClick={() => onEliminar(empleado)}
+                className="px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                title="Eliminar Expediente Definitivamente"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Eliminar</span>
+              </button>
+            )}
+
             <button
               onClick={() => window.print()}
               className="px-3 py-1.5 rounded-lg border border-[#8FA7D6] bg-white hover:bg-slate-50 text-[#18235C] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"

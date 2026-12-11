@@ -28,6 +28,7 @@ export interface ComprobanteNotificacionData {
     message: string;
     method?: string;
     errorDetalle?: string;
+    esEnlaceRestablecimiento?: boolean;
   };
 }
 
@@ -105,7 +106,7 @@ export function ComprobanteNotificacionModal({
   const mailtoUrl = `mailto:${encodedEmail}?subject=${encodedAsunto}&body=${encodedCuerpo}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs overflow-y-auto">
       <div className="bg-[#FFFFFF] rounded-2xl border border-[#8FA7D6] shadow-2xl max-w-2xl w-full overflow-hidden my-6 flex flex-col max-h-[92vh]">
         {/* Encabezado */}
         <div className="bg-[#18235C] text-white px-6 py-4 flex items-center justify-between border-b border-[#101740]">
@@ -132,24 +133,29 @@ export function ComprobanteNotificacionModal({
 
         {/* Contenido scrolleable */}
         <div id="area-impresion-comprobante-notificacion" className="documento-imprimible p-6 space-y-4 text-xs overflow-y-auto flex-1 bg-[#FFFFFF]">
-          {/* Banner de Estado de Envío Firebase Auth */}
+          {/* Banner de Estado de Envío / Activación Firebase Auth */}
           {resultadoFirebase?.success ? (
             <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-300 flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <div className="text-xs font-bold text-emerald-900 flex items-center justify-between">
-                  <span>Enlace Oficial Despachado por Firebase</span>
+                  <span>
+                    {resultadoFirebase.esEnlaceRestablecimiento
+                      ? 'Enlace Oficial de Restablecimiento Enviado'
+                      : 'Cuenta Activa con Contraseña Asignada'}
+                  </span>
                   <span className="text-[10px] bg-emerald-200 text-emerald-900 font-bold px-2 py-0.5 rounded-full">
-                    Firebase Cloud Auth
+                    Firebase Auth
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-800 mt-1">
-                  Se ha generado la cuenta y enviado el correo de activación oficial a:{' '}
-                  <strong className="underline">{usuario.email}</strong>.
+                  {resultadoFirebase.message}
                 </p>
-                <p className="text-[10px] text-emerald-700 mt-1 font-medium">
-                  Nota: Dependiendo del proveedor de correo (Gmail, Outlook o empresarial), el correo puede tardar 1-2 minutos o llegar a la carpeta de <strong>Spam / Correo no deseado</strong>.
-                </p>
+                {resultadoFirebase.esEnlaceRestablecimiento && (
+                  <p className="text-[10px] text-emerald-700 mt-1 font-medium">
+                    Nota: Dependiendo del proveedor de correo (Gmail, Outlook o empresarial), el enlace puede tardar 1-2 minutos o llegar a la carpeta de <strong>Spam / Correo no deseado</strong>.
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -157,13 +163,13 @@ export function ComprobanteNotificacionModal({
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <div className="text-xs font-bold text-amber-900 flex items-center justify-between">
-                  <span>Despacho Directo Recomendado</span>
+                  <span>Atención con el Acceso en Firebase Authentication</span>
                   <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-full">
-                    Atención
+                    {resultadoFirebase?.errorDetalle || 'Verificar'}
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-800 mt-1">
-                  {resultadoFirebase?.message || 'Por políticas del servidor de correo, use los accesos directos de Gmail Web, Outlook o Copiar para entregar las credenciales.'}
+                  {resultadoFirebase?.message || 'Use los accesos directos de Gmail Web, Outlook o Copiar para entregar las credenciales al colaborador.'}
                 </p>
               </div>
             </div>
@@ -186,25 +192,35 @@ export function ComprobanteNotificacionModal({
             </div>
             <div>
               <span className="text-[10px] font-bold text-blue-950 uppercase tracking-wider block">
-                Mecanismo de Activación / Código Ref:
+                {passwordTemporal && !resultadoFirebase?.esEnlaceRestablecimiento
+                  ? 'Contraseña Inicial Asignada:'
+                  : 'Mecanismo de Recuperación:'}
               </span>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-xs font-bold font-mono text-[#18235C] bg-white px-2 py-1 rounded border border-blue-300 select-all">
-                  {passwordTemporal}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopiarClave}
-                  className="px-2 py-1 rounded bg-white hover:bg-blue-100 text-blue-900 border border-blue-200 font-medium text-[10px] flex items-center gap-1 transition-colors"
-                  title="Copiar código al portapapeles"
-                >
-                  {copiadoClaveFeedback ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiadoClaveFeedback ? 'Copiado' : 'Copiar'}</span>
-                </button>
-              </div>
-              <p className="text-[10px] text-blue-800 mt-1 font-medium">
-                Se envió un enlace a la bandeja de entrada para que el usuario configure su contraseña segura.
-              </p>
+              {passwordTemporal && !resultadoFirebase?.esEnlaceRestablecimiento ? (
+                <>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-xs font-bold font-mono text-[#18235C] bg-white px-2 py-1 rounded border border-blue-300 select-all">
+                      {passwordTemporal}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopiarClave}
+                      className="px-2 py-1 rounded bg-white hover:bg-blue-100 text-blue-900 border border-blue-200 font-medium text-[10px] flex items-center gap-1 transition-colors"
+                      title="Copiar contraseña al portapapeles"
+                    >
+                      {copiadoClaveFeedback ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiadoClaveFeedback ? 'Copiado' : 'Copiar'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-blue-800 mt-1 font-medium">
+                    El colaborador puede ingresar inmediatamente con su correo y esta contraseña asignada.
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] text-blue-900 mt-1 font-medium">
+                  Se despachó enlace oficial de restablecimiento a <strong>{usuario.email}</strong> para que el usuario defina su nueva contraseña personal.
+                </p>
+              )}
             </div>
           </div>
 

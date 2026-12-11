@@ -803,6 +803,15 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
       return;
     }
 
+    if (crearUsuarioSistema && !isEditing) {
+      const claveTrim = (passwordTemporal || '').trim();
+      if (claveTrim.length < 6) {
+        setErrorValidacion('La contraseña inicial temporal del usuario debe tener al menos 6 caracteres (Paso 10).');
+        setTabActual(10);
+        return;
+      }
+    }
+
     setGuardando(true);
     try {
       const targetId = empleadoAEditar?.id || uid();
@@ -876,7 +885,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         nombre: nombreFinal,
         documento: numeroDocumento.trim(),
         tipoDocumento,
-        email: correoCorporativo.trim() || correoPersonal.trim(),
+        email: (correoCorporativo.trim() || correoPersonal.trim()).toLowerCase(),
         telefono: celular.trim() || telefonoFijo.trim(),
         cargoId: cargoFinal,
         areaId: areaFinal,
@@ -1112,6 +1121,22 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                 {resumenExito.laboral?.estado || 'Activo'}
               </span>
             </div>
+
+            {!isEditing && crearUsuarioSistema && (
+              <div className="sm:col-span-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <span className="text-[10px] text-blue-900 uppercase font-bold block">
+                  Credenciales de Acceso al Portal:
+                </span>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#18235C]">
+                  <span>
+                    Correo: <strong className="font-mono">{(resumenExito.email || `${resumenExito.documento}@bgroup.com.co`).toLowerCase()}</strong>
+                  </span>
+                  <span>
+                    Contraseña Inicial: <strong className="font-mono">{passwordTemporal.trim() || 'BGroup2026*'}</strong>
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -3235,14 +3260,37 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                   </label>
 
                   {crearUsuarioSistema && (
-                    <div className="pl-6 space-y-2">
-                      <label className="block text-[11px] font-bold text-slate-700">Contraseña Inicial Temporal:</label>
-                      <input
-                        type="text"
-                        value={passwordTemporal}
-                        onChange={e => setPasswordTemporal(e.target.value)}
-                        className="w-64 px-3 py-1.5 font-mono text-xs border border-blue-300 rounded bg-white"
-                      />
+                    <div className="pl-6 space-y-2.5">
+                      <div className="text-[11px] bg-white border border-blue-200 rounded-lg px-3 py-2">
+                        <span className="font-bold text-slate-700">Correo de inicio de sesión: </span>
+                        {(correoCorporativo.trim() || correoPersonal.trim()) ? (
+                          <strong className="font-mono text-[#18235C]">
+                            {(correoCorporativo.trim() || correoPersonal.trim()).toLowerCase()}
+                          </strong>
+                        ) : (
+                          <span className="text-amber-700 font-semibold">
+                            Se usará {(numeroDocumento.trim() || 'documento')}@bgroup.com.co (ingrese un correo real en el Paso 2 si desea habilitar restablecimiento por email).
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Contraseña Inicial Temporal (mínimo 6 caracteres):
+                        </label>
+                        <input
+                          type="text"
+                          minLength={6}
+                          value={passwordTemporal}
+                          onChange={e => setPasswordTemporal(e.target.value)}
+                          className="w-64 px-3 py-1.5 font-mono text-xs border border-blue-300 rounded bg-white"
+                          placeholder="Mínimo 6 caracteres"
+                        />
+                        {passwordTemporal.trim().length > 0 && passwordTemporal.trim().length < 6 && (
+                          <p className="text-[10px] text-rose-700 font-semibold mt-1">
+                            La contraseña debe tener al menos 6 caracteres.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

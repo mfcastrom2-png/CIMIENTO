@@ -28,6 +28,7 @@ import {
   loginConGoogle,
   obtenerPerfilUsuario,
   solicitarRestablecimientoClave,
+  traducirErrorAuth,
 } from '../lib/firebase';
 
 interface LoginViewProps {
@@ -82,7 +83,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   const finishLogin = async (uid: string, emailStr?: string) => {
     const profile = await obtenerPerfilUsuario(uid, emailStr);
-    if (!profile || profile.estado !== 'activo') {
+    const estadoNorm = (profile?.estado || 'activo').trim().toLowerCase();
+    if (!profile || estadoNorm !== 'activo') {
       throw new Error('La cuenta no tiene un perfil activo autorizado. Contacte al administrador.');
     }
     onLoginSuccess(profile);
@@ -114,14 +116,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           projectId: firebaseConfig.projectId
         });
         setError('El dominio actual no está autorizado en Firebase Authentication.');
-      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-        setError('Credenciales inválidas. Verifique su correo corporativo y contraseña.');
-      } else if (code === 'auth/user-not-found') {
-        setError('No existe una cuenta registrada con este correo electrónico.');
-      } else if (code === 'auth/too-many-requests') {
-        setError('Demasiados intentos fallidos. Por seguridad, espere unos momentos antes de reintentar.');
       } else {
-        setError(msg || 'No fue posible iniciar sesión.');
+        setError(traducirErrorAuth(err));
       }
     } finally {
       setIsLoading(false);
@@ -146,12 +142,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           projectId: firebaseConfig.projectId
         });
         setError('El dominio de producción no está autorizado en Firebase Authentication.');
-      } else if (code === 'auth/popup-closed-by-user') {
-        setError('Se cerró la ventana de autenticación con Google antes de completar el ingreso.');
-      } else if (code === 'auth/popup-blocked') {
-        setError('El navegador bloqueó la ventana emergente de Google. Permita las ventanas emergentes para este sitio.');
       } else {
-        setError(msg || 'No fue posible iniciar sesión con Google.');
+        setError(traducirErrorAuth(err));
       }
     } finally {
       setIsLoading(false);
@@ -165,18 +157,33 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setError('Escriba su correo corporativo para solicitar el restablecimiento.');
+      setError('Escriba su correo electrónico arriba y luego haga clic en "¿Olvidó su contraseña?".');
       return;
     }
     setIsLoading(true);
     setError(null);
+    setMessage(null);
+    setUnauthorizedDomainInfo(null);
     try {
       await solicitarRestablecimientoClave(cleanEmail);
       localStorage.setItem('cimiento_last_pwd_reset', Date.now().toString());
       setResetCooldown(60);
-      setMessage('Si la cuenta existe, recibirá instrucciones para restablecer la contraseña en su correo corporativo.');
-    } catch {
-      setError('No fue posible procesar la solicitud.');
+      setMessage(
+        `Se envió el enlace de restablecimiento para ${cleanEmail}. Revise su bandeja de entrada y la carpeta de Spam. Si su cuenta aún no ha sido activada o no recibe el correo, solicite a Gestión Humana activarla en Gestión de Usuarios.`
+      );
+    } catch (err: any) {
+      const code = err?.code || '';
+      const msg = err?.message || '';
+      if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedDomainInfo({
+          hostname,
+          projectId: firebaseConfig.projectId
+        });
+        setError('El dominio actual no está autorizado en Firebase Authentication.');
+      } else {
+        setError(traducirErrorAuth(err));
+      }
     } finally {
       setIsLoading(false);
     }

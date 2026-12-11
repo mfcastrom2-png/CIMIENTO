@@ -260,10 +260,16 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (
           signedIn()
-          && isEmailVerified()
           && (
-            resource.data.empleadoEmail == request.auth.token.email
-            || resource.data.email == request.auth.token.email
+            (isEmailVerified() && (
+              resource.data.empleadoEmail == request.auth.token.email
+              || resource.data.email == request.auth.token.email
+            ))
+            || (
+              exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+              && 'empleadoId' in currentUser().data
+              && resource.data.empleadoId == currentUser().data.empleadoId
+            )
           )
         );
       allow write: if isAdmin();

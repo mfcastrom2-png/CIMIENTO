@@ -218,5 +218,11 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(rulesContent).toContain('allow read: if true;');
       expect(rulesContent).toContain('allow write: if isSSTorAdmin();');
     });
+
+    it('Las reglas de nómina deben permitir lectura al empleado vinculado por empleadoId aun sin email verificado', () => {
+      expect(rulesContent).toContain('match /nominas/{nominaId}');
+      expect(rulesContent).toContain('resource.data.empleadoId == currentUser().data.empleadoId');
+      expect(rulesContent).toContain('(isEmailVerified() && (');
+    });
   });
 });

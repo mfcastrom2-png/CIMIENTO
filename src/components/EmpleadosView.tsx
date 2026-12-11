@@ -1125,6 +1125,18 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
                             Inactivar
                           </button>
                         )}
+
+                        {/* Eliminar */}
+                        {canManageEmployees && onDeleteEmpleado && (
+                          <button
+                            type="button"
+                            onClick={() => setEmpleadoParaEliminar(emp)}
+                            className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded border border-rose-200 transition-colors cursor-pointer"
+                            title="Eliminar Expediente de Prueba o Duplicado"
+                          >
+                            Eliminar
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

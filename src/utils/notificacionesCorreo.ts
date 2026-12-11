@@ -30,6 +30,18 @@ export const generarCartaBienvenida = (
       ? 'Responsable SG-SST'
       : 'Super Administrador';
 
+  const instruccionesIngreso = passwordTemporal
+    ? `INSTRUCCIONES PARA INGRESO INMEDIATO:
+1. Ingrese al portal en ${url}
+2. Digite su correo electrónico: ${usuario.email}
+3. Digite su contraseña inicial asignada: ${passwordTemporal}
+4. Al ingresar, puede cambiar esta clave temporal por una contraseña personal desde el botón "Cambiar Clave" en la barra superior.`
+    : `PASOS PARA RESTABLECER E INGRESAR A SU CUENTA:
+1. Revise su bandeja de entrada (y la carpeta de spam o correo no deseado) en ${usuario.email}.
+2. Localice el correo oficial de restablecimiento despachado por Firebase Authentication.
+3. Siga el enlace seguro para definir su contraseña personal confidencial.
+4. Una vez establecida su contraseña, ingrese al portal en ${url} con su correo y la nueva contraseña.`;
+
   return `Apreciado(a) ${usuario.nombre},
 
 Le damos una cordial bienvenida a ${nombreOrg}. Se ha configurado y habilitado exitosamente su cuenta de acceso institucional al Sistema Integral de Gestión Humana y SG-SST.
@@ -42,12 +54,7 @@ DATOS DE ACCESO Y CUENTA:
 • Cargo / Función: ${usuario.cargoNombre || 'Colaborador'}
 • Buzón Oficial de Notificaciones: ${emailRemitente}
 
-PASOS OBLIGATORIOS PARA ACTIVAR SU CUENTA:
-1. Revise su bandeja de entrada (y la carpeta de spam o correo no deseado) en ${usuario.email}.
-2. Localice el correo institucional de activación despachado por nuestra plataforma oficial.
-3. Siga el enlace seguro para definir su contraseña personal confidencial.
-4. Una vez establecida su contraseña, ingrese al portal en ${url} con su correo y la nueva contraseña.
-${passwordTemporal ? `(Nota: Código de referencia de activación interna: ${passwordTemporal})` : ''}
+${instruccionesIngreso}
 
 SEGURIDAD Y HABEAS DATA:
 De conformidad con el Artículo 58 del Código Sustantivo del Trabajo (CST), la Ley 1581 de 2012 y las políticas corporativas de ${nombreOrg}, sus credenciales son estrictamente personales e intransferibles.

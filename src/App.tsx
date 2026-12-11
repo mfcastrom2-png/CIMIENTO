@@ -50,6 +50,7 @@ import { IncapacidadesView } from './components/IncapacidadesView';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { PWANotificationCenterModal } from './components/pwa/PWANotificationCenterModal';
 import { pwaNotificationService } from './services/pwaNotificationService';
+import { cambiarContrasenaUsuarioActual, traducirErrorAuth } from './lib/firebase';
 
 import {
   Bell,
@@ -66,7 +67,9 @@ import {
   QrCode,
   PenTool,
   Layers,
-  Briefcase
+  Briefcase,
+  Key,
+  CheckCircle2
 } from 'lucide-react';
 
 function AppLayout() {
@@ -145,6 +148,49 @@ function AppLayout() {
   const [conteoNoLeidasPwa, setConteoNoLeidasPwa] = useState<number>(() => {
     return pwaNotificationService.contarNoLeidas(currentUser?.empleadoId);
   });
+
+  // Estado para cambio de contraseña del usuario autenticado
+  const [modalCambiarClaveOpen, setModalCambiarClaveOpen] = useState(false);
+  const [claveActualInput, setClaveActualInput] = useState('');
+  const [claveNuevaInput, setClaveNuevaInput] = useState('');
+  const [claveConfirmarInput, setClaveConfirmarInput] = useState('');
+  const [cambiandoClave, setCambiandoClave] = useState(false);
+  const [errorCambioClave, setErrorCambioClave] = useState<string | null>(null);
+  const [exitoCambioClave, setExitoCambioClave] = useState<string | null>(null);
+
+  const handleConfirmarCambioClave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorCambioClave(null);
+    setExitoCambioClave(null);
+    if (!claveActualInput) {
+      setErrorCambioClave('Ingrese su contraseña actual o la contraseña temporal asignada.');
+      return;
+    }
+    if (claveNuevaInput.length < 6) {
+      setErrorCambioClave('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (claveNuevaInput !== claveConfirmarInput) {
+      setErrorCambioClave('La confirmación no coincide con la nueva contraseña.');
+      return;
+    }
+    setCambiandoClave(true);
+    try {
+      await cambiarContrasenaUsuarioActual(claveActualInput, claveNuevaInput);
+      setExitoCambioClave('Contraseña actualizada correctamente. Úsela en su próximo inicio de sesión.');
+      setClaveActualInput('');
+      setClaveNuevaInput('');
+      setClaveConfirmarInput('');
+      setTimeout(() => {
+        setModalCambiarClaveOpen(false);
+        setExitoCambioClave(null);
+      }, 1800);
+    } catch (err: any) {
+      setErrorCambioClave(traducirErrorAuth(err));
+    } finally {
+      setCambiandoClave(false);
+    }
+  };
 
   useEffect(() => {
     const actualizarConteo = () => {
@@ -508,8 +554,23 @@ function AppLayout() {
                 </div>
               </div>
               <button
+                type="button"
+                onClick={() => {
+                  setErrorCambioClave(null);
+                  setExitoCambioClave(null);
+                  setClaveActualInput('');
+                  setClaveNuevaInput('');
+                  setClaveConfirmarInput('');
+                  setModalCambiarClaveOpen(true);
+                }}
+                className="p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
+                title="Cambiar mi contraseña de acceso"
+              >
+                <Key className="w-4 h-4 text-[#00FF00]" />
+              </button>
+              <button
                 onClick={logout}
-                className="p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors ml-1 cursor-pointer"
+                className="p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors ml-0.5 cursor-pointer"
                 title="Cerrar sesión"
               >
                 <LogOut className="w-4 h-4 text-rose-300 hover:text-rose-200" />
@@ -1286,6 +1347,101 @@ function AppLayout() {
           }}
           onNavigate={(path) => navigate(path)}
         />
+      )}
+
+      {/* Modal Cambiar Mi Contraseña */}
+      {modalCambiarClaveOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-[#8FA7D6] shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="bg-[#18235C] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Key className="w-4 h-4 text-[#00FF00]" />
+                <h3 className="text-sm font-bold">Cambiar Mi Contraseña</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalCambiarClaveOpen(false)}
+                className="text-white/70 hover:text-white font-bold px-1.5 py-0.5"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleConfirmarCambioClave} className="p-5 space-y-3 text-xs">
+              <p className="text-slate-600">
+                Usuario: <strong className="text-[#18235C]">{currentUser?.email}</strong>
+              </p>
+
+              {errorCambioClave && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{errorCambioClave}</span>
+                </div>
+              )}
+
+              {exitoCambioClave && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{exitoCambioClave}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-[#18235C] mb-1">Contraseña Actual o Asignada</label>
+                <input
+                  type="password"
+                  required
+                  value={claveActualInput}
+                  onChange={e => setClaveActualInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#8FA7D6] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+                  placeholder="Ingrese su clave actual"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18235C] mb-1">Nueva Contraseña (mínimo 6 caracteres)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={claveNuevaInput}
+                  onChange={e => setClaveNuevaInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#8FA7D6] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+                  placeholder="Nueva contraseña segura"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18235C] mb-1">Confirmar Nueva Contraseña</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={claveConfirmarInput}
+                  onChange={e => setClaveConfirmarInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#8FA7D6] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+                  placeholder="Repita la nueva contraseña"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setModalCambiarClaveOpen(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={cambiandoClave}
+                  className="px-4 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white font-bold disabled:opacity-60"
+                >
+                  {cambiandoClave ? 'Actualizando...' : 'Actualizar Contraseña'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
