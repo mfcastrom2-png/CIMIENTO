@@ -17,7 +17,8 @@ import {
   Check,
   ExternalLink,
   Globe,
-  ShieldAlert
+  ShieldAlert,
+  User
 } from 'lucide-react';
 import { UsuarioSistema, ConfiguracionEmpresa } from '../types';
 import { CorporateLogo } from './CorporateLogo';
@@ -25,11 +26,13 @@ import { PWAInstallButton } from './pwa/PWAInstallButton';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   loginConEmail,
+  loginConCedulaColaborador,
   loginConGoogle,
   obtenerPerfilUsuario,
-  solicitarRestablecimientoClave,
+  solicitarRestablecimientoPorIdentificador,
   traducirErrorAuth,
 } from '../lib/firebase';
+import { esEntradaCorreoElectronico } from '../utils/accesoColaboradorUtils';
 
 interface LoginViewProps {
   empresa?: ConfiguracionEmpresa;
@@ -95,17 +98,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setError(null);
     setMessage(null);
     setUnauthorizedDomainInfo(null);
-    const cleanEmail = email.trim().toLowerCase();
+    const identificador = email.trim();
 
-    if (!cleanEmail || !password) {
-      setError('Por favor ingrese su correo corporativo y contraseña.');
+    if (!identificador || !password) {
+      setError('Por favor ingrese su usuario (cédula de colaborador o correo) y contraseña.');
       return;
     }
 
     setIsLoading(true);
     try {
-      const credential = await loginConEmail(cleanEmail, password);
-      await finishLogin(credential.user.uid, cleanEmail);
+      if (esEntradaCorreoElectronico(identificador)) {
+        const cleanEmail = identificador.toLowerCase();
+        const credential = await loginConEmail(cleanEmail, password);
+        await finishLogin(credential.user.uid, cleanEmail);
+      } else {
+        const { profile } = await loginConCedulaColaborador(identificador, password);
+        onLoginSuccess(profile);
+      }
     } catch (err: any) {
       const code = err?.code || '';
       const msg = err?.message || '';
@@ -155,9 +164,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setError(`Espere ${resetCooldown} segundos antes de solicitar otro enlace de restablecimiento.`);
       return;
     }
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setError('Escriba su correo electrónico arriba y luego haga clic en "¿Olvidó su contraseña?".');
+    const identificador = email.trim();
+    if (!identificador) {
+      setError('Escriba su cédula (colaboradores) o correo electrónico arriba y luego haga clic en "¿Olvidó su contraseña?".');
       return;
     }
     setIsLoading(true);
@@ -165,11 +174,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setMessage(null);
     setUnauthorizedDomainInfo(null);
     try {
-      await solicitarRestablecimientoClave(cleanEmail);
+      const { emailDestino } = await solicitarRestablecimientoPorIdentificador(identificador);
       localStorage.setItem('cimiento_last_pwd_reset', Date.now().toString());
       setResetCooldown(60);
       setMessage(
-        `Se envió el enlace de restablecimiento para ${cleanEmail}. Revise su bandeja de entrada y la carpeta de Spam. Si su cuenta aún no ha sido activada o no recibe el correo, solicite a Gestión Humana activarla en Gestión de Usuarios.`
+        `Se envió el enlace de restablecimiento para ${emailDestino}. Revise su bandeja de entrada y la carpeta de Spam. Si su cuenta aún no ha sido activada o no recibe el correo, solicite a Gestión Humana activarla en Gestión de Usuarios.`
       );
     } catch (err: any) {
       const code = err?.code || '';
@@ -437,7 +446,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </div>
                 <div className="relative flex justify-center text-xs">
                   <span className="bg-white px-3 text-slate-400 font-medium uppercase tracking-wider text-[11px]">
-                    O con correo institucional
+                    O con sus credenciales de acceso
                   </span>
                 </div>
               </div>
@@ -445,20 +454,27 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Correo Electrónico
+                    Usuario (Cédula Colaboradores o Correo)
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-2.75 w-4 h-4 text-[#18235C]" />
+                    {esEntradaCorreoElectronico(email) ? (
+                      <Mail className="absolute left-3 top-2.75 w-4 h-4 text-[#18235C]" />
+                    ) : (
+                      <User className="absolute left-3 top-2.75 w-4 h-4 text-[#18235C]" />
+                    )}
                     <input
-                      type="email"
+                      type="text"
                       required
                       value={email}
                       onChange={e => setEmail(e.target.value)}
-                      placeholder="usuario@bgroup.com.co"
+                      placeholder="N° de cédula (colaboradores) o usuario@empresa.com"
                       className="w-full pl-9 pr-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#18235C]/25 focus:border-[#18235C] transition-all"
-                      autoComplete="email"
+                      autoComplete="username"
                     />
                   </div>
+                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                    Colaboradores: ingrese con su <strong>número de cédula</strong> como usuario. Administradores y asesores: ingrese con su correo electrónico.
+                  </p>
                 </div>
 
                 <div>

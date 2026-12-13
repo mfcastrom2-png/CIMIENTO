@@ -22,6 +22,7 @@ import {
   db,
   guardarUsuarioFB,
   eliminarUsuarioFB,
+  eliminarIndiceAccesoUsuarioFB,
   registrarUsuarioEnAuth,
   enviarNotificacionCorreoNuevoUsuario,
   registrarEventoAuditoria
@@ -39,6 +40,7 @@ import {
   validarCedulaDocumentoDian,
   validarCorreoElectronicoDian
 } from '../utils/validadorDianEmpleado';
+import { normalizarDocumentoLogin } from '../utils/accesoColaboradorUtils';
 import { esPerfilSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
@@ -358,6 +360,11 @@ export function UsuariosView({
       return;
     }
 
+    if ((nuevoUsuario.rol || 'empleado') === 'empleado' && (!docLimpio || docLimpio === '—')) {
+      setErrorFormulario('Para los usuarios con rol Colaborador / Empleado es obligatorio indicar su número de cédula válido, ya que será su usuario de ingreso.');
+      return;
+    }
+
     if (docLimpio && docLimpio !== '—') {
       const valDoc = validarCedulaDocumentoDian(docLimpio, 'CC');
       if (!valDoc.esValido) {
@@ -562,18 +569,31 @@ export function UsuariosView({
     }
     if (!usuarioEditando) return;
 
+    const previoUsuario = usuarios.find(u => u.id === usuarioEditando.id);
     const rolNormalizado = (usuarioEditando.rol as RolSistema) || 'empleado';
+    const docEditado = (usuarioEditando.documento || '').trim();
+    if (rolNormalizado === 'empleado' && (!docEditado || docEditado === '—')) {
+      mostrarNotificacion('Para el rol Colaborador / Empleado debe indicar un número de cédula válido.');
+      return;
+    }
+
     const permisosFinales = (Array.isArray(usuarioEditando.permisos) && usuarioEditando.permisos.length > 0)
       ? usuarioEditando.permisos
       : obtenerPermisosPorDefecto(rolNormalizado);
 
     const usuarioParaGuardar: UsuarioSistema = {
       ...usuarioEditando,
+      documento: docEditado || '—',
       rol: rolNormalizado,
       permisos: permisosFinales
     };
 
     try {
+      const docAnteriorNorm = normalizarDocumentoLogin(previoUsuario?.documento);
+      const docNuevoNorm = normalizarDocumentoLogin(usuarioParaGuardar.documento);
+      if (docAnteriorNorm && docAnteriorNorm !== docNuevoNorm) {
+        await eliminarIndiceAccesoUsuarioFB(previoUsuario?.documento);
+      }
       await guardarUsuarioFB(usuarioParaGuardar);
     } catch (err) {
       console.warn('Error al actualizar usuario en Firestore:', err);
@@ -814,7 +834,7 @@ export function UsuariosView({
 
       // 2. Eliminar en Firestore
       try {
-        await eliminarUsuarioFB(usuarioId);
+        await eliminarUsuarioFB(usuarioId, victima.documento);
       } catch (err) {
         console.warn('Error al eliminar usuario en Firestore:', err);
       }
@@ -1808,6 +1828,11 @@ export function UsuariosView({
                     <option value="admin_gh">Administrador de Gestión Humana</option>
                     <option value="superadmin">Superadministrador</option>
                   </select>
+                  {(nuevoUsuario.rol || 'empleado') === 'empleado' && (
+                    <p className="text-[10px] text-emerald-700 font-semibold mt-1">
+                      Los colaboradores ingresan al portal con su número de cédula como usuario.
+                    </p>
+                  )}
                 </div>
 
 
@@ -2026,7 +2051,7 @@ export function UsuariosView({
             </div>
 
             <form onSubmit={handleGuardarEdicion} className="p-6 space-y-4 text-xs overflow-y-auto flex-1 bg-[#FFFFFF]">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-[#18235C] mb-1">Nombre Completo</label>
                   <input
@@ -2034,6 +2059,17 @@ export function UsuariosView({
                     value={usuarioEditando.nombre}
                     onChange={e => setUsuarioEditando({ ...usuarioEditando, nombre: e.target.value })}
                     className="w-full bg-[#FFFFFF] border border-[#8FA7D6] rounded-lg px-2.5 py-1.5 text-[#282829]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#18235C] mb-1">Cédula / Documento</label>
+                  <input
+                    type="text"
+                    value={usuarioEditando.documento || ''}
+                    onChange={e => setUsuarioEditando({ ...usuarioEditando, documento: e.target.value })}
+                    className="w-full bg-[#FFFFFF] border border-[#8FA7D6] rounded-lg px-2.5 py-1.5 text-[#282829]"
+                    placeholder="Ej. 1020345678"
                   />
                 </div>
 

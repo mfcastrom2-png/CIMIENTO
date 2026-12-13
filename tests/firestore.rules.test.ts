@@ -274,5 +274,12 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(rulesContent).toContain('allow create: if !isExternalAdvisor() && signedIn()');
       expect(rulesContent).toContain('&& !isExternalAdvisor()');
     });
+
+    it('Las reglas deben proteger el índice acceso_colaboradores sin listado público y restringir correos a rol empleado', () => {
+      expect(rulesContent).toContain('match /acceso_colaboradores/{docId}');
+      expect(rulesContent).toContain('allow get: if isValidAccesoDocId(docId);');
+      expect(rulesContent).toContain('allow list: if isAdmin();');
+      expect(rulesContent).toContain("(request.resource.data.rol == 'empleado' || request.resource.data.email == '')");
+    });
   });
 });

@@ -1129,7 +1129,10 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                 </span>
                 <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#18235C]">
                   <span>
-                    Correo: <strong className="font-mono">{(resumenExito.email || `${resumenExito.documento}@bgroup.com.co`).toLowerCase()}</strong>
+                    Usuario (Cédula): <strong className="font-mono">{resumenExito.documento}</strong>
+                  </span>
+                  <span>
+                    Correo de respaldo: <strong className="font-mono">{(resumenExito.email || `${resumenExito.documento}@bgroup.com.co`).toLowerCase()}</strong>
                   </span>
                   <span>
                     Contraseña Inicial: <strong className="font-mono">{passwordTemporal.trim() || 'BGroup2026*'}</strong>
@@ -3261,17 +3264,25 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
                   {crearUsuarioSistema && (
                     <div className="pl-6 space-y-2.5">
-                      <div className="text-[11px] bg-white border border-blue-200 rounded-lg px-3 py-2">
-                        <span className="font-bold text-slate-700">Correo de inicio de sesión: </span>
-                        {(correoCorporativo.trim() || correoPersonal.trim()) ? (
-                          <strong className="font-mono text-[#18235C]">
-                            {(correoCorporativo.trim() || correoPersonal.trim()).toLowerCase()}
+                      <div className="text-[11px] bg-white border border-blue-200 rounded-lg px-3 py-2 space-y-1">
+                        <div>
+                          <span className="font-bold text-slate-700">Usuario de inicio de sesión (Cédula del colaborador): </span>
+                          <strong className="font-mono text-emerald-700">
+                            {numeroDocumento.trim() || 'Por definir en Paso 1'}
                           </strong>
-                        ) : (
-                          <span className="text-amber-700 font-semibold">
-                            Se usará {(numeroDocumento.trim() || 'documento')}@bgroup.com.co (ingrese un correo real en el Paso 2 si desea habilitar restablecimiento por email).
-                          </span>
-                        )}
+                        </div>
+                        <div>
+                          <span className="font-bold text-slate-700">Correo asociado (respaldo y recuperación): </span>
+                          {(correoCorporativo.trim() || correoPersonal.trim()) ? (
+                            <strong className="font-mono text-[#18235C]">
+                              {(correoCorporativo.trim() || correoPersonal.trim()).toLowerCase()}
+                            </strong>
+                          ) : (
+                            <span className="text-amber-700 font-semibold">
+                              Se asignará {(numeroDocumento.trim() || 'documento')}@bgroup.com.co (ingrese un correo real en el Paso 2 si desea habilitar restablecimiento por email).
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">

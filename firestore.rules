@@ -102,6 +102,33 @@ service cloud.firestore {
       allow delete: if hasRole(['superadmin']);
     }
 
+    function isValidAccesoDocId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 2.1 Índice de enrutamiento para ingreso por cédula (exclusivo para colaboradores)
+    // - allow get: consulta puntual por documento exacto sin permitir listado ni scraping.
+    // - Los perfiles no colaboradores no exponen correo en este índice (email == '').
+    match /acceso_colaboradores/{docId} {
+      allow get: if isValidAccesoDocId(docId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidAccesoDocId(docId)
+        && request.resource.data.keys().hasAll(['documento', 'email', 'rol', 'estado', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['documento', 'email', 'rol', 'estado', 'updatedAt'])
+        && request.resource.data.documento is string
+        && request.resource.data.documento.size() >= 3
+        && request.resource.data.documento.size() <= 64
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 150
+        && request.resource.data.rol in ['superadmin', 'admin_gh', 'lider_area', 'responsable_sst', 'asesor_externo', 'empleado']
+        && (request.resource.data.rol == 'empleado' || request.resource.data.email == '')
+        && request.resource.data.estado in ['activo', 'inactivo', 'bloqueado']
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedAt.size() <= 40;
+      allow delete: if isAdmin() && isValidAccesoDocId(docId);
+    }
+
     // 3. Empleados: Confidencialidad salarial y Habeas Data (SEC-A01 & SEC-B03)
     // Administradores y asesores externos (solo lectura) consultan todo; colaboradores leen únicamente su propio expediente;
     // Candidatos en pre-selección pueden consultar y diligenciar su Hoja de Vida Digital institucional.

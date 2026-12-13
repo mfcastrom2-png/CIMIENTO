@@ -61,6 +61,16 @@ import {
 import { obtenerPermisosPorDefecto } from '../data/usuariosYVotacionesData';
 import { initialAreas, initialProcesos, INITIAL_CARGOS } from '../data/initialData';
 import { isModoSoloLecturaActivo, lanzarErrorSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
+import {
+  normalizarDocumentoLogin,
+  esEntradaCorreoElectronico,
+  enmascararCorreoParaRecuperacion,
+  esCorreoSinteticoColaborador,
+  construirRegistroIndiceAcceso,
+  evaluarAccesoPorCedula,
+  MENSAJE_SOLO_COLABORADORES_CEDULA,
+  RegistroIndiceAccesoColaborador
+} from '../utils/accesoColaboradorUtils';
 
 // 1. Inicialización de Firebase con soporte de Long Polling para proxies y contenedores
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -188,6 +198,8 @@ export const traducirErrorAuth = (err: any): string => {
       return 'Se cerró la ventana de autenticación con Google antes de completar el ingreso.';
     case 'auth/popup-blocked':
       return 'El navegador bloqueó la ventana emergente de Google. Permita las ventanas emergentes para este sitio.';
+    case 'auth/cedula-solo-colaboradores':
+      return msg || MENSAJE_SOLO_COLABORADORES_CEDULA;
     default:
       return msg || 'No fue posible completar la operación de autenticación.';
   }
@@ -195,6 +207,83 @@ export const traducirErrorAuth = (err: any): string => {
 
 export const loginConEmail = async (email: string, pass: string) => {
   return await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), pass);
+};
+
+/**
+ * Permite iniciar sesión usando el número de cédula como usuario EXCLUSIVAMENTE
+ * para cuentas con rol 'empleado' (colaboradores).
+ */
+export const loginConCedulaColaborador = async (
+  cedula: string,
+  pass: string
+): Promise<{ user: FirebaseUser; profile: UsuarioSistema }> => {
+  const cedulaNorm = normalizarDocumentoLogin(cedula);
+  if (!cedulaNorm) {
+    const err: any = new Error('Por favor ingrese un número de cédula válido o su correo electrónico.');
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+
+  let registroIndice: RegistroIndiceAccesoColaborador | null = null;
+  try {
+    const idxSnap = await getDoc(doc(db, 'acceso_colaboradores', cedulaNorm));
+    if (idxSnap.exists()) {
+      registroIndice = idxSnap.data() as RegistroIndiceAccesoColaborador;
+    }
+  } catch (errIdx) {
+    console.debug('Consulta puntual de índice de acceso por cédula:', errIdx);
+  }
+
+  let emailObjetivo = '';
+  if (registroIndice) {
+    const evaluacion = evaluarAccesoPorCedula(registroIndice);
+    if (!evaluacion.permitido || !evaluacion.email) {
+      const err: any = new Error(evaluacion.mensaje || MENSAJE_SOLO_COLABORADORES_CEDULA);
+      err.code =
+        evaluacion.motivo === 'inactive'
+          ? 'auth/user-disabled'
+          : 'auth/cedula-solo-colaboradores';
+      throw err;
+    }
+    emailObjetivo = evaluacion.email;
+  } else {
+    // Respaldo para cuentas de colaborador generadas sin correo real antes de sincronizar índice
+    emailObjetivo = `${cedulaNorm}@bgroup.com.co`;
+  }
+
+  let credential;
+  try {
+    credential = await signInWithEmailAndPassword(auth, emailObjetivo, pass);
+  } catch (authErr: any) {
+    if (
+      !registroIndice &&
+      (authErr?.code === 'auth/user-not-found' || authErr?.code === 'auth/invalid-credential')
+    ) {
+      const err: any = new Error(
+        'No se encontró un acceso habilitado para esa cédula de colaborador o la contraseña no coincide. Verifique su número de documento o solicite a Gestión Humana verificar su perfil.'
+      );
+      err.code = authErr.code;
+      throw err;
+    }
+    throw authErr;
+  }
+
+  const profile = await obtenerPerfilUsuario(credential.user.uid, emailObjetivo);
+  const estadoNorm = (profile?.estado || 'activo').trim().toLowerCase();
+
+  if (!profile || estadoNorm !== 'activo') {
+    await signOut(auth).catch(() => {});
+    throw new Error('La cuenta no tiene un perfil activo autorizado. Contacte al administrador.');
+  }
+
+  if (profile.rol !== 'empleado') {
+    await signOut(auth).catch(() => {});
+    const err: any = new Error(MENSAJE_SOLO_COLABORADORES_CEDULA);
+    err.code = 'auth/cedula-solo-colaboradores';
+    throw err;
+  }
+
+  return { user: credential.user, profile };
 };
 
 export const solicitarRestablecimientoClave = async (email: string) => {
@@ -222,6 +311,48 @@ export const solicitarRestablecimientoClave = async (email: string) => {
     }
   }
   return await sendPasswordResetEmail(auth, emailLimpio);
+};
+
+export const solicitarRestablecimientoPorIdentificador = async (
+  identificador: string
+): Promise<{ emailDestino: string; esEnmascarado: boolean }> => {
+  const limpio = (identificador || '').trim();
+  if (esEntradaCorreoElectronico(limpio)) {
+    const emailLimpio = limpio.toLowerCase();
+    await solicitarRestablecimientoClave(emailLimpio);
+    return { emailDestino: emailLimpio, esEnmascarado: false };
+  }
+
+  const cedulaNorm = normalizarDocumentoLogin(limpio);
+  if (!cedulaNorm) {
+    const err: any = new Error('Ingrese su número de cédula (colaboradores) o correo electrónico válido.');
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+
+  const idxSnap = await getDoc(doc(db, 'acceso_colaboradores', cedulaNorm));
+  if (!idxSnap.exists()) {
+    throw new Error(
+      'No encontramos un correo asociado a esa cédula de colaborador. Ingrese su correo electrónico o solicite ayuda a Gestión Humana.'
+    );
+  }
+
+  const evaluacion = evaluarAccesoPorCedula(idxSnap.data() as RegistroIndiceAccesoColaborador);
+  if (!evaluacion.permitido || !evaluacion.email) {
+    throw new Error(evaluacion.mensaje || MENSAJE_SOLO_COLABORADORES_CEDULA);
+  }
+
+  if (esCorreoSinteticoColaborador(evaluacion.email, cedulaNorm)) {
+    throw new Error(
+      'Esta cuenta de colaborador fue configurada sin un correo electrónico personal o corporativo real. Solicite a Gestión Humana restablecer su clave temporal.'
+    );
+  }
+
+  await solicitarRestablecimientoClave(evaluacion.email);
+  return {
+    emailDestino: enmascararCorreoParaRecuperacion(evaluacion.email),
+    esEnmascarado: true
+  };
 };
 
 export const cambiarContrasenaUsuarioActual = async (claveActual: string, claveNueva: string): Promise<void> => {
@@ -1041,22 +1172,129 @@ export const eliminarEvaluacionFB = async (id: string) => {
   await deleteDoc(doc(db, 'evaluaciones', id));
 };
 
+export const sincronizarIndiceAccesoUsuarioFB = async (
+  usuario: Pick<UsuarioSistema, 'documento' | 'email' | 'rol' | 'estado'>
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) return;
+  const registro = construirRegistroIndiceAcceso(usuario);
+  if (!registro) return;
+  try {
+    await setDoc(doc(db, 'acceso_colaboradores', registro.docId), registro.payload, { merge: true });
+  } catch (err) {
+    console.debug('Índice de acceso por cédula omitido/pendiente:', err);
+  }
+};
+
+export const eliminarIndiceAccesoUsuarioFB = async (documento?: string | null): Promise<void> => {
+  if (isModoSoloLecturaActivo()) return;
+  const docId = normalizarDocumentoLogin(documento);
+  if (!docId) return;
+  try {
+    await deleteDoc(doc(db, 'acceso_colaboradores', docId));
+  } catch (err) {
+    console.debug('Eliminación de índice de acceso por cédula omitida:', err);
+  }
+};
+
+export const sincronizarIndiceAccesoColaboradoresLoteFB = async (
+  usuarios: UsuarioSistema[],
+  empleados: Empleado[] = []
+): Promise<void> => {
+  if (isModoSoloLecturaActivo() || !usuarios || usuarios.length === 0) return;
+
+  try {
+    const empById = new Map<string, Empleado>();
+    const empByEmail = new Map<string, Empleado>();
+    empleados.forEach(e => {
+      if (e.id) empById.set(e.id, e);
+      if (e.email) empByEmail.set(e.email.trim().toLowerCase(), e);
+    });
+
+    const actualesSnap = await getDocs(collection(db, 'acceso_colaboradores'));
+    const actualesMap = new Map<string, RegistroIndiceAccesoColaborador>();
+    actualesSnap.forEach(d => {
+      actualesMap.set(d.id, d.data() as RegistroIndiceAccesoColaborador);
+    });
+
+    const pendientes: Array<{ docId: string; payload: RegistroIndiceAccesoColaborador }> = [];
+    const docsVistos = new Set<string>();
+
+    for (const u of usuarios) {
+      const emailLower = (u.email || '').trim().toLowerCase();
+      const empAsociado =
+        (u.empleadoId ? empById.get(u.empleadoId) : undefined) ||
+        (emailLower ? empByEmail.get(emailLower) : undefined);
+      const documentoEfectivo =
+        u.documento && u.documento !== '—' ? u.documento : empAsociado?.documento || '';
+
+      const registro = construirRegistroIndiceAcceso({
+        documento: documentoEfectivo,
+        email: emailLower,
+        rol: u.rol,
+        estado: u.estado
+      });
+      if (!registro || docsVistos.has(registro.docId)) continue;
+      docsVistos.add(registro.docId);
+
+      const previo = actualesMap.get(registro.docId);
+      if (
+        !previo ||
+        previo.email !== registro.payload.email ||
+        previo.rol !== registro.payload.rol ||
+        previo.estado !== registro.payload.estado
+      ) {
+        pendientes.push(registro);
+      }
+    }
+
+    if (pendientes.length === 0) return;
+
+    for (let i = 0; i < pendientes.length; i += 400) {
+      const batch = writeBatch(db);
+      pendientes.slice(i, i + 400).forEach(item => {
+        batch.set(doc(db, 'acceso_colaboradores', item.docId), item.payload, { merge: true });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.debug('Sincronización en lote de índice acceso_colaboradores omitida:', err);
+  }
+};
+
 export const guardarUsuarioFB = async (usuario: UsuarioSistema) => {
   if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar usuario');
   const docRef = doc(db, 'usuarios', usuario.id);
   // CRÍTICO PARA SEGURIDAD: NUNCA persistir contraseñas en texto plano en la base de datos Firestore
   const { password, ...usuarioSinPassword } = usuario;
+  const emailNormalizado = (usuarioSinPassword.email || '').trim().toLowerCase();
+  const estadoNormalizado = normalizarEstadoUsuario(usuarioSinPassword.estado);
   const data = limpiarParaFirestore({
     ...usuarioSinPassword,
-    email: (usuarioSinPassword.email || '').trim().toLowerCase(),
-    estado: normalizarEstadoUsuario(usuarioSinPassword.estado)
+    email: emailNormalizado,
+    estado: estadoNormalizado
   });
   await setDoc(docRef, data, { merge: true });
+  await sincronizarIndiceAccesoUsuarioFB({
+    documento: usuario.documento,
+    email: emailNormalizado,
+    rol: usuario.rol,
+    estado: estadoNormalizado
+  });
 };
 
-export const eliminarUsuarioFB = async (usuarioId: string) => {
+export const eliminarUsuarioFB = async (usuarioId: string, documentoOpcional?: string) => {
   if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar usuario');
+  let docAEliminar = documentoOpcional;
+  if (!docAEliminar) {
+    try {
+      const snap = await getDoc(doc(db, 'usuarios', usuarioId));
+      if (snap.exists()) {
+        docAEliminar = (snap.data() as UsuarioSistema).documento;
+      }
+    } catch {}
+  }
   await deleteDoc(doc(db, 'usuarios', usuarioId));
+  await eliminarIndiceAccesoUsuarioFB(docAEliminar);
 };
 
 export interface ResultadoRegistroAuth {

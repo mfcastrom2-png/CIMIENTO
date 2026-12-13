@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   AreaOrganizacion,
   Cargo,
@@ -42,6 +42,7 @@ import {
   guardarSolicitudesEppLoteFB,
   guardarUsuarioFB,
   registrarUsuarioEnAuth,
+  sincronizarIndiceAccesoColaboradoresLoteFB,
   guardarEmpresaFB,
   obtenerEmpresaFB,
   registrarEventoAuditoria
@@ -239,6 +240,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [cursorUltimaSolicitud, setCursorUltimaSolicitud] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hayMasSolicitudesNube, setHayMasSolicitudesNube] = useState<boolean>(false);
   const [cargandoMasSolicitudes, setCargandoMasSolicitudes] = useState<boolean>(false);
+  const indiceAccesoSincronizadoRef = useRef<boolean>(false);
 
   // Recarga bajo demanda con consultas paginadas o acotadas según el rol del usuario autenticado
   const recargarDatosBajoDemanda = useCallback(async () => {
@@ -476,6 +478,11 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           localStorage.setItem('bgroup_usuarios_cache', JSON.stringify(usrNormalizados));
         } catch {}
+
+        if (esAdminFull && !indiceAccesoSincronizadoRef.current) {
+          indiceAccesoSincronizadoRef.current = true;
+          sincronizarIndiceAccesoColaboradoresLoteFB(usrNormalizados, empItems).catch(() => {});
+        }
       }
 
       // Verificación de configuración de la empresa bajo demanda (sin listener continuo)

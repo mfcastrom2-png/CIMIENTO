@@ -65,6 +65,16 @@
         "estado": { "type": "string", "description": "activo, inactivo o bloqueado" }
       }
     },
+    "IndiceAccesoColaborador": {
+      "collection": "acceso_colaboradores",
+      "fields": {
+        "documento": { "type": "string", "description": "Número de cédula o documento normalizado sin separadores" },
+        "email": { "type": "string", "description": "Correo de autenticación (solo almacenado para rol empleado)" },
+        "rol": { "type": "string", "description": "Rol del sistema para validar exclusividad de acceso por cédula a colaboradores" },
+        "estado": { "type": "string", "description": "activo, inactivo o bloqueado" },
+        "updatedAt": { "type": "string", "description": "Marca de tiempo ISO de última sincronización" }
+      }
+    },
     "AuditoriaSistema": {
       "collection": "auditoria_sistema",
       "fields": {

@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { UsuarioSistema, Role } from '../src/types';
 import { traducirErrorAuth, registrarUsuarioEnAuth } from '../src/lib/firebase';
+import {
+  normalizarDocumentoLogin,
+  esEntradaCorreoElectronico,
+  construirRegistroIndiceAcceso,
+  evaluarAccesoPorCedula,
+  enmascararCorreoParaRecuperacion,
+  MENSAJE_SOLO_COLABORADORES_CEDULA
+} from '../src/utils/accesoColaboradorUtils';
 
 describe('Suite de Pruebas: Control de Acceso y Contexto de Autenticación (AuthContext / RBAC)', () => {
   // Simulador de la función de seguridad setUserRole de AuthContext
@@ -109,5 +117,84 @@ describe('Suite de Pruebas: Control de Acceso y Contexto de Autenticación (Auth
     const resInvalidEmail = await registrarUsuarioEnAuth('correo-invalido', 'Clave123!', 'Colaborador Prueba');
     expect(resInvalidEmail.success).toBe(false);
     expect(resInvalidEmail.code).toBe('auth/invalid-email');
+  });
+
+  describe('Acceso exclusivo por cédula para usuarios colaboradores', () => {
+    it('Debe normalizar formatos variados de cédula sin prefijos ni separadores', () => {
+      expect(normalizarDocumentoLogin('C.C. 1.020.892.411')).toBe('1020892411');
+      expect(normalizarDocumentoLogin('CC 1020892411')).toBe('1020892411');
+      expect(normalizarDocumentoLogin('1.020.892.411')).toBe('1020892411');
+      expect(normalizarDocumentoLogin('—')).toBe('');
+      expect(esEntradaCorreoElectronico('usuario@empresa.com')).toBe(true);
+      expect(esEntradaCorreoElectronico('1020892411')).toBe(false);
+    });
+
+    it('Debe construir índice con correo solo para colaboradores (empleado) y omitir correo para otros roles', () => {
+      const idxEmpleado = construirRegistroIndiceAcceso({
+        documento: 'C.C. 1.020.892.411',
+        email: 'CARLOS@empresa.com',
+        rol: 'empleado',
+        estado: 'activo'
+      });
+      expect(idxEmpleado).not.toBeNull();
+      expect(idxEmpleado?.docId).toBe('1020892411');
+      expect(idxEmpleado?.payload.email).toBe('carlos@empresa.com');
+      expect(idxEmpleado?.payload.rol).toBe('empleado');
+
+      const rolesNoColaboradores = ['superadmin', 'admin_gh', 'lider_area', 'responsable_sst', 'asesor_externo'] as const;
+      rolesNoColaboradores.forEach(rol => {
+        const idx = construirRegistroIndiceAcceso({
+          documento: '79845120',
+          email: `${rol}@empresa.com`,
+          rol,
+          estado: 'activo'
+        });
+        expect(idx?.payload.email).toBe('');
+        expect(idx?.payload.rol).toBe(rol);
+      });
+    });
+
+    it('Debe autorizar ingreso por cédula únicamente a colaboradores activos y rechazar administradores o asesores', () => {
+      const resEmp = evaluarAccesoPorCedula({
+        documento: '1020892411',
+        email: 'carlos@empresa.com',
+        rol: 'empleado',
+        estado: 'activo'
+      });
+      expect(resEmp.permitido).toBe(true);
+      expect(resEmp.email).toBe('carlos@empresa.com');
+
+      const resAdmin = evaluarAccesoPorCedula({
+        documento: '79845120',
+        email: '',
+        rol: 'admin_gh',
+        estado: 'activo'
+      });
+      expect(resAdmin.permitido).toBe(false);
+      expect(resAdmin.motivo).toBe('role_not_allowed');
+      expect(resAdmin.mensaje).toBe(MENSAJE_SOLO_COLABORADORES_CEDULA);
+
+      const resAsesor = evaluarAccesoPorCedula({
+        documento: '900123456',
+        email: '',
+        rol: 'asesor_externo',
+        estado: 'activo'
+      });
+      expect(resAsesor.permitido).toBe(false);
+      expect(resAsesor.motivo).toBe('role_not_allowed');
+
+      const resInactivo = evaluarAccesoPorCedula({
+        documento: '1020892411',
+        email: 'carlos@empresa.com',
+        rol: 'empleado',
+        estado: 'inactivo'
+      });
+      expect(resInactivo.permitido).toBe(false);
+      expect(resInactivo.motivo).toBe('inactive');
+    });
+
+    it('Debe enmascarar el correo destino al recuperar clave mediante cédula', () => {
+      expect(enmascararCorreoParaRecuperacion('carlos.restrepo@bgroup.com.co')).toBe('ca***@bgroup.com.co');
+    });
   });
 });

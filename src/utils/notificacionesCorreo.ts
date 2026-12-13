@@ -28,19 +28,26 @@ export const generarCartaBienvenida = (
       ? 'Líder de Área'
       : usuario.rol === 'responsable_sst'
       ? 'Responsable SG-SST'
+      : usuario.rol === 'asesor_externo'
+      ? 'Asesor Externo (Solo Lectura)'
       : 'Super Administrador';
+
+  const esColaborador = usuario.rol === 'empleado';
+  const usuarioAccesoTexto = esColaborador
+    ? `${usuario.documento} (su número de cédula)`
+    : usuario.email;
 
   const instruccionesIngreso = passwordTemporal
     ? `INSTRUCCIONES PARA INGRESO INMEDIATO:
 1. Ingrese al portal en ${url}
-2. Digite su correo electrónico: ${usuario.email}
+2. Digite su ${esColaborador ? `número de cédula como usuario: ${usuario.documento}` : `correo electrónico: ${usuario.email}`}
 3. Digite su contraseña inicial asignada: ${passwordTemporal}
 4. Al ingresar, puede cambiar esta clave temporal por una contraseña personal desde el botón "Cambiar Clave" en la barra superior.`
     : `PASOS PARA RESTABLECER E INGRESAR A SU CUENTA:
 1. Revise su bandeja de entrada (y la carpeta de spam o correo no deseado) en ${usuario.email}.
 2. Localice el correo oficial de restablecimiento despachado por Firebase Authentication.
 3. Siga el enlace seguro para definir su contraseña personal confidencial.
-4. Una vez establecida su contraseña, ingrese al portal en ${url} con su correo y la nueva contraseña.`;
+4. Una vez establecida su contraseña, ingrese al portal en ${url} con ${esColaborador ? `su número de cédula (${usuario.documento})` : 'su correo'} y la nueva contraseña.`;
 
   return `Apreciado(a) ${usuario.nombre},
 
@@ -48,6 +55,7 @@ Le damos una cordial bienvenida a ${nombreOrg}. Se ha configurado y habilitado e
 
 DATOS DE ACCESO Y CUENTA:
 • Portal de Ingreso: ${url}
+• Usuario de Acceso: ${usuarioAccesoTexto}
 • Correo Electrónico: ${usuario.email}
 • Documento de Identidad: ${usuario.documento}
 • Rol Asignado: ${rolTexto}
