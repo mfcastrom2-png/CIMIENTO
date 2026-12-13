@@ -30,6 +30,7 @@ import {
   probarConexionBuzon,
   obtenerHistorialEnvios
 } from '../services/buzonCorreoService';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface ConfiguracionBuzonCorreoViewProps {
   currentUser?: UsuarioSistema | null;
@@ -40,6 +41,7 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
   currentUser,
   empresa
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   const [config, setConfig] = useState<ConfiguracionBuzonCorreo>(CONFIG_BUZON_DEFAULT);
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardando, setGuardando] = useState<boolean>(false);
@@ -75,6 +77,7 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
 
   const handleGuardar = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (esSoloLectura) return;
     setGuardando(true);
     setMensajeFeedback(null);
     try {
@@ -95,6 +98,7 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
   };
 
   const handleEjecutarPrueba = async () => {
+    if (esSoloLectura) return;
     setProbando(true);
     setResultadoPrueba(null);
     try {
@@ -122,6 +126,7 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
   };
 
   const handlePresets = (proveedor: ConfiguracionBuzonCorreo['proveedor']) => {
+    if (esSoloLectura) return;
     if (proveedor === 'gmail_workspace') {
       setConfig(prev => ({
         ...prev,
@@ -195,15 +200,22 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleGuardar()}
-            disabled={guardando}
-            className="px-4 py-2 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-4 h-4 text-[#00FF00]" />
-            <span>{guardando ? 'Guardando...' : 'Guardar Parámetros'}</span>
-          </button>
+          {esSoloLectura ? (
+            <span className="px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl text-xs font-bold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-amber-700" />
+              <span>Solo Lectura · Consulta SMTP</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleGuardar()}
+              disabled={guardando}
+              className="px-4 py-2 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-4 h-4 text-[#00FF00]" />
+              <span>{guardando ? 'Guardando...' : 'Guardar Parámetros'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -233,7 +245,8 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
       {/* Grid Principal de Configuración */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Columna Izquierda: Parámetros del Servidor y Remitente (8 cols) */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8">
+          <fieldset disabled={esSoloLectura} className="space-y-6 disabled:opacity-90">
           {/* Card 1: Identidad del Remitente Institucional */}
           <div className="bg-white rounded-2xl border border-[#8FA7D6] p-6 shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-[#18235C] flex items-center gap-2 border-b border-[#8FA7D6]/30 pb-3">
@@ -409,19 +422,21 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
                 </label>
                 <div className="relative">
                   <input
-                    type={mostrarPassword ? 'text' : 'password'}
-                    value={config.passwordSmtp}
+                    type={!esSoloLectura && mostrarPassword ? 'text' : 'password'}
+                    value={esSoloLectura && config.passwordSmtp ? '••••••••••••' : config.passwordSmtp}
                     onChange={e => setConfig(c => ({ ...c, passwordSmtp: e.target.value }))}
                     placeholder="••••••••••••••••"
                     className="w-full pl-3 pr-8 py-2 bg-slate-50 border border-[#8FA7D6] rounded-xl text-xs text-[#18235C] font-mono focus:outline-hidden focus:ring-2 focus:ring-[#18235C]"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setMostrarPassword(!mostrarPassword)}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    {mostrarPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
+                  {!esSoloLectura && (
+                    <button
+                      type="button"
+                      onClick={() => setMostrarPassword(!mostrarPassword)}
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {mostrarPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -460,6 +475,7 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
               />
             </div>
           </div>
+          </fieldset>
         </div>
 
         {/* Columna Derecha: Test en Vivo y Bitácora de Envíos (4 cols) */}
@@ -492,21 +508,29 @@ export const ConfiguracionBuzonCorreoView: React.FC<ConfiguracionBuzonCorreoView
                 <input
                   type="email"
                   value={emailPrueba}
+                  disabled={esSoloLectura}
                   onChange={e => setEmailPrueba(e.target.value)}
                   placeholder="tu.correo@empresa.com"
-                  className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-xl text-xs text-[#18235C] focus:outline-hidden focus:ring-2 focus:ring-[#18235C]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-xl text-xs text-[#18235C] focus:outline-hidden focus:ring-2 focus:ring-[#18235C] disabled:opacity-70"
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={handleEjecutarPrueba}
-                disabled={probando}
-                className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Send className={`w-3.5 h-3.5 ${probando ? 'animate-spin' : ''}`} />
-                <span>{probando ? 'Verificando SMTP...' : 'Ejecutar Prueba de Envío'}</span>
-              </button>
+              {!esSoloLectura ? (
+                <button
+                  type="button"
+                  onClick={handleEjecutarPrueba}
+                  disabled={probando}
+                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Send className={`w-3.5 h-3.5 ${probando ? 'animate-spin' : ''}`} />
+                  <span>{probando ? 'Verificando SMTP...' : 'Ejecutar Prueba de Envío'}</span>
+                </button>
+              ) : (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-medium text-amber-900 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  <span>Prueba de envío SMTP deshabilitada en modo solo lectura.</span>
+                </div>
+              )}
 
               {resultadoPrueba && (
                 <div

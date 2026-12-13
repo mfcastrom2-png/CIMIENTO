@@ -64,11 +64,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const rolReal: RolSistema = currentUser?.rol || 'empleado';
   const esAdminReal = rolReal === 'superadmin' || rolReal === 'admin_gh';
+  const esAsesorExterno = rolReal === 'asesor_externo';
   const rol: RolSistema = esAdminReal ? (currentRole === 'empleado' ? 'empleado' : rolReal) : rolReal;
   const permisos = currentUser?.permisos || [];
 
   const tienePermiso = (modulo: string) => {
     if (modulo === 'solicitudes' || modulo === 'incapacidades') return true;
+    if (esAsesorExterno) return true;
     if (rolReal === 'empleado') {
       if (modulo === 'evaluaciones') return true;
       if (modulo === 'documentos') return false;
@@ -105,12 +107,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
         </div>
 
-        {(rolReal === 'superadmin' || rolReal === 'admin_gh') && onCambiarModulo && (
+        {(rolReal === 'superadmin' || rolReal === 'admin_gh' || esAsesorExterno) && onCambiarModulo && (
           <button
             type="button"
             onClick={onCambiarModulo}
             className="w-full mt-2 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-[#F59E0B]/20 via-[#D97706]/20 to-[#B45309]/20 hover:from-[#F59E0B]/30 hover:to-[#D97706]/30 border border-[#F59E0B]/40 text-[#FDE68A] text-[11px] font-bold flex items-center justify-between transition-all cursor-pointer shadow-xs"
-            title="Ingresar a la terminal de gestión comercial"
+            title={esAsesorExterno ? 'Consultar Cimiento Comercial (Solo Lectura)' : 'Ingresar a la terminal de gestión comercial'}
           >
             <div className="flex items-center gap-1.5 truncate">
               <LogoCimientoComercial size={16} />
@@ -340,12 +342,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             </div>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1.5">
             <span className="text-[10px] text-[#8FA7D6] block truncate">
               {currentUser?.cargoNombre || userSubtitle}
             </span>
-            <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#8FA7D6]/20 text-[#00FF00] font-bold">
-              {rol.replace('_', ' ')}
+            <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#8FA7D6]/20 text-[#00FF00] font-bold shrink-0">
+              {esAsesorExterno ? 'SOLO LECTURA' : rol.replace('_', ' ')}
             </span>
           </div>
         </div>

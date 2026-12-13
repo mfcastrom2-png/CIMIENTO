@@ -16,9 +16,11 @@ import {
   CheckCircle2,
   Layers,
   Building2,
-  HardDrive
+  HardDrive,
+  Eye
 } from 'lucide-react';
 import { UsuarioSistema, ConfiguracionEmpresa } from '../../types';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 import { LogoCimientoComercial } from '../logos/LogosModulos';
 import { CorporateLogo } from '../CorporateLogo';
 import { CajaGestionView } from './CajaGestionView';
@@ -48,6 +50,7 @@ export const CimientoComercialDashboard: React.FC<CimientoComercialDashboardProp
   onVolverAHumano,
   onLogout
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [tabActiva, setTabActiva] = useState<TabComercial>('cobros');
   const [metricas, setMetricas] = useState({
     totalRecaudoHoy: 0,
@@ -145,12 +148,33 @@ export const CimientoComercialDashboard: React.FC<CimientoComercialDashboardProp
                 {currentUser.nombre || currentUser.email}
               </span>
               <span className="text-[10px] text-[#F59E0B] font-bold block">
-                {currentUser.rol === 'superadmin' ? 'Superadmin' : 'Administrador'}
+                {esSoloLectura
+                  ? 'Asesor Externo · Solo Lectura'
+                  : currentUser.rol === 'superadmin'
+                  ? 'Superadmin'
+                  : 'Administrador'}
               </span>
             </div>
           </div>
         </div>
       </header>
+
+      {esSoloLectura && (
+        <div className="bg-sky-50 border-b border-sky-200 px-4 py-2 text-xs text-sky-900">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Eye className="w-4 h-4 text-sky-700 shrink-0" />
+              <span>
+                <strong>Modo Consulta Activo (Asesor Externo · Solo Lectura):</strong> Puede consultar cartera, turnos de caja, contratos CRC y arqueos sin permisos para modificar ni registrar transacciones.
+              </span>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-sky-300 text-[10px] font-bold text-sky-800 shrink-0">
+              <Lock className="w-3 h-3" />
+              Sin Edición
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* SUBBARRA CON MÉTRICAS RÁPIDAS Y PESTAÑAS */}
       <div className="bg-white border-b border-slate-200 shadow-xs">
@@ -240,6 +264,7 @@ export const CimientoComercialDashboard: React.FC<CimientoComercialDashboardProp
 
         {tabActiva === 'saldos' && (
           <SubidaMasivaSaldosView
+            currentUser={currentUser}
             onImportacionCompletada={cargarMetricas}
           />
         )}

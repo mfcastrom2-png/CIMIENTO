@@ -41,6 +41,7 @@ service cloud.firestore {
         (request.auth.token.superadmin == true && 'superadmin' in roles) ||
         (request.auth.token.admin_gh == true && 'admin_gh' in roles) ||
         (request.auth.token.responsable_sst == true && 'responsable_sst' in roles) ||
+        (request.auth.token.asesor_externo == true && 'asesor_externo' in roles) ||
         (exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) &&
          currentUser().data.rol in roles)
       );
@@ -52,6 +53,10 @@ service cloud.firestore {
 
     function isSSTorAdmin() {
       return hasRole(['superadmin', 'admin_gh', 'responsable_sst']);
+    }
+
+    function isExternalAdvisor() {
+      return hasRole(['asesor_externo']);
     }
 
     // 0. Conectividad y verificación de estado
@@ -74,18 +79,21 @@ service cloud.firestore {
     // 2. Usuarios del Sistema (Protección de roles e inmutabilidad de privilegios)
     match /usuarios/{uid} {
       allow read: if isAdmin()
+        || isExternalAdvisor()
         || (signedIn() && (request.auth.uid == uid || (isEmailVerified() && resource.data.email == request.auth.token.email)));
 
       allow create: if isAdmin()
         || (
-          signedIn()
+          !isExternalAdvisor()
+          && signedIn()
           && request.auth.uid == uid
           && (!('rol' in request.resource.data) || request.resource.data.rol == 'empleado')
         );
 
       allow update: if isAdmin()
         || (
-          signedIn()
+          !isExternalAdvisor()
+          && signedIn()
           && request.auth.uid == uid
           && request.resource.data.rol == resource.data.rol
           && request.resource.data.permisos == resource.data.permisos
@@ -95,10 +103,11 @@ service cloud.firestore {
     }
 
     // 3. Empleados: Confidencialidad salarial y Habeas Data (SEC-A01 & SEC-B03)
-    // Administradores leen todo; colaboradores leen únicamente su propio expediente con correo verificado o empleadoId;
+    // Administradores y asesores externos (solo lectura) consultan todo; colaboradores leen únicamente su propio expediente;
     // Candidatos en pre-selección pueden consultar y diligenciar su Hoja de Vida Digital institucional.
     match /empleados/{empleadoId} {
       allow read: if isAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -120,7 +129,8 @@ service cloud.firestore {
 
       allow update: if isAdmin()
         || (
-          resource.data.estadoLaboral == 'Pre-selección'
+          !isExternalAdvisor()
+          && resource.data.estadoLaboral == 'Pre-selección'
           && request.resource.data.estadoLaboral == 'Pre-selección'
         );
 
@@ -152,6 +162,7 @@ service cloud.firestore {
     // 6. Solicitudes y Entregas de EPP (SEC-A06)
     match /solicitudes_epp/{solicitudId} {
       allow read: if isSSTorAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -163,7 +174,8 @@ service cloud.firestore {
             )
           )
         );
-      allow create: if signedIn()
+      allow create: if !isExternalAdvisor()
+        && signedIn()
         && (
           isSSTorAdmin()
           || (isEmailVerified() && request.resource.data.empleadoEmail == request.auth.token.email)
@@ -178,9 +190,10 @@ service cloud.firestore {
     }
 
     // 7. Solicitudes Laborales (Vacaciones, Permisos, Incapacidades, Certificados) (SEC-A02)
-    // Privacidad de motivos médicos y licencias: sólo el solicitante y GH
+    // Privacidad de motivos médicos y licencias: sólo el solicitante, GH y asesor externo en consulta
     match /solicitudes/{solicitudId} {
       allow read: if isAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -193,12 +206,14 @@ service cloud.firestore {
           )
         );
 
-      allow create: if signedIn()
+      allow create: if !isExternalAdvisor()
+        && signedIn()
         && (isAdmin() || request.resource.data.estado == 'Pendiente' || request.resource.data.estado == 'Radicada');
 
       allow update: if isAdmin()
         || (
-          signedIn()
+          !isExternalAdvisor()
+          && signedIn()
           && (
             (isEmailVerified() && resource.data.empleadoEmail == request.auth.token.email)
             || (
@@ -223,13 +238,14 @@ service cloud.firestore {
     match /votaciones_sst/{votacionId} {
       allow read: if signedIn();
       allow create, delete: if isSSTorAdmin();
-      allow update: if isSSTorAdmin() || signedIn();
+      allow update: if isSSTorAdmin() || (signedIn() && !isExternalAdvisor());
     }
 
     // 8. Evaluaciones de Desempeño (SEC-A05)
-    // Permite lectura y guardado a colaboradores para sus autoevaluaciones y a jefes/SST
+    // Permite lectura y guardado a colaboradores para sus autoevaluaciones y a jefes/SST; lectura total para asesor externo
     match /evaluaciones/{evaluacionId} {
       allow read: if isSSTorAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -243,7 +259,8 @@ service cloud.firestore {
         );
       allow write: if isSSTorAdmin()
         || (
-          signedIn()
+          !isExternalAdvisor()
+          && signedIn()
           && (
             (
               exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
@@ -255,9 +272,10 @@ service cloud.firestore {
         );
     }
 
-    // 9. Nómina y Pagos (Aislamiento confidencial individual)
+    // 9. Nómina y Pagos (Aislamiento confidencial individual + lectura para auditor/asesor externo)
     match /nominas/{nominaId} {
       allow read: if isAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -275,14 +293,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 9.1 Consolidado de Períodos de Nómina (SEC-A04: Solo Administradores GH)
+    // 9.1 Consolidado de Períodos de Nómina (SEC-A04: Administradores GH y consulta Asesor Externo)
     match /periodos_nomina/{periodoId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow write: if isAdmin();
     }
 
     // 9.2 Saldos Iniciales de Nómina y Empleados (Corte Contable / Migración)
     match /saldos_iniciales/{docId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow write: if isAdmin();
     }
 
     // 10. Capacitaciones y Exámenes (Plan Anual y registro de asistencia/examen)
@@ -291,15 +311,16 @@ service cloud.firestore {
       allow create, delete: if isSSTorAdmin();
       allow update: if isSSTorAdmin()
         || (
-          signedIn()
+          !isExternalAdvisor()
+          && signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantes', 'updatedAt'])
         );
     }
 
     // 11. Auditoría Inmutable del Sistema (Append-only no falsificable)
     match /auditoria_sistema/{logId} {
-      allow read: if isAdmin();
-      allow create: if signedIn() && (
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow create: if !isExternalAdvisor() && signedIn() && (
         ('usuario' in request.resource.data && 'uid' in request.resource.data.usuario && request.resource.data.usuario.uid == request.auth.uid) ||
         ('usuarioId' in request.resource.data && request.resource.data.usuarioId == request.auth.uid)
       );
@@ -307,27 +328,33 @@ service cloud.firestore {
     }
 
     match /logs_auditoria/{logId} {
-      allow read: if isAdmin();
-      allow create: if signedIn() && (
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow create: if !isExternalAdvisor() && signedIn() && (
         'usuarioId' in request.resource.data && request.resource.data.usuarioId == request.auth.uid
       );
       allow update, delete: if false;
     }
 
-    // 12. Tablero de Anuncios y Slides (Muro Institucional de la Empresa)
+    // 12. Tablero de Anuncios, Slides y Muro Documental Institucional
     match /anuncios_slides/{anuncioId} {
       allow read: if signedIn();
       allow write: if isSSTorAdmin();
     }
 
-    // 13. Configuración del Sistema y Buzón de Correo Corporativo (Exclusivo Administradores)
+    match /documentos_muro/{docId} {
+      allow read: if signedIn();
+      allow write: if isSSTorAdmin();
+    }
+
+    // 13. Configuración del Sistema y Buzón de Correo Corporativo (Administradores y consulta Asesor Externo)
     match /configuracion_sistema/{docId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow write: if isAdmin();
     }
 
     match /bitacora_correos/{logId} {
-      allow read: if isAdmin();
-      allow create: if signedIn();
+      allow read: if isAdmin() || isExternalAdvisor();
+      allow create: if !isExternalAdvisor() && signedIn();
       allow update, delete: if false;
     }
 
@@ -360,9 +387,10 @@ service cloud.firestore {
     }
 
     // 17. Exámenes Médicos Ocupacionales (Datos Sensibles de Salud — Res. 2346/2007 & Ley 1581/2012)
-    // Lectura restringida a SST/Admin y al colaborador titular de su concepto de aptitud
+    // Lectura restringida a SST/Admin, asesor externo en consulta y al colaborador titular de su concepto de aptitud
     match /examenes_medicos_ocupacionales/{examenId} {
       allow read: if isSSTorAdmin()
+        || isExternalAdvisor()
         || (
           signedIn()
           && (
@@ -390,7 +418,7 @@ service cloud.firestore {
 
     match /pagos_recaudos/{pagoId} {
       allow read: if signedIn();
-      allow create: if signedIn();
+      allow create: if !isExternalAdvisor() && signedIn();
       allow update, delete: if isAdmin();
     }
 
@@ -402,7 +430,7 @@ service cloud.firestore {
     // Arqueo de caja inmutable para asesores comerciales; solo administradores pueden modificar o corregir registros
     match /arqueos_cajas/{arqueoId} {
       allow read: if signedIn();
-      allow create: if signedIn();
+      allow create: if !isExternalAdvisor() && signedIn();
       allow update, delete: if isAdmin();
     }
 

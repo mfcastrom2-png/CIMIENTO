@@ -60,6 +60,7 @@ import {
 } from '../types';
 import { obtenerPermisosPorDefecto } from '../data/usuariosYVotacionesData';
 import { initialAreas, initialProcesos, INITIAL_CARGOS } from '../data/initialData';
+import { isModoSoloLecturaActivo, lanzarErrorSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 
 // 1. Inicialización de Firebase con soporte de Long Polling para proxies y contenedores
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -332,8 +333,8 @@ export const obtenerPerfilUsuario = async (uid: string, emailOpcional?: string):
         permisos: permisosNormalizados
       };
 
-      // Auto-enlace con expediente de empleado si aún no tiene empleadoId asignado
-      if (!data.empleadoId && data.email) {
+      // Auto-enlace con expediente de empleado si aún no tiene empleadoId asignado (no aplica para asesores externos)
+      if (data.rol !== 'asesor_externo' && !data.empleadoId && data.email) {
         try {
           const emailBuscado = data.email.trim().toLowerCase();
           const empQuery = query(collection(db, 'empleados'), where('email', '==', emailBuscado), limit(1));
@@ -436,6 +437,9 @@ export const registrarEventoAuditoria = async (
   entidadId?: string,
   metadatos?: Record<string, any>
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo() || (usuario as any)?.rol === 'asesor_externo') {
+    return;
+  }
   try {
     const logId = `AUD-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const userLog = usuario || {
@@ -565,6 +569,7 @@ export const limpiarParaFirestore = <T>(obj: T): T => {
 
 // 4. Operaciones de Escritura y Actualización
 export const guardarEmpleadoFB = async (empleado: Empleado, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar empleado');
   const docRef = doc(db, 'empleados', empleado.id);
   const data = limpiarParaFirestore(empleado);
   await setDoc(docRef, data, { merge: true });
@@ -742,6 +747,7 @@ export const guardarHojaVidaCandidatoFB = async (
 };
 
 export const eliminarEmpleadoFB = async (id: string, nombreColaborador?: string, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('eliminar empleado');
   await deleteDoc(doc(db, 'empleados', id));
   await registrarEventoAuditoria(
     'ELIMINACION',
@@ -753,6 +759,7 @@ export const eliminarEmpleadoFB = async (id: string, nombreColaborador?: string,
 };
 
 export const guardarCargoFB = async (cargo: Cargo, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar cargo');
   const docRef = doc(db, 'cargos', cargo.id);
   const data = limpiarParaFirestore(cargo);
   await setDoc(docRef, data, { merge: true });
@@ -766,6 +773,7 @@ export const guardarCargoFB = async (cargo: Cargo, autor?: UsuarioSistema | null
 };
 
 export const eliminarCargoFB = async (id: string, nombre?: string, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('eliminar cargo');
   await deleteDoc(doc(db, 'cargos', id));
   await registrarEventoAuditoria(
     'ELIMINACION',
@@ -777,6 +785,7 @@ export const eliminarCargoFB = async (id: string, nombre?: string, autor?: Usuar
 };
 
 export const guardarAreaFB = async (area: AreaOrganizacion, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar área');
   const docRef = doc(db, 'areas', area.id);
   const data = limpiarParaFirestore(area);
   await setDoc(docRef, data, { merge: true });
@@ -790,6 +799,7 @@ export const guardarAreaFB = async (area: AreaOrganizacion, autor?: UsuarioSiste
 };
 
 export const eliminarAreaFB = async (id: string, nombre?: string, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('eliminar área');
   await deleteDoc(doc(db, 'areas', id));
   await registrarEventoAuditoria(
     'ELIMINACION',
@@ -801,6 +811,7 @@ export const eliminarAreaFB = async (id: string, nombre?: string, autor?: Usuari
 };
 
 export const guardarProcesoFB = async (proceso: ProcesoOrganizacion, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar proceso');
   const docRef = doc(db, 'procesos', proceso.id);
   const data = limpiarParaFirestore(proceso);
   await setDoc(docRef, data, { merge: true });
@@ -814,6 +825,7 @@ export const guardarProcesoFB = async (proceso: ProcesoOrganizacion, autor?: Usu
 };
 
 export const eliminarProcesoFB = async (id: string, nombre?: string, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('eliminar proceso');
   await deleteDoc(doc(db, 'procesos', id));
   await registrarEventoAuditoria(
     'ELIMINACION',
@@ -825,6 +837,7 @@ export const eliminarProcesoFB = async (id: string, nombre?: string, autor?: Usu
 };
 
 export const guardarParametrosNominaFB = async (parametros: ParametrosLegalesNomina, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar parámetros de nómina');
   const docRef = doc(db, 'configuracion_nomina', 'parametros_legales');
   await setDoc(docRef, parametros, { merge: true });
   await registrarEventoAuditoria(
@@ -851,6 +864,7 @@ export const obtenerParametrosNominaFB = async (): Promise<ParametrosLegalesNomi
 };
 
 export const guardarEmpresaFB = async (empresa: ConfiguracionEmpresa, autor?: UsuarioSistema | null) => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') lanzarErrorSoloLectura('guardar configuración de empresa');
   const docRef = doc(db, 'configuracion_empresa', 'principal');
   const data = limpiarParaFirestore(empresa);
   await setDoc(docRef, data, { merge: true });
@@ -879,6 +893,7 @@ export const obtenerEmpresaFB = async (): Promise<ConfiguracionEmpresa | null> =
 
 
 export const guardarInventarioEppFB = async (item: ItemInventarioEPP) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar inventario EPP');
   const docRef = doc(db, 'inventario_epp', item.id);
   const data = limpiarParaFirestore(item);
   await setDoc(docRef, data, { merge: true });
@@ -890,6 +905,7 @@ export const guardarInventarioEppFB = async (item: ItemInventarioEPP) => {
 export const guardarInventarioEppLoteFB = async (
   items: ItemInventarioEPP[]
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar inventario EPP');
   if (!items || items.length === 0) return;
   const batch = writeBatch(db);
   items.forEach(item => {
@@ -900,6 +916,7 @@ export const guardarInventarioEppLoteFB = async (
 };
 
 export const guardarSolicitudEppFB = async (solicitud: SolicitudEntregaEPP) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar solicitud EPP');
   const docRef = doc(db, 'solicitudes_epp', solicitud.id);
   const data = limpiarParaFirestore(solicitud);
   await setDoc(docRef, data, { merge: true });
@@ -911,6 +928,7 @@ export const guardarSolicitudEppFB = async (solicitud: SolicitudEntregaEPP) => {
 export const guardarSolicitudesEppLoteFB = async (
   solicitudes: SolicitudEntregaEPP[]
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar solicitudes EPP');
   if (!solicitudes || solicitudes.length === 0) return;
   const batch = writeBatch(db);
   solicitudes.forEach(sol => {
@@ -926,6 +944,7 @@ export const guardarSolicitudesEppLoteFB = async (
 export const guardarEmpleadosLoteFB = async (
   empleados: Empleado[]
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar lote de empleados');
   if (!empleados || empleados.length === 0) return;
   const batch = writeBatch(db);
   empleados.forEach(emp => {
@@ -943,6 +962,9 @@ export const guardarPeriodoNominaLoteFB = async (
   periodo: PeriodoNomina,
   liquidaciones: LiquidacionEmpleadoNomina[]
 ): Promise<{ success: boolean; guardadosCount: number; error?: string }> => {
+  if (isModoSoloLecturaActivo()) {
+    return { success: false, guardadosCount: 0, error: MENSAJE_SOLO_LECTURA };
+  }
   try {
     const batch = writeBatch(db);
     const codigoPeriodo = periodo.codigoPeriodo;
@@ -1001,22 +1023,26 @@ export const guardarPeriodoNominaLoteFB = async (
 };
 
 export const guardarSolicitudGeneralFB = async (solicitud: Solicitud) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar solicitud');
   const docRef = doc(db, 'solicitudes', solicitud.id);
   const data = limpiarParaFirestore(solicitud);
   await setDoc(docRef, data, { merge: true });
 };
 
 export const guardarEvaluacionFB = async (evaluacion: EvaluacionDesempeno) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar evaluación');
   const docRef = doc(db, 'evaluaciones', evaluacion.id);
   const data = limpiarParaFirestore(evaluacion);
   await setDoc(docRef, data, { merge: true });
 };
 
 export const eliminarEvaluacionFB = async (id: string) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar evaluación');
   await deleteDoc(doc(db, 'evaluaciones', id));
 };
 
 export const guardarUsuarioFB = async (usuario: UsuarioSistema) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar usuario');
   const docRef = doc(db, 'usuarios', usuario.id);
   // CRÍTICO PARA SEGURIDAD: NUNCA persistir contraseñas en texto plano en la base de datos Firestore
   const { password, ...usuarioSinPassword } = usuario;
@@ -1029,6 +1055,7 @@ export const guardarUsuarioFB = async (usuario: UsuarioSistema) => {
 };
 
 export const eliminarUsuarioFB = async (usuarioId: string) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar usuario');
   await deleteDoc(doc(db, 'usuarios', usuarioId));
 };
 
@@ -1047,6 +1074,14 @@ export const registrarUsuarioEnAuth = async (
   pass: string,
   nombre?: string
 ): Promise<ResultadoRegistroAuth> => {
+  if (isModoSoloLecturaActivo()) {
+    return {
+      success: false,
+      created: false,
+      code: 'auth/read-only',
+      message: MENSAJE_SOLO_LECTURA
+    };
+  }
   const emailLimpio = (email || '').trim().toLowerCase();
   if (!emailLimpio || !emailLimpio.includes('@')) {
     return {
@@ -1140,6 +1175,14 @@ export const enviarNotificacionCorreoNuevoUsuario = async (
   passwordTemporal?: string,
   opciones?: { soloRestablecimiento?: boolean }
 ): Promise<ResultadoNotificacionAuth> => {
+  if (isModoSoloLecturaActivo()) {
+    return {
+      success: false,
+      message: MENSAJE_SOLO_LECTURA,
+      method: 'error_auth',
+      errorDetalle: 'Modo Solo Lectura'
+    };
+  }
   const emailLimpio = (email || '').trim().toLowerCase();
   if (!emailLimpio || !emailLimpio.includes('@')) {
     return {
@@ -1204,6 +1247,7 @@ export const esAmbienteLimpio = (): boolean => {
 };
 
 export const limpiarDatosDePruebaEnNube = async () => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('limpiar datos de prueba');
   const batch = writeBatch(db);
 
   // 1. Restablecer solicitudes
@@ -1298,6 +1342,7 @@ export const limpiarDatosDePruebaEnNube = async () => {
 
 // Limpieza modular y dedicada para la base de datos de EPPs (inventario y actas)
 export const limpiarBaseEppFB = async () => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('limpiar base EPP');
   const batch = writeBatch(db);
 
   // 1. Eliminar todas las solicitudes y actas de entrega de EPP
@@ -1326,6 +1371,7 @@ export const limpiarBaseEppFB = async () => {
 
 // Limpieza modular y dedicada para la base de datos de Capacitaciones
 export const limpiarCapacitacionesFB = async () => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('limpiar capacitaciones');
   const batch = writeBatch(db);
 
   try {
@@ -1345,6 +1391,7 @@ export const limpiarCapacitacionesFB = async () => {
 
 // Limpieza modular y dedicada para la Estructura Orgánica, Áreas, Procesos y Cargos
 export const limpiarEstructuraOrganicaFB = async (cargosBaseIds: string[] = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']) => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('limpiar estructura orgánica');
   const batch = writeBatch(db);
 
   try {
@@ -1401,6 +1448,7 @@ export const limpiarEstructuraOrganicaFB = async (cargosBaseIds: string[] = ['c1
 
 // Catálogo base de EPP reglamentario colombiano (con stock en 0 para producción real)
 export const cargarCatalogoBaseEppEnNube = async () => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('cargar catálogo base EPP');
   const batch = writeBatch(db);
   const catalogoEppBase: ItemInventarioEPP[] = [
     {
@@ -1503,6 +1551,7 @@ export const cargarCatalogoBaseEppEnNube = async () => {
 };
 
 export const guardarAnuncioFB = async (anuncio: AnuncioSlide): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar anuncio');
   const path = 'anuncios_slides';
   try {
     const docRef = doc(db, path, anuncio.id);
@@ -1513,6 +1562,7 @@ export const guardarAnuncioFB = async (anuncio: AnuncioSlide): Promise<void> => 
 };
 
 export const eliminarAnuncioFB = async (anuncioId: string): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar anuncio');
   const path = 'anuncios_slides';
   try {
     const docRef = doc(db, path, anuncioId);
@@ -1534,6 +1584,7 @@ export const obtenerAnunciosFB = async (): Promise<AnuncioSlide[]> => {
 };
 
 export const guardarDocumentoMuroFB = async (documento: DocumentoMuroPDF): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar documento en muro');
   const path = 'documentos_muro';
   try {
     const docRef = doc(db, path, documento.id);
@@ -1544,6 +1595,7 @@ export const guardarDocumentoMuroFB = async (documento: DocumentoMuroPDF): Promi
 };
 
 export const eliminarDocumentoMuroFB = async (documentoId: string): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar documento del muro');
   const path = 'documentos_muro';
   try {
     const docRef = doc(db, path, documentoId);
@@ -1565,6 +1617,7 @@ export const obtenerDocumentosMuroFB = async (): Promise<DocumentoMuroPDF[]> => 
 };
 
 export const guardarCapacitacionFB = async (capacitacion: Capacitacion): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar capacitación');
   const path = 'capacitaciones';
   try {
     const docRef = doc(db, path, capacitacion.id);
@@ -1575,6 +1628,7 @@ export const guardarCapacitacionFB = async (capacitacion: Capacitacion): Promise
 };
 
 export const guardarCapacitacionesLoteFB = async (capacitaciones: Capacitacion[]): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar capacitaciones');
   if (!capacitaciones || capacitaciones.length === 0) return;
   const batch = writeBatch(db);
   capacitaciones.forEach(cap => {
@@ -1596,6 +1650,7 @@ export const obtenerCapacitacionesFB = async (): Promise<Capacitacion[]> => {
 };
 
 export const eliminarCapacitacionFB = async (capId: string): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar capacitación');
   const path = 'capacitaciones';
   try {
     const docRef = doc(db, path, capId);
@@ -1611,6 +1666,9 @@ export const eliminarCapacitacionFB = async (capId: string): Promise<void> => {
 export const guardarSaldosInicialesLoteFB = async (
   saldos: SaldoInicialEmpleadoNomina[]
 ): Promise<{ success: boolean; count: number; error?: string }> => {
+  if (isModoSoloLecturaActivo()) {
+    return { success: false, count: 0, error: MENSAJE_SOLO_LECTURA };
+  }
   if (!saldos || saldos.length === 0) return { success: true, count: 0 };
   const path = 'saldos_iniciales';
   try {
@@ -1645,6 +1703,7 @@ export const guardarSaldosInicialesLoteFB = async (
 export const guardarSaldoInicialFB = async (
   saldo: SaldoInicialEmpleadoNomina
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar saldo inicial');
   const path = 'saldos_iniciales';
   try {
     const docRef = doc(db, path, saldo.id);
@@ -1666,6 +1725,7 @@ export const obtenerSaldosInicialesFB = async (): Promise<SaldoInicialEmpleadoNo
 };
 
 export const eliminarSaldoInicialFB = async (id: string): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar saldo inicial');
   const path = 'saldos_iniciales';
   try {
     const docRef = doc(db, path, id);

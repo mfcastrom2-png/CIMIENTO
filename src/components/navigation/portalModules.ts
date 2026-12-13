@@ -67,7 +67,7 @@ export const MODULOS_GESTION_HUMANA: PortalModule[] = [
     enlace: 'estructura',
     color: 'secondary',
     requierePermiso: 'estructura',
-    rolesAutorizados: ['superadmin', 'admin_gh', 'lider_area', 'responsable_sst']
+    rolesAutorizados: ['superadmin', 'admin_gh', 'lider_area', 'responsable_sst', 'asesor_externo']
   },
   {
     id: 'evaluaciones',
@@ -341,16 +341,18 @@ export function getVisiblePortalModules(
 ): PortalModulosPorRol {
   const safeRole = typeof role === 'string' ? role : 'empleado';
   const esAdmin = ['admin', 'superadmin', 'admin_gh'].includes(safeRole);
-  const esSST = safeRole === 'responsable_sst' || esAdmin;
-  const esLider = safeRole === 'lider_area' || esAdmin;
+  const esAsesorExterno = safeRole === 'asesor_externo';
+  const esAccesoGlobal = esAdmin || esAsesorExterno;
+  const esSST = safeRole === 'responsable_sst' || esAccesoGlobal;
+  const esLider = safeRole === 'lider_area' || esAccesoGlobal;
   const esEmpleado = safeRole === 'empleado';
 
   // Filtrar módulos por rol y permisos
   const filtrarModulos = (modulos: PortalModule[]): PortalModule[] => {
     if (!Array.isArray(modulos)) return [];
     return modulos.filter((mod) => {
-      // Si requiere admin y no lo es
-      if (mod.esAdmin && !esAdmin) return false;
+      // Si requiere admin y no tiene acceso global (Admin o Asesor Externo en solo lectura)
+      if (mod.esAdmin && !esAccesoGlobal) return false;
 
       // Si tiene roles autorizados específicos
       if (mod.rolesAutorizados && !mod.rolesAutorizados.includes(safeRole as RolSistema)) return false;
@@ -359,7 +361,7 @@ export function getVisiblePortalModules(
       if (esEmpleado && mod.id === 'estructura') return false;
 
       // Si requiere permiso específico
-      if (mod.requierePermiso && !esAdmin) {
+      if (mod.requierePermiso && !esAccesoGlobal) {
         if (['empleado', 'responsable_sst', 'lider_area'].includes(safeRole)) {
           return true;
         }
@@ -398,9 +400,9 @@ export function getVisiblePortalModules(
   return {
     gestionHumana: filtrarModulos(MODULOS_GESTION_HUMANA),
     sst: esSST ? filtrarModulos(MODULOS_SST) : [],
-    finanzas: esAdmin ? filtrarModulos(MODULOS_FINANZAS_COMPENSACION) : [],
-    documentos: esAdmin || esLider ? filtrarModulos(MODULOS_DOCUMENTOS_GOBERNANZA) : [],
-    administracion: esAdmin ? filtrarModulos(MODULOS_ADMINISTRACION) : [],
+    finanzas: esAccesoGlobal ? filtrarModulos(MODULOS_FINANZAS_COMPENSACION) : [],
+    documentos: esAccesoGlobal || esLider ? filtrarModulos(MODULOS_DOCUMENTOS_GOBERNANZA) : [],
+    administracion: esAccesoGlobal ? filtrarModulos(MODULOS_ADMINISTRACION) : [],
     capacitacion: filtrarModulos(MODULOS_CAPACITACION),
     solicitudes: filtrarModulos(MODULOS_SOLICITUDES)
   };

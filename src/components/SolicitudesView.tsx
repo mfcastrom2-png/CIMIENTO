@@ -44,6 +44,7 @@ import {
   formatMonedaCOPCertificado
 } from '../utils/generadorCertificados';
 import { VerCertificadoLaboralModal } from './VerCertificadoLaboralModal';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface SolicitudesViewProps {
   solicitudes: Solicitud[];
@@ -70,6 +71,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   cargos = [],
   onNavigate
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   // Configuración de la Empresa activa (prioriza props, luego caché localStorage, luego initialEmpresa)
   const empresaActiva = useMemo<ConfiguracionEmpresa>(() => {
     if (empresa && (empresa.razonSocial || empresa.nit)) return empresa;
@@ -123,6 +125,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
   // Permisos para moderación de RRHH
   const canApprove =
+    !esSoloLectura &&
     !isEmployeeMode &&
     Boolean(
       isSuperAdmin ||
@@ -166,17 +169,19 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
   // Persistir filtro de estado en localStorage
   useEffect(() => {
+    if (esSoloLectura) return;
     try {
       localStorage.setItem('bgroup_solicitudes_filtro_estado', filterEstado);
     } catch (e) {}
-  }, [filterEstado]);
+  }, [filterEstado, esSoloLectura]);
 
   // Persistir filtro de tipo en localStorage
   useEffect(() => {
+    if (esSoloLectura) return;
     try {
       localStorage.setItem('bgroup_solicitudes_filtro_tipo', filterTipo);
     } catch (e) {}
-  }, [filterTipo]);
+  }, [filterTipo, esSoloLectura]);
 
   // Sincronizar si cambia el parámetro de URL
   useEffect(() => {
@@ -227,6 +232,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   // Handler para radicar nueva solicitud
   const handleRadicarSolicitud = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!effectiveEmpleado) {
       alert('Error: Debe asociar o seleccionar un colaborador para radicar la solicitud.');
       return;
@@ -316,7 +322,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   // Handler para la moderación de RRHH
   const handleConfirmarDecisionRRHH = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!decisionModal) return;
+    if (esSoloLectura || !decisionModal) return;
     if (!decisionComentario.trim()) {
       alert('Atención: Es obligatorio ingresar una observación justificativa antes de actualizar la solicitud.');
       return;
@@ -494,14 +500,16 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setModalRadicarOpen(true)}
-            className="px-4 py-2.5 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#00FF00]" />
-            <span>+ Radicar Nueva Solicitud</span>
-          </button>
+          {!esSoloLectura && (
+            <button
+              type="button"
+              onClick={() => setModalRadicarOpen(true)}
+              className="px-4 py-2.5 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#00FF00]" />
+              <span>+ Radicar Nueva Solicitud</span>
+            </button>
+          )}
         </div>
       </div>
 

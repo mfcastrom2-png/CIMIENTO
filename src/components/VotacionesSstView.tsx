@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { INITIAL_PROCESOS_VOTACION } from '../data/usuariosYVotacionesData';
 import { useCompanySyncOptional } from '../context/SyncContext';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
   Award,
@@ -53,6 +54,7 @@ export function VotacionesSstView({
   empresa
 }: VotacionesSstViewProps) {
   const syncContext = useCompanySyncOptional();
+  const esSoloLectura = isModoSoloLecturaActivo();
   const empresaActiva = empresa || syncContext?.empresa;
   const [procesos, setProcesos] = useState<ProcesoVotacionSST[]>(() => {
     const limpio = typeof window !== 'undefined' && localStorage.getItem('bgroup_datos_limpios') === 'true';
@@ -194,6 +196,7 @@ export function VotacionesSstView({
   // Acción: Emitir Voto
   const handleEmitirVoto = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     setErrorVotacion(null);
     if (!candidatoSeleccionadoId) {
       setErrorVotacion('Por favor seleccione una opción en el tarjetón electoral antes de continuar.');
@@ -259,6 +262,7 @@ export function VotacionesSstView({
 
   // Alternar apertura/cierre de urnas
   const handleToggleEstadoUrna = () => {
+    if (esSoloLectura) return;
     setProcesos(prev =>
       prev.map(p => {
         if (p.id === procesoActual.id) {
@@ -566,20 +570,22 @@ export function VotacionesSstView({
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-[#8FA7D6]">
-              <button
-                type="submit"
-                disabled={!candidatoSeleccionadoId}
-                className={`px-5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
-                  candidatoSeleccionadoId
-                    ? 'bg-[#18235C] hover:bg-[#24493F] text-white shadow-xs cursor-pointer'
-                    : 'bg-[#8FA7D6] text-[#8DA096] cursor-not-allowed'
-                }`}
-              >
-                <Vote className="w-4 h-4" />
-                <span>Confirmar y Depositar Voto Secreto</span>
-              </button>
-            </div>
+              {!esSoloLectura && (
+                <div className="flex justify-end pt-3 border-t border-[#8FA7D6]">
+                  <button
+                    type="submit"
+                    disabled={!candidatoSeleccionadoId}
+                    className={`px-5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                      candidatoSeleccionadoId
+                        ? 'bg-[#18235C] hover:bg-[#24493F] text-white shadow-xs cursor-pointer'
+                        : 'bg-[#8FA7D6] text-[#8DA096] cursor-not-allowed'
+                    }`}
+                  >
+                    <Vote className="w-4 h-4" />
+                    <span>Confirmar y Depositar Voto Secreto</span>
+                  </button>
+                </div>
+              )}
           </form>
         )}
       </div>
@@ -615,17 +621,19 @@ export function VotacionesSstView({
                 <span>Acta de Escrutinio y Cierre</span>
               </button>
 
-              <button
-                onClick={handleToggleEstadoUrna}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
-                  procesoActual.estado === 'Abierta'
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                }`}
-              >
-                {procesoActual.estado === 'Abierta' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                <span>{procesoActual.estado === 'Abierta' ? 'Cerrar Urna' : 'Reabrir Urna'}</span>
-              </button>
+              {!esSoloLectura && (
+                <button
+                  onClick={handleToggleEstadoUrna}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
+                    procesoActual.estado === 'Abierta'
+                      ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  {procesoActual.estado === 'Abierta' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                  <span>{procesoActual.estado === 'Abierta' ? 'Cerrar Urna' : 'Reabrir Urna'}</span>
+                </button>
+              )}
             </div>
           </div>
 

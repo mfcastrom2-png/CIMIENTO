@@ -15,6 +15,7 @@ import {
 } from '../data/usuariosYVotacionesData';
 import { PARAMETROS_COLOMBIA_2026 } from '../services/payrollEngine';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
   AlertTriangle,
@@ -201,8 +202,9 @@ export function ControlVacacionesView({
     return INITIAL_SOLICITUDES_VACACIONES;
   });
 
-  // Detección del modo Colaborador
-  const isEmployeeMode = userRole === 'empleado' || currentUser?.rol === 'empleado';
+  // Detección del modo Colaborador y Solo Lectura
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const isEmployeeMode = !esSoloLectura && (userRole === 'empleado' || currentUser?.rol === 'empleado');
 
   // Buscar el empleado actual en base a currentUser / currentEmpleadoId
   const myEmpleado = useMemo(() => {
@@ -289,6 +291,7 @@ export function ControlVacacionesView({
 
   // Persistir cambios en localStorage
   useEffect(() => {
+    if (esSoloLectura) return;
     if (typeof window !== 'undefined' && controles.length > 0) {
       try {
         localStorage.setItem('bgroup_vacaciones_controles', JSON.stringify(controles));
@@ -297,7 +300,7 @@ export function ControlVacacionesView({
         console.warn('Error al guardar vacaciones en localStorage', err);
       }
     }
-  }, [controles, solicitudes]);
+  }, [controles, solicitudes, esSoloLectura]);
 
   const [activeTab, setActiveTab] = useState<'matriz' | 'solicitudes' | 'normativa'>('matriz');
 
@@ -390,6 +393,7 @@ export function ControlVacacionesView({
 
   // Acción: Aprobar Solicitud
   const handleAprobarSolicitud = (solicitudId: string) => {
+    if (esSoloLectura) return;
     setSolicitudes(prev =>
       prev.map(s => {
         if (s.id === solicitudId) {
@@ -436,6 +440,7 @@ export function ControlVacacionesView({
 
   // Acción: Rechazar Solicitud
   const handleRechazarSolicitud = (solicitudId: string) => {
+    if (esSoloLectura) return;
     const motivo = prompt('Por favor ingrese el motivo del aplazamiento o rechazo:', 'Necesidades operativas del servicio / Traslape de cuadrilla');
     if (!motivo) return;
 
@@ -470,6 +475,7 @@ export function ControlVacacionesView({
 
   // Abrir modal con colaborador y días sugeridos
   const handleAbrirModalSolicitud = (targetEmpleadoId?: string) => {
+    if (esSoloLectura) return;
     const empId = targetEmpleadoId || (viewMode === 'empleado' ? effectiveEmpleado?.id : formSolicitud.empleadoId) || empleados[0]?.id || '';
     const ctrl = controles.find(c => c.empleadoId === empId);
     const saldo = ctrl ? Math.floor(ctrl.diasPendientesDisfrute) : 6;
@@ -495,6 +501,7 @@ export function ControlVacacionesView({
   // Acción: Crear nueva solicitud
   const handleCrearSolicitud = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     const emp = empleados.find(e => e.id === formSolicitud.empleadoId);
     if (!emp) return;
 
@@ -753,16 +760,18 @@ export function ControlVacacionesView({
               </div>
 
               {/* Botón Principal para Radicar Solicitud */}
-              <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-                <button
-                  id="btn-solicitar-mis-vacaciones"
-                  onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
-                  className="px-5 py-2.5 text-xs sm:text-sm font-bold bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-xl flex items-center gap-2 transition-all shadow-md hover:shadow-lg cursor-pointer transform active:scale-95"
-                >
-                  <Palmtree className="w-4 h-4 text-[#00FF00]" />
-                  <span>Solicitar Mis Vacaciones</span>
-                </button>
-              </div>
+              {!esSoloLectura && (
+                <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
+                  <button
+                    id="btn-solicitar-mis-vacaciones"
+                    onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
+                    className="px-5 py-2.5 text-xs sm:text-sm font-bold bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-xl flex items-center gap-2 transition-all shadow-md hover:shadow-lg cursor-pointer transform active:scale-95"
+                  >
+                    <Palmtree className="w-4 h-4 text-[#00FF00]" />
+                    <span>Solicitar Mis Vacaciones</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Ficha del Titular */}
@@ -891,13 +900,15 @@ export function ControlVacacionesView({
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
-                className="shrink-0 px-3.5 py-1.5 bg-[#18235C] text-white rounded-lg text-xs font-semibold hover:bg-[#18235C]/90 transition-colors flex items-center gap-1.5 shadow-xs"
-              >
-                <span>Programar Descanso</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#00FF00]" />
-              </button>
+              {!esSoloLectura && (
+                <button
+                  onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
+                  className="shrink-0 px-3.5 py-1.5 bg-[#18235C] text-white rounded-lg text-xs font-semibold hover:bg-[#18235C]/90 transition-colors flex items-center gap-1.5 shadow-xs"
+                >
+                  <span>Programar Descanso</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#00FF00]" />
+                </button>
+              )}
             </div>
 
             {/* Pestañas de Navegación del Colaborador */}
@@ -956,13 +967,15 @@ export function ControlVacacionesView({
                       Registro de tus peticiones de descanso, estado de visto bueno por Gestión Humana y fechas autorizadas.
                     </p>
                   </div>
-                  <button
-                    onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
-                    className="px-3.5 py-1.5 bg-[#18235C] text-white text-xs font-semibold rounded-lg hover:bg-[#18235C]/90 flex items-center gap-1.5 shadow-xs shrink-0 self-start sm:self-auto"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-                    <span>Nueva Solicitud</span>
-                  </button>
+                  {!esSoloLectura && (
+                    <button
+                      onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
+                      className="px-3.5 py-1.5 bg-[#18235C] text-white text-xs font-semibold rounded-lg hover:bg-[#18235C]/90 flex items-center gap-1.5 shadow-xs shrink-0 self-start sm:self-auto"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                      <span>Nueva Solicitud</span>
+                    </button>
+                  )}
                 </div>
 
                 {misSolicitudes.length === 0 ? (
@@ -976,16 +989,18 @@ export function ControlVacacionesView({
                       </h4>
                       <p className="text-xs text-[#282829]/70 max-w-md mx-auto mt-1">
                         Cuentas con <strong className="text-emerald-700">{miControl?.diasPendientesDisfrute ?? 0} días hábiles disponibles</strong>.
-                        Cuando desees programar tu descanso remunerado, haz clic en el botón a continuación.
+                        {!esSoloLectura ? ' Cuando desees programar tu descanso remunerado, haz clic en el botón a continuación.' : ''}
                       </p>
                     </div>
-                    <button
-                      onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
-                      className="px-4 py-2 bg-[#18235C] text-white text-xs font-bold rounded-lg hover:bg-[#18235C]/90 inline-flex items-center gap-2 shadow-xs mt-2"
-                    >
-                      <Plus className="w-4 h-4 text-[#00FF00]" />
-                      <span>Radicar mi Primera Solicitud</span>
-                    </button>
+                    {!esSoloLectura && (
+                      <button
+                        onClick={() => handleAbrirModalSolicitud(effectiveEmpleado?.id)}
+                        className="px-4 py-2 bg-[#18235C] text-white text-xs font-bold rounded-lg hover:bg-[#18235C]/90 inline-flex items-center gap-2 shadow-xs mt-2"
+                      >
+                        <Plus className="w-4 h-4 text-[#00FF00]" />
+                        <span>Radicar mi Primera Solicitud</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -1278,14 +1293,16 @@ export function ControlVacacionesView({
                   <span>Planilla Oficial Imprimible</span>
                 </button>
 
-                <button
-                  id="btn-nueva-solicitud-vacaciones"
-                  onClick={() => handleAbrirModalSolicitud()}
-                  className="px-4 py-2 text-xs font-semibold bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
-                >
-                  <Plus className="w-4 h-4 text-[#00FF00]" />
-                  <span>Nueva Solicitud</span>
-                </button>
+                {!esSoloLectura && (
+                  <button
+                    id="btn-nueva-solicitud-vacaciones"
+                    onClick={() => handleAbrirModalSolicitud()}
+                    className="px-4 py-2 text-xs font-semibold bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+                  >
+                    <Plus className="w-4 h-4 text-[#00FF00]" />
+                    <span>Nueva Solicitud</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1617,7 +1634,7 @@ export function ControlVacacionesView({
                       </td>
 
                       <td className="p-3.5 text-right">
-                        {sol.estado === 'Pendiente' && userRole === 'admin' ? (
+                        {!esSoloLectura && sol.estado === 'Pendiente' && userRole === 'admin' ? (
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => handleAprobarSolicitud(sol.id)}

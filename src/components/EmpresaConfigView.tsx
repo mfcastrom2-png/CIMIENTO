@@ -24,9 +24,11 @@ import {
   Trash2,
   HardDrive,
   Plus,
-  Edit3
+  Edit3,
+  Lock
 } from 'lucide-react';
 import { ConfiguracionEmpresa, UsuarioSistema, CentroTrabajo } from '../types';
+import { esPerfilSoloLectura } from '../utils/soloLecturaUtils';
 import { initialEmpresa, uid } from '../data/initialData';
 import { 
   CCF_COLOMBIA, 
@@ -91,6 +93,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
   currentUser,
   isSuperAdmin = false
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [formData, setFormData] = useState<ConfiguracionEmpresa>(() => {
     return empresaProp || initialEmpresa;
   });
@@ -120,6 +123,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
   const [ctEsPrincipal, setCtEsPrincipal] = useState(false);
 
   const handleAbrirModalCentro = (ct?: CentroTrabajo) => {
+    if (esSoloLectura) return;
     if (ct) {
       setCtAEditar(ct);
       setCtNombre(ct.nombre);
@@ -146,6 +150,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
 
   const handleGuardarCentroTrabajo = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!ctNombre.trim()) return;
 
     const listaActual = formData.centrosTrabajo || [];
@@ -196,6 +201,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
   };
 
   const handleEliminarCentroTrabajo = (id: string) => {
+    if (esSoloLectura) return;
     setFormData(prev => ({
       ...prev,
       centrosTrabajo: (prev.centrosTrabajo || []).filter(c => c.id !== id)
@@ -214,6 +220,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     setMensajeError(null);
     setMensajeExito(null);
 
@@ -248,6 +255,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
   };
 
   const handleRestablecerValores = () => {
+    if (esSoloLectura) return;
     setModalConfirmReset(true);
   };
 
@@ -285,34 +293,43 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 self-start md:self-auto flex-wrap">
-          <button
-            type="button"
-            onClick={handleRestablecerValores}
-            className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Restablecer datos sugeridos de B Group"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Valores Sugeridos</span>
-          </button>
+          {esSoloLectura ? (
+            <span className="px-3.5 py-2 text-xs font-bold rounded-lg bg-sky-50 text-sky-800 border border-sky-200 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-sky-700" />
+              <span>Solo Lectura</span>
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleRestablecerValores}
+                className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Restablecer datos sugeridos de B Group"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Valores Sugeridos</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={guardando}
-            className="px-5 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
-          >
-            {guardando ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin text-[#00FF00]" />
-                <span>Guardando...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4 text-[#00FF00]" />
-                <span>Guardar Cambios</span>
-              </>
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={guardando}
+                className="px-5 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50"
+              >
+                {guardando ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin text-[#00FF00]" />
+                    <span>Guardando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4 text-[#00FF00]" />
+                    <span>Guardar Cambios</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -477,6 +494,7 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
 
         {/* Formulario Principal */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6 text-xs">
+          <fieldset disabled={esSoloLectura} className="contents">
           
           {/* SECCIÓN 1: DATOS LEGALES E IDENTIFICACIÓN */}
           {tabActiva === 'legal' && (
@@ -1556,34 +1574,37 @@ export const EmpresaConfigView: React.FC<EmpresaConfigViewProps> = ({
               Última actualización: <strong>{formData.fechaActualizacion || 'Hoy'}</strong> por {formData.actualizadoPor || 'Admin'}
             </span>
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleRestablecerValores}
-                className="px-4 py-2 border border-slate-300 text-slate-700 font-bold rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                Restablecer
-              </button>
+            {!esSoloLectura && (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleRestablecerValores}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 font-bold rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Restablecer
+                </button>
 
-              <button
-                type="submit"
-                disabled={guardando}
-                className="px-6 py-2 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-lg flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-              >
-                {guardando ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin text-[#00FF00]" />
-                    <span>Guardando Configuración...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4 text-[#00FF00]" />
-                    <span>Guardar Configuración de la Empresa</span>
-                  </>
-                )}
-              </button>
-            </div>
+                <button
+                  type="submit"
+                  disabled={guardando}
+                  className="px-6 py-2 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-lg flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {guardando ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin text-[#00FF00]" />
+                      <span>Guardando Configuración...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4 text-[#00FF00]" />
+                      <span>Guardar Configuración de la Empresa</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
+          </fieldset>
         </form>
       </div>
 

@@ -1,6 +1,7 @@
 import { collection, addDoc } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { LogAuditoriaUsuario, UsuarioSistema } from '../types';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 export const registrarLogAuditoria = async (
   accion: string,
@@ -9,6 +10,7 @@ export const registrarLogAuditoria = async (
   usuarioActual?: UsuarioSistema | null,
   detallesExtra?: Record<string, any>
 ): Promise<void> => {
+  if (isModoSoloLecturaActivo() || usuarioActual?.rol === 'asesor_externo') return;
   try {
     const usuarioId = usuarioActual?.id || auth.currentUser?.uid || 'anonimo';
     const usuarioNombre = usuarioActual?.nombre || auth.currentUser?.displayName || auth.currentUser?.email || 'Usuario';

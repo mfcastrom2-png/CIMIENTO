@@ -67,6 +67,7 @@ export const PERMISOS_POR_DEFECTO_POR_ROL: Record<RolSistema, string[]> = {
     'matriz-gtc45', 'indicadores-sst', 'sst-examenes', 'epps',
     'votaciones-sst', 'documentos', 'incapacidades'
   ],
+  asesor_externo: MODULOS_SISTEMA.map(m => m.id),
   empleado: [
     'dashboard', 'solicitudes', 'vacaciones', 'capacitaciones', 'evaluaciones',
     'epps', 'votaciones-sst', 'nomina'

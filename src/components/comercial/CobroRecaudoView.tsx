@@ -16,7 +16,8 @@ import {
   Clock,
   ExternalLink,
   Sparkles,
-  Layers
+  Layers,
+  Lock
 } from 'lucide-react';
 import { ClienteComercial, PagoRecaudo, CajaTurno, UsuarioSistema, ConfiguracionEmpresa } from '../../types';
 import {
@@ -26,6 +27,7 @@ import {
   obtenerPagosRecaudos
 } from '../../services/comercialService';
 import { CorporateLogo } from '../CorporateLogo';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 
 interface CobroRecaudoViewProps {
   currentUser: UsuarioSistema;
@@ -38,6 +40,7 @@ export const CobroRecaudoView: React.FC<CobroRecaudoViewProps> = ({
   empresa,
   onPagoRegistrado
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [clientes, setClientes] = useState<ClienteComercial[]>([]);
   const [cajas, setCajas] = useState<CajaTurno[]>([]);
   const [pagosRecientes, setPagosRecientes] = useState<PagoRecaudo[]>([]);
@@ -84,6 +87,7 @@ export const CobroRecaudoView: React.FC<CobroRecaudoViewProps> = ({
 
   const handleRegistrarCobro = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!clienteSeleccionado || monto <= 0) return;
 
     const fechaHoy = new Date().toISOString();
@@ -282,9 +286,50 @@ export const CobroRecaudoView: React.FC<CobroRecaudoViewProps> = ({
           </div>
         </div>
 
-        {/* COLUMNA DERECHA: REGISTRO DE PAGO */}
+        {/* COLUMNA DERECHA: REGISTRO DE PAGO O CONSULTA SOLO LECTURA */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          {clienteSeleccionado ? (
+          {esSoloLectura ? (
+            <div className="space-y-4">
+              {clienteSeleccionado ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Consulta de Suscriptor</span>
+                    <h4 className="text-sm font-extrabold text-[#18235C]">{clienteSeleccionado.nombre}</h4>
+                    <p className="text-xs text-slate-500 font-mono">{clienteSeleccionado.tipoIdentificacion}: {clienteSeleccionado.identificacion}</p>
+                    <p className="text-xs text-slate-600 mt-1">Plan: <strong>{clienteSeleccionado.planServicio}</strong></p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Saldo Pendiente</span>
+                    <p className="text-lg font-black text-rose-600 font-mono">
+                      ${clienteSeleccionado.saldoPendiente.toLocaleString('es-CO')} COP
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+              <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-sky-700 shrink-0" />
+                <span>El perfil Asesor Externo permite consultar saldos y recibos recientes en modo solo lectura; el registro de recaudos está deshabilitado.</span>
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-slate-700 mb-2">Últimos Recaudos Registrados ({pagosRecientes.length})</h4>
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                  {pagosRecientes.length === 0 ? (
+                    <p className="p-4 text-xs text-slate-400 text-center">No hay recaudos registrados.</p>
+                  ) : (
+                    pagosRecientes.slice(0, 20).map(p => (
+                      <div key={p.id} className="p-3 flex items-center justify-between text-xs">
+                        <div>
+                          <span className="font-bold text-slate-800 block">{p.clienteNombre}</span>
+                          <span className="text-[10px] text-slate-500 font-mono">{p.codigoRecibo} · {p.metodoPago}</span>
+                        </div>
+                        <span className="font-mono font-bold text-emerald-700">${p.monto.toLocaleString('es-CO')}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : clienteSeleccionado ? (
             <form onSubmit={handleRegistrarCobro} className="space-y-4 animate-fadeIn">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>

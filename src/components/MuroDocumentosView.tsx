@@ -36,6 +36,7 @@ import {
   eliminarDocumentoMuroFB,
   obtenerDocumentosMuroFB
 } from '../lib/firebase';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface MuroDocumentosViewProps {
   currentUser: UsuarioSistema | null;
@@ -44,8 +45,10 @@ interface MuroDocumentosViewProps {
 
 export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
   currentUser,
-  esAdmin
+  esAdmin: esAdminProp
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const esAdmin = !esSoloLectura && esAdminProp;
   // Estado de documentos
   const [documentos, setDocumentos] = useState<DocumentoMuroPDF[]>(() => {
     try {
@@ -101,9 +104,11 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
       .then(fbDocs => {
         if (activo && fbDocs && fbDocs.length > 0) {
           setDocumentos(fbDocs);
-          try {
-            localStorage.setItem('bgroup_documentos_muro', JSON.stringify(fbDocs));
-          } catch {}
+          if (!esSoloLectura) {
+            try {
+              localStorage.setItem('bgroup_documentos_muro', JSON.stringify(fbDocs));
+            } catch {}
+          }
         }
       })
       .catch(console.warn);
@@ -114,6 +119,7 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
   }, []);
 
   const persistirDocumentos = (nuevos: DocumentoMuroPDF[]) => {
+    if (esSoloLectura) return;
     setDocumentos(nuevos);
     try {
       localStorage.setItem('bgroup_documentos_muro', JSON.stringify(nuevos));
@@ -207,6 +213,7 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
   // Guardar Documento
   const handleGuardarDoc = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     setErrorForm(null);
 
     if (!formTitulo.trim() || !formUrlPdf.trim() || !formDescripcion.trim()) {
@@ -265,6 +272,7 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
   // Alternar visibilidad activa para empleados
   const handleToggleActivo = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (esSoloLectura) return;
     const actualizados = documentos.map(d => {
       if (d.id === id) {
         const mod = { ...d, activo: !d.activo };
@@ -279,6 +287,7 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
   // Eliminar documento
   const handleEliminarDoc = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (esSoloLectura) return;
     if (!confirm('¿Está seguro de eliminar este documento del muro de consulta institucional?')) return;
     const actualizados = documentos.filter(d => d.id !== id);
     persistirDocumentos(actualizados);
@@ -287,6 +296,7 @@ export const MuroDocumentosView: React.FC<MuroDocumentosViewProps> = ({
 
   // Confirmar lectura
   const handleConfirmarLectura = (docId: string) => {
+    if (esSoloLectura) return;
     const nuevo = { ...lecturasConfirmadas, [docId]: true };
     setLecturasConfirmadas(nuevo);
     try {

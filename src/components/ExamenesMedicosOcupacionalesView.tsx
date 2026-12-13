@@ -9,6 +9,7 @@ import {
 import { uid } from '../data/initialData';
 import { useCompanySyncOptional } from '../context/SyncContext';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   Stethoscope,
   Plus,
@@ -52,6 +53,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
   userRole = 'admin',
   onUpdateEmpleado
 }) => {
+  const esSoloLectura = isModoSoloLecturaActivo();
   const syncContext = useCompanySyncOptional();
   const empresa = syncContext?.empresa;
   const razonSocial = empresa?.razonSocial || empresa?.nombreComercial || 'Empresa';
@@ -288,6 +290,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
 
   // Abrir modal de nuevo examen
   const handleAbrirNuevo = (tipoDefault = 'Periódico', empIdDefault?: string) => {
+    if (esSoloLectura) return;
     setFormExamenId(null);
     const empTarget = empIdDefault ? empleados.find(x => x.id === empIdDefault) : (empleados[0] || null);
     setFormEmpleadoId(empTarget?.id || empleados[0]?.id || '');
@@ -312,6 +315,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
 
   // Abrir modal para editar
   const handleEditarExamen = (item: { examen: ExamenOcupacionalEmpleado; empleado: Empleado }) => {
+    if (esSoloLectura) return;
     setFormExamenId(item.examen.id.startsWith('pre-') ? null : item.examen.id);
     setFormEmpleadoId(item.empleado.id);
     setFormTipoExamen(item.examen.tipoExamen);
@@ -334,6 +338,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
   // Guardar Examen
   const handleGuardarExamen = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!formEmpleadoId) return;
 
     setGuardando(true);
@@ -435,6 +440,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
 
   // Eliminar Examen
   const handleEliminarExamen = async (empleadoId: string, examenId: string) => {
+    if (esSoloLectura) return;
     if (!window.confirm('¿Confirma que desea eliminar este registro de examen ocupacional?')) return;
     try {
       const emp = empleados.find(x => x.id === empleadoId);
@@ -464,6 +470,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
 
   // Marcar como Realizado rápidamente
   const handleMarcarRealizado = async (item: { examen: ExamenOcupacionalEmpleado; empleado: Empleado }) => {
+    if (esSoloLectura) return;
     try {
       const emp = item.empleado;
       const ex = item.examen;
@@ -531,29 +538,37 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => handleAbrirNuevo('Ingreso')}
-            className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-blue-700" />
-            <span>+ Examen Ingreso</span>
-          </button>
+          {!esSoloLectura ? (
+            <>
+              <button
+                onClick={() => handleAbrirNuevo('Ingreso')}
+                className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-blue-700" />
+                <span>+ Examen Ingreso</span>
+              </button>
 
-          <button
-            onClick={() => handleAbrirNuevo('Retiro')}
-            className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <UserX className="w-3.5 h-3.5 text-rose-700" />
-            <span>+ Examen Retiro</span>
-          </button>
+              <button
+                onClick={() => handleAbrirNuevo('Retiro')}
+                className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <UserX className="w-3.5 h-3.5 text-rose-700" />
+                <span>+ Examen Retiro</span>
+              </button>
 
-          <button
-            onClick={() => handleAbrirNuevo('Periódico')}
-            className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#00FF00]" />
-            <span>Programar Examen Periódico</span>
-          </button>
+              <button
+                onClick={() => handleAbrirNuevo('Periódico')}
+                className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-[#00FF00]" />
+                <span>Programar Examen Periódico</span>
+              </button>
+            </>
+          ) : (
+            <span className="px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl text-xs font-bold">
+              Modo Solo Lectura · Consulta
+            </span>
+          )}
         </div>
       </div>
 
@@ -696,20 +711,22 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
                   </div>
 
                   <div className="flex items-center gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (examenPendiente) {
-                          handleEditarExamen({ examen: examenPendiente, empleado: cand });
-                        } else {
-                          handleAbrirNuevo('Ingreso', cand.id);
-                        }
-                      }}
-                      className="flex-1 py-1.5 px-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-xs"
-                    >
-                      <Stethoscope className="w-3.5 h-3.5 text-[#00FF00]" />
-                      <span>{examenPendiente?.estado === 'Realizado' ? 'Ver / Modificar Concepto' : 'Asentar Concepto IPS'}</span>
-                    </button>
+                    {!esSoloLectura && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (examenPendiente) {
+                            handleEditarExamen({ examen: examenPendiente, empleado: cand });
+                          } else {
+                            handleAbrirNuevo('Ingreso', cand.id);
+                          }
+                        }}
+                        className="flex-1 py-1.5 px-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-xs"
+                      >
+                        <Stethoscope className="w-3.5 h-3.5 text-[#00FF00]" />
+                        <span>{examenPendiente?.estado === 'Realizado' ? 'Ver / Modificar Concepto' : 'Asentar Concepto IPS'}</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -875,13 +892,15 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
             <Stethoscope className="w-12 h-12 text-slate-300 mx-auto" />
             <p className="text-sm font-semibold">No se encontraron exámenes médicos con los filtros seleccionados.</p>
             <p className="text-xs text-slate-400">Puede registrar un examen de ingreso, programar uno periódico o de retiro.</p>
-            <button
-              onClick={() => handleAbrirNuevo('Periódico')}
-              className="px-4 py-2 bg-[#18235C] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer mt-2"
-            >
-              <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-              <span>Programar Nuevo Examen</span>
-            </button>
+            {!esSoloLectura && (
+              <button
+                onClick={() => handleAbrirNuevo('Periódico')}
+                className="px-4 py-2 bg-[#18235C] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer mt-2"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                <span>Programar Nuevo Examen</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1073,31 +1092,35 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
                             <Printer className="w-4 h-4" />
                           </button>
 
-                          <button
-                            title="Editar examen"
-                            onClick={() => handleEditarExamen(item)}
-                            className="p-1.5 text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
+                          {!esSoloLectura && (
+                            <>
+                              <button
+                                title="Editar examen"
+                                onClick={() => handleEditarExamen(item)}
+                                className="p-1.5 text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
 
-                          {examen.estado === 'Programado' && (
-                            <button
-                              title="Marcar como realizado"
-                              onClick={() => handleMarcarRealizado(item)}
-                              className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold transition-colors cursor-pointer"
-                            >
-                              Realizado
-                            </button>
+                              {examen.estado === 'Programado' && (
+                                <button
+                                  title="Marcar como realizado"
+                                  onClick={() => handleMarcarRealizado(item)}
+                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold transition-colors cursor-pointer"
+                                >
+                                  Realizado
+                                </button>
+                              )}
+
+                              <button
+                                title="Eliminar examen"
+                                onClick={() => handleEliminarExamen(empleado.id, examen.id)}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
                           )}
-
-                          <button
-                            title="Eliminar examen"
-                            onClick={() => handleEliminarExamen(empleado.id, examen.id)}
-                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1112,7 +1135,7 @@ export const ExamenesMedicosOcupacionalesView: React.FC<ExamenesMedicosOcupacion
       {/* ========================================================================= */}
       {/* MODAL PROGRAMAR / REGISTRAR EXAMEN (MANUAL Y DETALLADO) */}
       {/* ========================================================================= */}
-      {modalRegistroOpen && (
+      {modalRegistroOpen && !esSoloLectura && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl border border-[#8FA7D6] max-w-2xl w-full p-6 shadow-2xl space-y-5 animate-fade-in my-8">
             <div className="flex items-center justify-between border-b border-[#8FA7D6]/40 pb-3">

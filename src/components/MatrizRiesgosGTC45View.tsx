@@ -190,12 +190,13 @@ export function MatrizRiesgosGTC45View({
 
   // Guardar en localStorage ante cambios
   useEffect(() => {
+    if (!tienePermisoEdicion) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(peligros));
     } catch (e) {
       console.warn('No se pudo guardar la matriz GTC45 en localStorage', e);
     }
-  }, [peligros]);
+  }, [peligros, tienePermisoEdicion]);
 
   // Filtros
   const [busqueda, setBusqueda] = useState('');
@@ -890,7 +891,7 @@ export function MatrizRiesgosGTC45View({
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            {peligros.length > 0 && (
+            {tienePermisoEdicion && peligros.length > 0 && (
               <button
                 type="button"
                 onClick={handleVaciarMatriz}
@@ -913,14 +914,16 @@ export function MatrizRiesgosGTC45View({
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               No hay evaluaciones registradas con los filtros actuales. Puede registrar una nueva evaluación utilizando los procesos, áreas y cargos creados en la estructura orgánica.
             </p>
-            <button
-              type="button"
-              onClick={handleAbrirCrear}
-              className="px-4 py-2 bg-[#18235C] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer mt-2"
-            >
-              <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-              <span>Evaluar Nuevo Peligro</span>
-            </button>
+            {tienePermisoEdicion && (
+              <button
+                type="button"
+                onClick={handleAbrirCrear}
+                className="px-4 py-2 bg-[#18235C] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer mt-2"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                <span>Evaluar Nuevo Peligro</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-[#8FA7D6]/40">

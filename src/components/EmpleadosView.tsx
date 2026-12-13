@@ -55,6 +55,7 @@ import {
   generarAsuntoBienvenida
 } from '../utils/notificacionesCorreo';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
+import { esPerfilSoloLectura } from '../utils/soloLecturaUtils';
 
 interface EmpleadosViewProps {
   empleados: Empleado[];
@@ -140,7 +141,8 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
   const [ordenAsc, setOrdenAsc] = useState<boolean>(true);
   const [limiteVisible, setLimiteVisible] = useState(25);
 
-  const canManageEmployees = Boolean(
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
+  const canManageEmployees = !esSoloLectura && Boolean(
     isSuperAdmin ||
     userRole === 'admin' ||
     currentUser?.rol === 'admin_gh' ||

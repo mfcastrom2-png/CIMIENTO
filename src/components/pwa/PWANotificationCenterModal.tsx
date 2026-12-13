@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { pwaNotificationService } from '../../services/pwaNotificationService';
 import { NotificacionPWAColaborador, TipoNotificacionPWA, UsuarioSistema } from '../../types';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../../utils/soloLecturaUtils';
 
 interface PWANotificationCenterModalProps {
   currentUser?: UsuarioSistema | null;
@@ -27,6 +28,7 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
   onClose,
   onNavigate
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   const [notificaciones, setNotificaciones] = useState<NotificacionPWAColaborador[]>([]);
   const [filtroTipo, setFiltroTipo] = useState<'todas' | TipoNotificacionPWA | 'no_leidas'>('todas');
   const [permisoEstado, setPermisoEstado] = useState<NotificationPermission>(() => {
@@ -75,23 +77,26 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
   };
 
   const handleMarcarLeida = (id: string) => {
+    if (esSoloLectura) return;
     pwaNotificationService.marcarComoLeida(id);
     cargarNotificaciones();
   };
 
   const handleMarcarTodasLeidas = () => {
+    if (esSoloLectura) return;
     pwaNotificationService.marcarTodasComoLeidas(currentUser?.empleadoId);
     cargarNotificaciones();
     showToast('Todas las alertas marcadas como leídas');
   };
 
   const handleEliminar = (id: string) => {
+    if (esSoloLectura) return;
     pwaNotificationService.eliminarNotificacion(id);
     cargarNotificaciones();
   };
 
   const handleAccionEnlace = (notif: NotificacionPWAColaborador) => {
-    handleMarcarLeida(notif.id);
+    if (!esSoloLectura) handleMarcarLeida(notif.id);
     onClose();
     if (onNavigate && notif.enlaceAccion) {
       onNavigate(notif.enlaceAccion);
@@ -100,6 +105,7 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
 
   // Simulación rápida para pruebas inmediatas del usuario
   const handleSimularAlertaNomina = async () => {
+    if (esSoloLectura) return;
     await pwaNotificationService.registrarNotificacion({
       tipo: 'nomina_desprendible',
       titulo: '💰 Volante de Nómina Disponible',
@@ -114,6 +120,7 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
   };
 
   const handleSimularAlertaManual = async () => {
+    if (esSoloLectura) return;
     await pwaNotificationService.registrarNotificacion({
       tipo: 'manual_funciones',
       titulo: '📋 Actualización en Manual de Funciones',
@@ -267,7 +274,7 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
           </div>
 
           <div className="flex items-center gap-2">
-            {conteoNoLeidas > 0 && (
+            {!esSoloLectura && conteoNoLeidas > 0 && (
               <button
                 onClick={handleMarcarTodasLeidas}
                 className="text-[11px] font-bold text-[#18235C] hover:underline flex items-center gap-1 cursor-pointer"
@@ -381,15 +388,17 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        onClick={() => handleEliminar(notif.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                        title="Eliminar notificación"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {!esSoloLectura && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => handleEliminar(notif.id)}
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                          title="Eliminar notificación"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Acciones al pie de la notificación */}
@@ -409,7 +418,7 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
                         <ExternalLink className="w-3 h-3 text-[#F59E0B]" />
                       </button>
 
-                      {!notif.leido && (
+                      {!esSoloLectura && !notif.leido && (
                         <button
                           onClick={() => handleMarcarLeida(notif.id)}
                           className="text-[11px] text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
@@ -426,32 +435,34 @@ export const PWANotificationCenterModal: React.FC<PWANotificationCenterModalProp
         </div>
 
         {/* Pie con herramientas de simulación / prueba para administradores y revisores */}
-        <div className="p-3.5 bg-slate-100 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-1.5 text-slate-600">
-            <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
-            <span className="font-semibold">Simular despacho Push (Pruebas PWA):</span>
-          </div>
+        {!esSoloLectura && (
+          <div className="p-3.5 bg-slate-100 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-1.5 text-slate-600">
+              <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+              <span className="font-semibold">Simular despacho Push (Pruebas PWA):</span>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleSimularAlertaNomina}
-              className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold rounded-lg text-[11px] transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
-              title="Disparar notificación push de nuevo desprendible de nómina"
-            >
-              <FileText className="w-3 h-3 text-emerald-600" />
-              <span>+ Push Nómina</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleSimularAlertaNomina}
+                className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold rounded-lg text-[11px] transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
+                title="Disparar notificación push de nuevo desprendible de nómina"
+              >
+                <FileText className="w-3 h-3 text-emerald-600" />
+                <span>+ Push Nómina</span>
+              </button>
 
-            <button
-              onClick={handleSimularAlertaManual}
-              className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-800 border border-purple-300 font-bold rounded-lg text-[11px] transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
-              title="Disparar notificación push de actualización en manual de funciones"
-            >
-              <Briefcase className="w-3 h-3 text-purple-600" />
-              <span>+ Push Manual</span>
-            </button>
+              <button
+                onClick={handleSimularAlertaManual}
+                className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-800 border border-purple-300 font-bold rounded-lg text-[11px] transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
+                title="Disparar notificación push de actualización en manual de funciones"
+              >
+                <Briefcase className="w-3 h-3 text-purple-600" />
+                <span>+ Push Manual</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

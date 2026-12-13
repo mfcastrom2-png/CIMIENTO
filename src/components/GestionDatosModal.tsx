@@ -28,6 +28,7 @@ import {
   guardarEmpleadosLoteFB
 } from '../lib/firebase';
 import { Empleado, ItemInventarioEPP, Cargo } from '../types';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface GestionDatosModalProps {
   onClose: () => void;
@@ -58,7 +59,7 @@ export const GestionDatosModal: React.FC<GestionDatosModalProps> = ({
   onLimpiarEstructura,
   isSuperAdmin = true
 }) => {
-  if (!isSuperAdmin) {
+  if (!isSuperAdmin || isModoSoloLecturaActivo()) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs">
         <div className="bg-white rounded-2xl border border-rose-300 max-w-md w-full p-6 shadow-2xl space-y-4">

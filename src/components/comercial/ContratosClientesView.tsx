@@ -22,7 +22,8 @@ import {
   FileDown,
   Filter,
   Sparkles,
-  Check
+  Check,
+  Lock
 } from 'lucide-react';
 import { ContratoCliente, ClienteComercial, UsuarioSistema, ConfiguracionEmpresa } from '../../types';
 import {
@@ -38,6 +39,7 @@ import {
 import { CorporateLogo } from '../CorporateLogo';
 import { CodigoQRVerificacion } from '../CodigoQRVerificacion';
 import { exportarContenedorAPDF } from '../../utils/pdfExport';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 
 interface ContratosClientesViewProps {
   currentUser: UsuarioSistema;
@@ -106,6 +108,7 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
   currentUser,
   empresa
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [contratos, setContratos] = useState<ContratoCliente[]>([]);
   const [clientes, setClientes] = useState<ClienteComercial[]>([]);
   const [modalNuevo, setModalNuevo] = useState(false);
@@ -330,6 +333,7 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
 
   const handleCrearContrato = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     setErrorFormulario(null);
 
     let clienteFinal: ClienteComercial | undefined;
@@ -455,6 +459,7 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
   };
 
   const handleCambiarEstado = async (contratoId: string, nuevoEstado: ContratoCliente['estado']) => {
+    if (esSoloLectura) return;
     await actualizarEstadoContratoCliente(contratoId, nuevoEstado);
     await cargarDatos();
     if (contratoVer && contratoVer.id === contratoId) {
@@ -463,6 +468,7 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
   };
 
   const handleGuardarDriveConfig = () => {
+    if (esSoloLectura) return;
     guardarCarpetaDriveContratos(nuevaCarpetaDrive);
     setCarpetaDrive(nuevaCarpetaDrive);
     setEditandoDrive(false);
@@ -626,17 +632,19 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
             <span>Exportar CSV</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setErrorFormulario(null);
-              setModalNuevo(true);
-            }}
-            className="flex-1 lg:flex-initial px-4 py-2.5 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#F59E0B]" />
-            <span>Nuevo Contrato de Usuario</span>
-          </button>
+          {!esSoloLectura && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorFormulario(null);
+                setModalNuevo(true);
+              }}
+              className="flex-1 lg:flex-initial px-4 py-2.5 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#F59E0B]" />
+              <span>Nuevo Contrato de Usuario</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -727,7 +735,7 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {!editandoDrive && (
+          {!editandoDrive && !esSoloLectura && (
             <button
               type="button"
               onClick={() => setEditandoDrive(true)}
@@ -892,8 +900,9 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
                       <td className="py-3 px-4">
                         <select
                           value={c.estado}
+                          disabled={esSoloLectura}
                           onChange={e => handleCambiarEstado(c.id, e.target.value as ContratoCliente['estado'])}
-                          className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${esSoloLectura ? 'cursor-default opacity-85' : 'cursor-pointer'} ${
                             c.estado === 'Activo'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                               : c.estado === 'Firmado'

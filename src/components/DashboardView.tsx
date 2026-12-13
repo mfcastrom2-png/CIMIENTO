@@ -24,6 +24,7 @@ import {
   convertirUrlGoogleDriveAImagen,
   esUrlGoogleDrive
 } from '../utils/googleDriveUtils';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   Briefcase,
   Users,
@@ -87,7 +88,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenGestionDatos,
   initialTab = 'anuncios'
 }) => {
-  const esAdmin = userRole !== 'empleado' && (currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || userRole === 'admin');
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const esAdmin = !esSoloLectura && userRole !== 'empleado' && (currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || userRole === 'admin');
+  const puedeVerMetricas = esAdmin || esSoloLectura;
 
   // Estado de anuncios y slides
   const [anuncios, setAnuncios] = useState<AnuncioSlide[]>(() => {
@@ -108,7 +111,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     obtenerAnunciosFB().then(datos => {
       if (montado && datos && datos.length > 0) {
         setAnuncios(datos);
-        localStorage.setItem('bgroup_anuncios_slides', JSON.stringify(datos));
+        if (!esSoloLectura) {
+          localStorage.setItem('bgroup_anuncios_slides', JSON.stringify(datos));
+        }
       }
     }).catch(err => {
       console.warn('Cargando anuncios desde almacenamiento local:', err);
@@ -120,6 +125,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Guardar en localStorage cada vez que cambien
   const persistirAnuncios = (nuevos: AnuncioSlide[]) => {
+    if (esSoloLectura) return;
     setAnuncios(nuevos);
     try {
       localStorage.setItem('bgroup_anuncios_slides', JSON.stringify(nuevos));
@@ -217,6 +223,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const handleGuardarAnuncio = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     setErrorModalAnuncio(null);
     if (!formTitulo.trim() || !formDescripcion.trim()) {
       setErrorModalAnuncio('Por favor ingrese el título y la descripción del comunicado.');
@@ -264,6 +271,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const handleToggleActivo = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (esSoloLectura) return;
     const actualizados = anuncios.map(a => {
       if (a.id === id) {
         const mod = { ...a, activo: !a.activo };
@@ -277,6 +285,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const handleEliminarAnuncio = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (esSoloLectura) return;
     if (!confirm('¿Está seguro de eliminar este comunicado del muro de noticias?')) return;
     const actualizados = anuncios.filter(a => a.id !== id);
     persistirAnuncios(actualizados);
@@ -352,7 +361,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <BookOpen className={`w-3.5 h-3.5 ${tabActiva === 'muro' ? 'text-[#00FF00]' : 'text-[#18235C]'}`} />
                 <span>Muro</span>
               </button>
-              {esAdmin && (
+              {puedeVerMetricas && (
                 <button
                   id="tab-metricas-gestion"
                   onClick={() => setTabActiva('metricas')}
@@ -731,7 +740,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         />
       )}
 
-      {esAdmin && tabActiva === 'metricas' && (
+      {puedeVerMetricas && tabActiva === 'metricas' && (
         <div className="space-y-6">
           <div className="rounded-[26px] bg-gradient-to-r from-[#FFFFFF] to-[#F5F8FF] border border-[#8FA7D6]/35 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#282829] shadow-[0_18px_36px_rgba(24,35,92,0.05)]">
             <div className="flex items-center gap-3">
@@ -745,13 +754,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div className="text-[11px] text-[#282829] mt-0.5">
                   {empleados.length > 0
-                    ? `${empleados.length} colaboradores en base de datos. Para iniciar en limpio para su empresa, use el asistente de limpieza.`
+                    ? `${empleados.length} colaboradores en base de datos.${!esSoloLectura ? ' Para iniciar en limpio para su empresa, use el asistente de limpieza.' : ' Vista ejecutiva de solo lectura.'}`
                     : 'La base de datos se encuentra limpia y lista para registrar su nómina y colaboradores reales.'}
                 </div>
               </div>
             </div>
 
-            {onOpenGestionDatos && (
+            {!esSoloLectura && onOpenGestionDatos && (
               <button
                 onClick={onOpenGestionDatos}
                 className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-[#EAF0FF] hover:bg-[#DCE8FF] text-[#18235C] border border-[#8FA7D6]/35 px-3 py-2 font-bold text-xs transition-all hover:-translate-y-0.5 cursor-pointer"

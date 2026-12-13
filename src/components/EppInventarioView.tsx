@@ -34,6 +34,7 @@ import { SolicitarEppModal } from './SolicitarEppModal';
 import { EntregarEppModal } from './EntregarEppModal';
 import { ActaEntregaEppModal } from './ActaEntregaEppModal';
 import { IngresarEppModal } from './IngresarEppModal';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface EppInventarioViewProps {
   userRole: Role;
@@ -69,13 +70,17 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   const [depurandoEpp, setDepurandoEpp] = useState(false);
   const [mensajeDepurarEpp, setMensajeDepurarEpp] = useState<string | null>(null);
 
+  const esSoloLectura = isModoSoloLecturaActivo();
+
   const handleGuardarIngresoEpp = (nuevoInventario: ItemInventarioEPP[], mensaje: string) => {
+    if (esSoloLectura) return;
     onActualizarInventario(nuevoInventario);
     setMensajeDepurarEpp(mensaje);
     setTimeout(() => setMensajeDepurarEpp(null), 5000);
   };
 
   const handleEjecutarDepuracionEpp = async () => {
+    if (esSoloLectura) return;
     setDepurandoEpp(true);
     try {
       await limpiarBaseEppFB();
@@ -100,8 +105,8 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
 
   const currentEmpleado = empleados.find(e => e.id === currentEmpleadoId) || empleados[0];
 
-  const esAdminOSst = userRole === 'admin' || rolSistema === 'superadmin' || rolSistema === 'admin_gh' || rolSistema === 'responsable_sst';
-  const esSuperAdmin = rolSistema === 'superadmin';
+  const esAdminOSst = !esSoloLectura && (userRole === 'admin' || rolSistema === 'superadmin' || rolSistema === 'admin_gh' || rolSistema === 'responsable_sst');
+  const esSuperAdmin = !esSoloLectura && rolSistema === 'superadmin';
 
   // KPIs
   const { totalReferencias, totalUnidadesStock, stockBajoCount, totalEntregados, pendientesCount } = useMemo(() => {
@@ -142,8 +147,8 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   // Filtered requests
   const solicitudesFiltradas = useMemo(() => {
     return solicitudesEpp.filter(s => {
-      // If employee, can see their own or all if admin
-      if (!esAdminOSst && s.empleadoId !== currentEmpleadoId) {
+      // If employee, can see their own or all if admin or read-only advisor
+      if (!esAdminOSst && !esSoloLectura && s.empleadoId !== currentEmpleadoId) {
         return false;
       }
       const q = busqueda.toLowerCase().trim();
@@ -156,10 +161,11 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         (s.actaEntregaNumero && s.actaEntregaNumero.toLowerCase().includes(q))
       );
     });
-  }, [solicitudesEpp, esAdminOSst, currentEmpleadoId, busqueda]);
+  }, [solicitudesEpp, esAdminOSst, esSoloLectura, currentEmpleadoId, busqueda]);
 
   // Handler: Crear nueva solicitud
   const handleCrearSolicitud = (nueva: SolicitudEntregaEPP) => {
+    if (esSoloLectura) return;
     onActualizarSolicitudes([nueva, ...solicitudesEpp]);
   };
 
@@ -175,6 +181,7 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
       proximaReposicionSugerida: string;
     }
   ) => {
+    if (esSoloLectura) return;
     const solicitud = solicitudesEpp.find(s => s.id === solicitudId);
     if (!solicitud) return;
 
@@ -212,7 +219,7 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
 
   // Handler: Agregar stock a inventario
   const handleGuardarAjusteStock = () => {
-    if (!stockItemEnEdicion) return;
+    if (esSoloLectura || !stockItemEnEdicion) return;
     const nuevoInventario = inventarioEpp.map(item => {
       if (item.id === stockItemEnEdicion.id) {
         return {
@@ -293,14 +300,16 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
               <span>Depurar EPPs</span>
             </button>
           )}
-          <button
-            id="btn-solicitar-epp"
-            onClick={() => setModalSolicitarOpen(true)}
-            className="px-3.5 py-2 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
-          >
-            <Send className="w-3.5 h-3.5 text-[#00FF00]" />
-            <span>Solicitar EPP</span>
-          </button>
+          {!esSoloLectura && (
+            <button
+              id="btn-solicitar-epp"
+              onClick={() => setModalSolicitarOpen(true)}
+              className="px-3.5 py-2 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
+            >
+              <Send className="w-3.5 h-3.5 text-[#00FF00]" />
+              <span>Solicitar EPP</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -512,15 +521,17 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
                                 <span>Entrada</span>
                               </button>
                             )}
-                            <button
-                              onClick={() => {
-                                setModalSolicitarOpen(true);
-                              }}
-                              className="px-2.5 py-1 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow-2xs"
-                            >
-                              <Send className="w-3 h-3 text-[#00FF00]" />
-                              <span>Pedir</span>
-                            </button>
+                            {!esSoloLectura && (
+                              <button
+                                onClick={() => {
+                                  setModalSolicitarOpen(true);
+                                }}
+                                className="px-2.5 py-1 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded text-[11px] font-medium flex items-center gap-1 transition-colors shadow-2xs"
+                              >
+                                <Send className="w-3 h-3 text-[#00FF00]" />
+                                <span>Pedir</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

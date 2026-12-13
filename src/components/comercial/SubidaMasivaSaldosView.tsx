@@ -10,23 +10,28 @@ import {
   DollarSign,
   ArrowRight,
   RefreshCw,
-  Search
+  Search,
+  Lock
 } from 'lucide-react';
-import { ClienteComercial } from '../../types';
+import { ClienteComercial, UsuarioSistema } from '../../types';
 import { importarSaldosMasivos } from '../../services/comercialService';
 import {
   descargarPlantillaExcelSaldos,
   parsearExcelSaldos,
   procesarFilasMatrizSaldos
 } from '../../utils/excelTemplateUtils';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 
 interface SubidaMasivaSaldosViewProps {
+  currentUser?: UsuarioSistema;
   onImportacionCompletada?: () => void;
 }
 
 export const SubidaMasivaSaldosView: React.FC<SubidaMasivaSaldosViewProps> = ({
+  currentUser,
   onImportacionCompletada
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [textoPegado, setTextoPegado] = useState('');
   const [nombreArchivo, setNombreArchivo] = useState('');
   const [clientesValidados, setClientesValidados] = useState<ClienteComercial[]>([]);
@@ -90,6 +95,7 @@ export const SubidaMasivaSaldosView: React.FC<SubidaMasivaSaldosViewProps> = ({
   };
 
   const ejecutarImportacion = async () => {
+    if (esSoloLectura) return;
     if (clientesValidados.length === 0) return;
     setProcesando(true);
     try {
@@ -161,7 +167,15 @@ export const SubidaMasivaSaldosView: React.FC<SubidaMasivaSaldosViewProps> = ({
       )}
 
       {/* Zona de Carga / Pegado */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {esSoloLectura ? (
+        <div className="bg-sky-50 border border-sky-200 rounded-2xl p-6 text-xs text-sky-900 flex items-center gap-3">
+          <Lock className="w-5 h-5 text-sky-700 shrink-0" />
+          <span>
+            <strong>Importación Masiva Deshabilitada (Solo Lectura):</strong> El perfil Asesor Externo puede descargar la plantilla oficial de referencia, pero no tiene permiso para cargar ni modificar saldos en cartera.
+          </span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Opción A: Subir Archivo Excel */}
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
@@ -206,6 +220,7 @@ export const SubidaMasivaSaldosView: React.FC<SubidaMasivaSaldosViewProps> = ({
           />
         </div>
       </div>
+      )}
 
       {/* Errores de validación */}
       {erroresValidacion.length > 0 && (

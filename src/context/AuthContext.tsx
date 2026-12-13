@@ -4,6 +4,7 @@ import { auth, db, cerrarSesion, obtenerPerfilUsuario } from '../lib/firebase';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { obtenerPermisosPorDefecto } from '../data/usuariosYVotacionesData';
+import { setRolSesionActivo } from '../utils/soloLecturaUtils';
 
 interface AuthContextType {
   currentUser: UsuarioSistema | null;
@@ -31,6 +32,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isRealAdmin =
     isSuperAdmin ||
     currentUser?.rol === 'admin_gh';
+
+  useEffect(() => {
+    setRolSesionActivo(currentUser?.rol || null);
+  }, [currentUser?.rol]);
 
   // Setter seguro con protección estricta contra escalación de privilegios
   const setUserRole: React.Dispatch<React.SetStateAction<Role>> = (valueOrFn) => {
@@ -99,6 +104,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           permisos: permisosFiltrados
         };
 
+        setRolSesionActivo(profileNormalizado.rol);
         setCurrentUser(profileNormalizado);
         setUserRoleState(profileNormalizado.rol === 'empleado' ? 'empleado' : 'admin');
 
@@ -138,6 +144,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             rol: rolDoc,
             permisos: permisosFiltradosDoc
           };
+          setRolSesionActivo(dataNormalizada.rol);
           setCurrentUser(dataNormalizada);
           setUserRoleState(dataNormalizada.rol === 'empleado' ? 'empleado' : 'admin');
         }, (err) => {
@@ -168,6 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.warn('Error al cerrar sesión:', e);
     }
+    setRolSesionActivo(null);
     setCurrentUser(null);
     setUserRoleState('empleado');
   };
@@ -186,6 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rol: rolNormalizado,
       permisos: permisosFiltrados
     };
+    setRolSesionActivo(usuarioNormalizado.rol);
     setCurrentUser(usuarioNormalizado);
     setUserRoleState(usuarioNormalizado.rol === 'empleado' ? 'empleado' : 'admin');
   };

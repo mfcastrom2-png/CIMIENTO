@@ -20,6 +20,7 @@ import {
   abrirTurnoCaja,
   cerrarTurnoCaja
 } from '../../services/comercialService';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 
 interface CajaGestionViewProps {
   currentUser: UsuarioSistema;
@@ -30,6 +31,7 @@ export const CajaGestionView: React.FC<CajaGestionViewProps> = ({
   currentUser,
   onActualizar
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
   const [cajas, setCajas] = useState<CajaTurno[]>([]);
   const [cajaActiva, setCajaActiva] = useState<CajaTurno | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -62,6 +64,7 @@ export const CajaGestionView: React.FC<CajaGestionViewProps> = ({
 
   const handleAbrirCaja = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     const nuevaCaja: CajaTurno = {
       id: 'caja-' + Date.now(),
       codigo: `CAJA-${new Date().getFullYear()}-${String(cajas.length + 1).padStart(3, '0')}`,
@@ -85,6 +88,7 @@ export const CajaGestionView: React.FC<CajaGestionViewProps> = ({
 
   const handleCerrarCaja = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!cajaActiva) return;
 
     const diferencia = Number(saldoRealEfectivo) - cajaActiva.saldoEsperadoEfectivo;
@@ -123,7 +127,12 @@ export const CajaGestionView: React.FC<CajaGestionViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto">
-          {cajaActiva ? (
+          {esSoloLectura ? (
+            <span className="px-3.5 py-2 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 font-bold text-xs flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-sky-700" />
+              <span>Solo Lectura (Turnos bloqueados)</span>
+            </span>
+          ) : cajaActiva ? (
             <button
               onClick={() => setModalCierre(true)}
               className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"

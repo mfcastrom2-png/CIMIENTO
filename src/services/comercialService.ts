@@ -17,6 +17,7 @@ import {
   UsuarioSistema
 } from '../types';
 import { db } from '../lib/firebase';
+import { isModoSoloLecturaActivo, lanzarErrorSoloLectura } from '../utils/soloLecturaUtils';
 import {
   collection,
   doc,
@@ -198,6 +199,7 @@ export async function obtenerClientesComerciales(): Promise<ClienteComercial[]> 
 }
 
 export async function guardarClienteComercial(cliente: ClienteComercial): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar cliente comercial');
   const actuales = await obtenerClientesComerciales();
   const clienteNormalizado: ClienteComercial = {
     ...cliente,
@@ -227,6 +229,7 @@ export async function guardarClienteComercial(cliente: ClienteComercial): Promis
 export async function importarSaldosMasivos(
   nuevosClientes: ClienteComercial[]
 ): Promise<{ importados: number; actualizados: number }> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('importar saldos masivos');
   const existentes = await obtenerClientesComerciales();
   let importados = 0;
   let actualizados = 0;
@@ -301,6 +304,7 @@ export async function obtenerCajasTurnos(): Promise<CajaTurno[]> {
 }
 
 export async function abrirTurnoCaja(caja: CajaTurno): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('abrir turno de caja');
   const cajas = await obtenerCajasTurnos();
   const actualizadas = [caja, ...cajas.filter(c => c.id !== caja.id)];
   safeStorage.setItem(STORAGE_KEYS.CAJAS, JSON.stringify(actualizadas));
@@ -323,6 +327,7 @@ export async function cerrarTurnoCaja(
     observaciones?: string;
   }
 ): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('cerrar turno de caja');
   const cajas = await obtenerCajasTurnos();
   const index = cajas.findIndex(c => c.id === cajaId);
   if (index >= 0) {
@@ -376,6 +381,7 @@ export async function obtenerPagosRecaudos(): Promise<PagoRecaudo[]> {
 }
 
 export async function registrarPagoRecaudo(pago: PagoRecaudo): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('registrar pago o recaudo');
   // 1. Guardar pago
   const pagos = await obtenerPagosRecaudos();
   const actualizados = [pago, ...pagos];
@@ -462,6 +468,7 @@ export async function obtenerArqueosCaja(): Promise<ArqueoCaja[]> {
  * Una vez registrado por el asesor, queda permanentemente bloqueado para modificación por asesores.
  */
 export async function registrarArqueoCaja(arqueo: ArqueoCaja): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('registrar arqueo de caja');
   // Asegurar inmutabilidad por defecto
   const arqueoSellado: ArqueoCaja = {
     ...arqueo,
@@ -496,6 +503,7 @@ export async function modificarArqueoPorAdmin(
     observaciones?: string;
   }
 ): Promise<void> {
+  if (isModoSoloLecturaActivo() || admin?.rol === 'asesor_externo') lanzarErrorSoloLectura('modificar arqueo de caja');
   const arqueos = await obtenerArqueosCaja();
   const index = arqueos.findIndex(a => a.id === arqueoId);
   if (index < 0) throw new Error('Arqueo no encontrado.');
@@ -725,6 +733,7 @@ export async function obtenerContratosClientes(): Promise<ContratoCliente[]> {
 }
 
 export async function guardarContratoCliente(contrato: ContratoCliente): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar contrato comercial');
   const contratos = await obtenerContratosClientes();
   // Asegurar que el código del usuario sea siempre igual a su documento de identidad
   const contratoNormalizado: ContratoCliente = {
@@ -754,6 +763,7 @@ export async function actualizarEstadoContratoCliente(
   contratoId: string,
   nuevoEstado: ContratoCliente['estado']
 ): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('actualizar estado de contrato comercial');
   const contratos = await obtenerContratosClientes();
   const idx = contratos.findIndex(c => c.id === contratoId);
   if (idx < 0) return;
@@ -775,6 +785,7 @@ export async function actualizarEstadoContratoCliente(
 }
 
 export async function eliminarContratoCliente(contratoId: string): Promise<void> {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar contrato comercial');
   const contratos = await obtenerContratosClientes();
   const filtrados = contratos.filter(c => c.id !== contratoId);
   safeStorage.setItem(STORAGE_KEYS.CONTRATOS, JSON.stringify(filtrados));
@@ -786,6 +797,7 @@ export function obtenerCarpetaDriveContratos(): string {
 }
 
 export function guardarCarpetaDriveContratos(carpetaIdOUrl: string): void {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('configurar carpeta Drive');
   safeStorage.setItem(STORAGE_KEYS.DRIVE_CONFIG, carpetaIdOUrl);
 }
 

@@ -1221,7 +1221,7 @@ export interface Capacitacion {
 // 4. MÓDULO DE GESTIÓN DE USUARIOS Y ACCESOS
 // ==========================================
 
-export type RolSistema = 'superadmin' | 'admin_gh' | 'lider_area' | 'responsable_sst' | 'empleado';
+export type RolSistema = 'superadmin' | 'admin_gh' | 'lider_area' | 'responsable_sst' | 'asesor_externo' | 'empleado';
 export type EstadoUsuario = 'activo' | 'inactivo' | 'bloqueado';
 
 export interface PermisoSistema {

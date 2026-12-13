@@ -13,13 +13,14 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
 
   // Helper para simular la evaluación de lectura de expedientes de empleados (SEC-A01)
   function evaluarLecturaEmpleado(
-    auth: { uid: string; token?: { email?: string; role?: string; superadmin?: boolean; admin_gh?: boolean } } | null,
+    auth: { uid: string; token?: { email?: string; role?: string; superadmin?: boolean; admin_gh?: boolean; asesor_externo?: boolean } } | null,
     userDoc: { rol: string; empleadoId?: string } | null,
     targetEmpleado: { id: string; email?: string; persona?: { emailPersonal?: string } }
   ): boolean {
     if (!auth) return false;
     const isAdmin = auth.token?.superadmin === true || auth.token?.admin_gh === true || auth.token?.role === 'superadmin' || auth.token?.role === 'admin_gh' || ['superadmin', 'admin_gh'].includes(userDoc?.rol || '');
-    if (isAdmin) return true;
+    const isExternalAdvisor = auth.token?.asesor_externo === true || auth.token?.role === 'asesor_externo' || userDoc?.rol === 'asesor_externo';
+    if (isAdmin || isExternalAdvisor) return true;
 
     // Solo el propio empleado puede leer su expediente
     const esMismoEmail = auth.token?.email && (targetEmpleado.email === auth.token.email || targetEmpleado.persona?.emailPersonal === auth.token.email);
@@ -29,13 +30,14 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
 
   // Helper para simular la evaluación de lectura de solicitudes privadas (SEC-A02)
   function evaluarLecturaSolicitud(
-    auth: { uid: string; token?: { email?: string; role?: string; superadmin?: boolean; admin_gh?: boolean } } | null,
+    auth: { uid: string; token?: { email?: string; role?: string; superadmin?: boolean; admin_gh?: boolean; asesor_externo?: boolean } } | null,
     userDoc: { rol: string; empleadoId?: string } | null,
     targetSolicitud: { empleadoId: string; empleadoEmail?: string }
   ): boolean {
     if (!auth) return false;
     const isAdmin = ['superadmin', 'admin_gh'].includes(userDoc?.rol || '') || auth.token?.superadmin === true || auth.token?.admin_gh === true;
-    if (isAdmin) return true;
+    const isExternalAdvisor = auth.token?.asesor_externo === true || auth.token?.role === 'asesor_externo' || userDoc?.rol === 'asesor_externo';
+    if (isAdmin || isExternalAdvisor) return true;
 
     // Solo el solicitante puede leer su propia solicitud médica o permiso
     const esMismoEmail = auth.token?.email && targetSolicitud.empleadoEmail === auth.token.email;
@@ -223,6 +225,54 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(rulesContent).toContain('match /nominas/{nominaId}');
       expect(rulesContent).toContain('resource.data.empleadoId == currentUser().data.empleadoId');
       expect(rulesContent).toContain('(isEmailVerified() && (');
+    });
+  });
+
+  describe('6. Perfil Asesor Externo (asesor_externo) — Consulta Global y Bloqueo de Escritura', () => {
+    it('Debe definir la función isExternalAdvisor() soportando rol en /usuarios o custom claims', () => {
+      expect(rulesContent).toContain('function isExternalAdvisor()');
+      expect(rulesContent).toContain("return hasRole(['asesor_externo']);");
+      expect(rulesContent).toContain("request.auth.token.asesor_externo == true && 'asesor_externo' in roles");
+    });
+
+    it('Debe permitir que un asesor externo consulte expedientes y solicitudes en modo lectura', () => {
+      const authAsesor = { uid: 'user-asesor', token: { email: 'asesor@externo.co' } };
+      const userDocAsesor = { rol: 'asesor_externo' };
+      const cualquierEmpleado = { id: 'emp-99', email: 'carlos@empresa.com' };
+      const cualquierSolicitud = { empleadoId: 'emp-99', empleadoEmail: 'carlos@empresa.com' };
+
+      expect(evaluarLecturaEmpleado(authAsesor, userDocAsesor, cualquierEmpleado)).toBe(true);
+      expect(evaluarLecturaSolicitud(authAsesor, userDocAsesor, cualquierSolicitud)).toBe(true);
+    });
+
+    it('Las reglas en firestore.rules deben habilitar lectura para isExternalAdvisor() en colecciones restringidas', () => {
+      const collectionsWithExternalRead = [
+        'match /usuarios/{uid}',
+        'match /empleados/{empleadoId}',
+        'match /solicitudes_epp/{solicitudId}',
+        'match /solicitudes/{solicitudId}',
+        'match /evaluaciones/{evaluacionId}',
+        'match /nominas/{nominaId}',
+        'match /periodos_nomina/{periodoId}',
+        'match /saldos_iniciales/{docId}',
+        'match /auditoria_sistema/{logId}',
+        'match /logs_auditoria/{logId}',
+        'match /configuracion_sistema/{docId}',
+        'match /bitacora_correos/{logId}',
+        'match /examenes_medicos_ocupacionales/{examenId}'
+      ];
+
+      collectionsWithExternalRead.forEach(coll => {
+        expect(rulesContent).toContain(coll);
+      });
+      const occurrences = rulesContent.match(/isExternalAdvisor\(\)/g) || [];
+      expect(occurrences.length).toBeGreaterThanOrEqual(20);
+    });
+
+    it('Las reglas en firestore.rules deben bloquear toda escritura de asesor_externo mediante !isExternalAdvisor() y isAdmin()/isSSTorAdmin()', () => {
+      expect(rulesContent).toContain('allow update: if isSSTorAdmin() || (signedIn() && !isExternalAdvisor());');
+      expect(rulesContent).toContain('allow create: if !isExternalAdvisor() && signedIn()');
+      expect(rulesContent).toContain('&& !isExternalAdvisor()');
     });
   });
 });

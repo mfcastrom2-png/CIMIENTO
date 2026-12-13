@@ -5,11 +5,18 @@ import {
   obtenerPermisosPorDefecto
 } from '../src/data/usuariosYVotacionesData';
 import { RolSistema, UsuarioSistema } from '../src/types';
+import {
+  esPerfilSoloLectura,
+  setRolSesionActivo,
+  isModoSoloLecturaActivo,
+  lanzarErrorSoloLectura
+} from '../src/utils/soloLecturaUtils';
+import { puedeEditarSST, obtenerEtiquetaRolSST } from '../src/utils/sstAuthUtils';
 
 describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () => {
 
-  it('Debe tener registrados los 22 módulos del sistema con categorías válidas', () => {
-    expect(MODULOS_SISTEMA.length).toBe(22);
+  it('Debe tener registrados los 23 módulos del sistema con categorías válidas', () => {
+    expect(MODULOS_SISTEMA.length).toBe(23);
     
     const categoriasEsperadas = ['General', 'Organización', 'Talento Humano', 'SG-SST', 'Finanzas', 'Sistema'];
     MODULOS_SISTEMA.forEach(m => {
@@ -35,6 +42,7 @@ describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () 
     expect(ids).toContain('epps');
     expect(ids).toContain('votaciones-sst');
     expect(ids).toContain('nomina');
+    expect(ids).toContain('incapacidades');
     expect(ids).toContain('parametros-nomina');
     expect(ids).toContain('saldos-iniciales');
     expect(ids).toContain('documentos');
@@ -130,6 +138,43 @@ describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () 
       expect(perms).not.toContain('usuarios');
       expect(perms).not.toContain('parametros-nomina');
       expect(perms).not.toContain('auditoria');
+    });
+
+    it('Asesor Externo (asesor_externo) debe tener visibilidad total de módulos pero bloqueo estricto de escritura', () => {
+      const perms = obtenerPermisosPorDefecto('asesor_externo');
+      expect(perms.length).toBe(MODULOS_SISTEMA.length);
+      MODULOS_SISTEMA.forEach(m => {
+        expect(perms).toContain(m.id);
+      });
+
+      const asesorUser: UsuarioSistema = {
+        id: 'usr-asesor-1',
+        nombre: 'Auditoría Externa S.A.S.',
+        documento: '900123456',
+        email: 'auditor@externo.co',
+        rol: 'asesor_externo',
+        estado: 'activo',
+        ultimoAcceso: 'Hoy',
+        fechaCreacion: '2026-10-01',
+        dobleFactorHabilitado: false,
+        permisos: perms
+      };
+
+      expect(esPerfilSoloLectura(asesorUser)).toBe(true);
+      expect(esPerfilSoloLectura({ rol: 'superadmin' })).toBe(false);
+      expect(esPerfilSoloLectura({ rol: 'admin_gh' })).toBe(false);
+      expect(esPerfilSoloLectura({ rol: 'lider_area' })).toBe(false);
+      expect(esPerfilSoloLectura({ rol: 'responsable_sst' })).toBe(false);
+      expect(esPerfilSoloLectura({ rol: 'empleado' })).toBe(false);
+
+      expect(puedeEditarSST(asesorUser, 'admin')).toBe(false);
+      expect(obtenerEtiquetaRolSST('asesor_externo')).toBe('Asesor Externo (Solo Lectura)');
+
+      setRolSesionActivo('asesor_externo');
+      expect(isModoSoloLecturaActivo()).toBe(true);
+      expect(() => lanzarErrorSoloLectura('guardar prueba')).toThrow(/Modo Solo Lectura/);
+      setRolSesionActivo(null);
+      expect(isModoSoloLecturaActivo()).toBe(false);
     });
 
     it('Rol desconocido debe responder con los permisos seguros de empleado por defecto', () => {

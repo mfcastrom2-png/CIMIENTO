@@ -23,6 +23,7 @@ import { registrarCertificadoEmitido, generarHashIntegridadDocumento } from '../
 import { ReporteConsolidadoEvaluacionesModal } from './ReporteConsolidadoEvaluacionesModal';
 import { ReporteConsolidadoCapacitacionesModal } from './ReporteConsolidadoCapacitacionesModal';
 import { CAPACITACIONES_INICIALES } from '../data/capacitacionesData';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface DocumentosViewProps {
   cargos: Cargo[];
@@ -38,6 +39,7 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
   evaluaciones,
   empresa
 }) => {
+  const esSoloLectura = isModoSoloLecturaActivo();
   const [selectedDocType, setSelectedDocType] = useState<'ficha' | 'acta_eval'>('ficha');
   const [selectedCargoId, setSelectedCargoId] = useState<string>(cargos[0]?.id || '');
   const [selectedEmpleadoId, setSelectedEmpleadoId] = useState<string>(empleados[0]?.id || '');
@@ -154,23 +156,25 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
   const handleExportarPdfDirecto = async () => {
     setExportandoPdf(true);
     try {
-      // Registrar certificado en el sistema para que sea verificable por QR
-      await registrarCertificadoEmitido({
-        codigoVerificacion: codigoVerificacionDoc,
-        tipoDocumento: selectedDocType === 'ficha' ? 'Manual de Cargo y Funciones' : 'Acta de Evaluación de Desempeño',
-        titularNombre: selectedDocType === 'ficha' ? (cargo?.nombre || 'Cargo Institucional') : (empleado?.nombre || 'Colaborador'),
-        titularDocumento: selectedDocType === 'ficha' ? (cargo?.ficha.identificacion.codigo || 'GH-MC') : (empleado?.documento || 'CC'),
-        titularCargo: selectedDocType === 'ficha' ? cargo?.nombre : empCargo?.nombre,
-        fechaEmision: new Date().toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' }),
-        fechaRegistroISO: new Date().toISOString(),
-        emisorRazonSocial: razonSocial,
-        emisorNit: nitCompleto,
-        firmanteNombre: firmaEmisor?.firmanteNombre || empresaActiva?.representanteLegal?.nombre || 'Dirección de Gestión Humana',
-        firmanteCargo: firmaEmisor?.firmanteCargo || 'Gestión Humana y Compensación',
-        hashIntegridad: generarHashIntegridadDocumento({ codigo: codigoVerificacionDoc, tipo: selectedDocType, fecha: new Date().toISOString() }),
-        estado: 'VIGENTE_AUTENTICO',
-        firmaDigitalUrl: firmaEmisor?.dataUrl
-      });
+      if (!esSoloLectura) {
+        // Registrar certificado en el sistema para que sea verificable por QR
+        await registrarCertificadoEmitido({
+          codigoVerificacion: codigoVerificacionDoc,
+          tipoDocumento: selectedDocType === 'ficha' ? 'Manual de Cargo y Funciones' : 'Acta de Evaluación de Desempeño',
+          titularNombre: selectedDocType === 'ficha' ? (cargo?.nombre || 'Cargo Institucional') : (empleado?.nombre || 'Colaborador'),
+          titularDocumento: selectedDocType === 'ficha' ? (cargo?.ficha.identificacion.codigo || 'GH-MC') : (empleado?.documento || 'CC'),
+          titularCargo: selectedDocType === 'ficha' ? cargo?.nombre : empCargo?.nombre,
+          fechaEmision: new Date().toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' }),
+          fechaRegistroISO: new Date().toISOString(),
+          emisorRazonSocial: razonSocial,
+          emisorNit: nitCompleto,
+          firmanteNombre: firmaEmisor?.firmanteNombre || empresaActiva?.representanteLegal?.nombre || 'Dirección de Gestión Humana',
+          firmanteCargo: firmaEmisor?.firmanteCargo || 'Gestión Humana y Compensación',
+          hashIntegridad: generarHashIntegridadDocumento({ codigo: codigoVerificacionDoc, tipo: selectedDocType, fecha: new Date().toISOString() }),
+          estado: 'VIGENTE_AUTENTICO',
+          firmaDigitalUrl: firmaEmisor?.dataUrl
+        });
+      }
 
       await exportarContenedorAPDF('area-impresion-repositorio-documentos', nombreArchivoExportacion);
     } finally {
@@ -179,11 +183,13 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
   };
 
   const abrirModalFirmar = (tipo: 'emisor' | 'receptor') => {
+    if (esSoloLectura) return;
     setFirmanteActualTipo(tipo);
     setModalFirmaOpen(true);
   };
 
   const handleGuardarFirma = (firma: DatosFirmaDigital) => {
+    if (esSoloLectura) return;
     if (firmanteActualTipo === 'emisor') {
       setFirmaEmisor(firma);
     } else {
@@ -465,7 +471,8 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
                       documento: empresaActiva?.representanteLegal?.numeroDocumento
                     }}
                     labelCargo="Firma de Validación y Aprobación Institucional"
-                    onOpenFirmarModal={() => abrirModalFirmar('emisor')}
+                    readOnly={esSoloLectura}
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => abrirModalFirmar('emisor')}
                   />
                 </div>
 
@@ -489,7 +496,8 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
                       documento: 'C.C. Registrada en Hoja de Vida'
                     }}
                     labelCargo="Firma de Enterado, Notificación y Compromiso"
-                    onOpenFirmarModal={() => abrirModalFirmar('receptor')}
+                    readOnly={esSoloLectura}
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => abrirModalFirmar('receptor')}
                   />
                 </div>
               </div>
@@ -618,7 +626,8 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
                       documento: 'C.C. Registrada'
                     }}
                     labelCargo="Certifica veracidad de evidencias y calificaciones"
-                    onOpenFirmarModal={() => abrirModalFirmar('emisor')}
+                    readOnly={esSoloLectura}
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => abrirModalFirmar('emisor')}
                   />
                 </div>
 
@@ -642,7 +651,8 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
                       documento: empleado.documento
                     }}
                     labelCargo="Constancia de retroalimentación recibida"
-                    onOpenFirmarModal={() => abrirModalFirmar('receptor')}
+                    readOnly={esSoloLectura}
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => abrirModalFirmar('receptor')}
                   />
                 </div>
               </div>
@@ -668,17 +678,19 @@ export const DocumentosView: React.FC<DocumentosViewProps> = ({
       />
 
       {/* Modal Herramienta de Firma Digital */}
-      <HerramientaFirmaDigitalModal
-        isOpen={modalFirmaOpen}
-        onClose={() => setModalFirmaOpen(false)}
-        onSaveSignature={handleGuardarFirma}
-        tituloDocumento={selectedDocType === 'ficha' ? `Manual de Funciones: ${cargo?.nombre}` : `Acta de Evaluación: ${empleado?.nombre}`}
-        firmanteSugerido={{
-          nombre: firmanteActualTipo === 'emisor' ? (empresaActiva?.representanteLegal?.nombre || 'Gestión Humana') : (empleado?.nombre || 'Colaborador'),
-          cargo: firmanteActualTipo === 'emisor' ? 'Dirección de Gestión Humana' : (empCargo?.nombre || 'Colaborador'),
-          documento: firmanteActualTipo === 'emisor' ? (empresaActiva?.representanteLegal?.numeroDocumento || '') : (empleado?.documento || '')
-        }}
-      />
+      {!esSoloLectura && (
+        <HerramientaFirmaDigitalModal
+          isOpen={modalFirmaOpen}
+          onClose={() => setModalFirmaOpen(false)}
+          onSaveSignature={handleGuardarFirma}
+          tituloDocumento={selectedDocType === 'ficha' ? `Manual de Funciones: ${cargo?.nombre}` : `Acta de Evaluación: ${empleado?.nombre}`}
+          firmanteSugerido={{
+            nombre: firmanteActualTipo === 'emisor' ? (empresaActiva?.representanteLegal?.nombre || 'Gestión Humana') : (empleado?.nombre || 'Colaborador'),
+            cargo: firmanteActualTipo === 'emisor' ? 'Dirección de Gestión Humana' : (empCargo?.nombre || 'Colaborador'),
+            documento: firmanteActualTipo === 'emisor' ? (empresaActiva?.representanteLegal?.numeroDocumento || '') : (empleado?.documento || '')
+          }}
+        />
+      )}
 
       {/* Modal Reporte Consolidado de Evaluaciones */}
       <ReporteConsolidadoEvaluacionesModal

@@ -23,6 +23,7 @@ import {
   obtenerCajasTurnos,
   generarHashSHA256
 } from '../../services/comercialService';
+import { esPerfilSoloLectura } from '../../utils/soloLecturaUtils';
 
 interface ArqueoCajaViewProps {
   currentUser: UsuarioSistema;
@@ -40,7 +41,8 @@ export const ArqueoCajaView: React.FC<ArqueoCajaViewProps> = ({
 
   // Rol del usuario: Solo superadmin o admin_gh son administradores
   const rol = currentUser.rol || 'empleado';
-  const esAdmin = rol === 'superadmin' || rol === 'admin_gh';
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
+  const esAdmin = !esSoloLectura && (rol === 'superadmin' || rol === 'admin_gh');
 
   // Formulario de Conteo de Arqueo
   const [cajaTurnoId, setCajaTurnoId] = useState('');
@@ -98,6 +100,7 @@ export const ArqueoCajaView: React.FC<ArqueoCajaViewProps> = ({
 
   const handleCrearArqueo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     const fechaHoy = new Date().toISOString();
     const codigo = `ARQ-${new Date().getFullYear()}-${String(arqueos.length + 1).padStart(4, '0')}`;
     
@@ -160,6 +163,7 @@ export const ArqueoCajaView: React.FC<ArqueoCajaViewProps> = ({
 
   const handleGuardarAjusteAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura || !esAdmin) return;
     if (!modalAjusteAdmin || !motivoAjuste) return;
 
     const dif = ajusteFisico - ajusteSistema;
@@ -198,13 +202,20 @@ export const ArqueoCajaView: React.FC<ArqueoCajaViewProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => setModalNuevo(true)}
-          className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-        >
-          <Plus className="w-4 h-4 text-[#38BDF8]" />
-          <span>Registrar Nuevo Arqueo</span>
-        </button>
+        {esSoloLectura ? (
+          <span className="px-3.5 py-2 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 font-bold text-xs flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-sky-700" />
+            <span>Solo Lectura</span>
+          </span>
+        ) : (
+          <button
+            onClick={() => setModalNuevo(true)}
+            className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#38BDF8]" />
+            <span>Registrar Nuevo Arqueo</span>
+          </button>
+        )}
       </div>
 
       {/* Regla de Negocio Informativa */}

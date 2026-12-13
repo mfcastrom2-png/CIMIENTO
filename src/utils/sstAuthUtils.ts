@@ -30,6 +30,8 @@ export function obtenerEtiquetaRolSST(rol?: RolSistema): string {
       return 'Superadministrador del Sistema';
     case 'lider_area':
       return 'Líder de Área / Proceso';
+    case 'asesor_externo':
+      return 'Asesor Externo (Solo Lectura)';
     case 'empleado':
       return 'Colaborador / Empleado';
     default:

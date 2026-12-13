@@ -70,6 +70,7 @@ import { CodigoQRVerificacion } from './CodigoQRVerificacion';
 import { FirmaDigitalStamp } from './FirmaDigitalStamp';
 import { HerramientaFirmaDigitalModal, DatosFirmaDigital } from './HerramientaFirmaDigitalModal';
 import { registrarCertificadoEmitido, generarHashIntegridadDocumento } from '../services/verificacionCertificadosService';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface SaldosInicialesViewProps {
   empleados: Empleado[];
@@ -90,8 +91,11 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
   onNavigate,
   isSuperAdmin = false
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   // Tabs principales del módulo
-  const [tabActiva, setTabActiva] = useState<'carga' | 'listado' | 'normativa'>('carga');
+  const [tabActiva, setTabActiva] = useState<'carga' | 'listado' | 'normativa'>(() =>
+    (esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo()) ? 'listado' : 'carga'
+  );
 
   // Estado de saldos almacenados
   const [saldosGuardados, setSaldosGuardados] = useState<SaldoInicialEmpleadoNomina[]>(() => {
@@ -228,6 +232,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Manejador de carga de archivo (Excel o CSV)
   const handleSeleccionarArchivo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (esSoloLectura) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -273,6 +278,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Cargar dataset de prueba colombiana
   const handleCargarLotePrueba = () => {
+    if (esSoloLectura) return;
     const saldosPrueba = generarLotePruebaSaldos(empleados);
     const encabezados = ENCABEZADOS_CSV_SALDOS.join(',');
     const filasCsv = saldosPrueba.map(s => [
@@ -310,6 +316,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Aplicar e impactar saldos en todo el sistema
   const handleConfirmarYAplicar = async () => {
+    if (esSoloLectura) return;
     if (!resultadoParseo || resultadoParseo.items.length === 0) {
       setMensajeError('No hay registros válidos para cargar.');
       return;
@@ -464,6 +471,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Sincronizar todos los saldos registrados con el censo del módulo de empleados
   const handleSincronizarCensoDirecto = () => {
+    if (esSoloLectura) return;
     if (saldosGuardados.length === 0) {
       setMensajeError('No hay saldos registrados para sincronizar.');
       return;
@@ -483,6 +491,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Eliminar saldo individual
   const handleEliminarSaldo = async (id: string, nombre: string) => {
+    if (esSoloLectura) return;
     if (!window.confirm(`¿Está seguro de eliminar el registro de saldos iniciales de "${nombre}"?`)) {
       return;
     }
@@ -506,6 +515,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
 
   // Limpiar todos los saldos registrados
   const handleLimpiarTodosSaldos = async () => {
+    if (esSoloLectura) return;
     try {
       limpiarTodosSaldosInicialesLocal();
       setSaldosGuardados([]);
@@ -631,34 +641,38 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
             <span>Descargar Plantilla Excel (.xlsx)</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleCargarLotePrueba}
-            className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-            title="Cargar un lote de prueba con colaboradores del censo"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Cargar Lote de Prueba</span>
-          </button>
+          {!esSoloLectura && (
+            <>
+              <button
+                type="button"
+                onClick={handleCargarLotePrueba}
+                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                title="Cargar un lote de prueba con colaboradores del censo"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Cargar Lote de Prueba</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={handleSincronizarCensoDirecto}
-            className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-            title="Sincronizar todos los saldos iniciales con el Módulo de Empleados (crea/actualiza fichas automáticamente)"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-blue-700" />
-            <span>Sincronizar Censo Empleados</span>
-          </button>
+              <button
+                type="button"
+                onClick={handleSincronizarCensoDirecto}
+                className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                title="Sincronizar todos los saldos iniciales con el Módulo de Empleados (crea/actualiza fichas automáticamente)"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-blue-700" />
+                <span>Sincronizar Censo Empleados</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setModalNuevoManualOpen(true)}
-            className="px-3.5 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-extrabold rounded-lg flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#8FA7D6]" />
-            <span>Nuevo Saldo Individual</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setModalNuevoManualOpen(true)}
+                className="px-3.5 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-extrabold rounded-lg flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-[#8FA7D6]" />
+                <span>Nuevo Saldo Individual</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -805,7 +819,16 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
       {/* ========================================================= */}
       {/* TAB 1: CARGA MASIVA Y VALIDACIÓN INTERACTIVA */}
       {/* ========================================================= */}
-      {tabActiva === 'carga' && (
+      {tabActiva === 'carga' && esSoloLectura && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-6 text-center space-y-2">
+          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+          <h3 className="text-sm font-extrabold text-amber-950">Carga Masiva Deshabilitada (Modo Solo Lectura)</h3>
+          <p className="text-xs text-amber-900 max-w-xl mx-auto">
+            Como Asesor Externo puedes consultar el historial completo de saldos registrados, exportar consolidados en CSV e imprimir actas, pero la importación o modificación de saldos iniciales está restringida.
+          </p>
+        </div>
+      )}
+      {tabActiva === 'carga' && !esSoloLectura && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Panel de Entrada: Archivo o Copiar-Pegar */}
@@ -1170,7 +1193,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
                 <span>Exportar Consolidado CSV</span>
               </button>
 
-              {saldosGuardados.length > 0 && (
+              {!esSoloLectura && saldosGuardados.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setModalConfirmarLimpiarTodo(true)}
@@ -1336,14 +1359,16 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
                               <Printer className="w-3.5 h-3.5" />
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleEliminarSaldo(item.id, item.nombreCompleto)}
-                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                              title="Eliminar este saldo inicial"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {!esSoloLectura && (
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarSaldo(item.id, item.nombreCompleto)}
+                                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                                title="Eliminar este saldo inicial"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1691,7 +1716,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
                       documento: currentUser?.documento || ''
                     }}
                     labelCargo="Firma de Certificación y Validación Contable"
-                    onOpenFirmarModal={() => {
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => {
                       setTipoFirmanteCertificado('emisor');
                       setModalFirmaCertificadoOpen(true);
                     }}
@@ -1718,7 +1743,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
                       documento: saldoParaCertificado.documento
                     }}
                     labelCargo="Firma de Notificación y Enterado de Saldos"
-                    onOpenFirmarModal={() => {
+                    onOpenFirmarModal={esSoloLectura ? undefined : () => {
                       setTipoFirmanteCertificado('colaborador');
                       setModalFirmaCertificadoOpen(true);
                     }}
@@ -1736,22 +1761,24 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
               <button
                 type="button"
                 onClick={async () => {
-                  await registrarCertificadoEmitido({
-                    codigoVerificacion: `SALDO-${saldoParaCertificado.id.toUpperCase()}-2026`,
-                    tipoDocumento: 'Certificado de Saldo y Pasivos',
-                    titularNombre: saldoParaCertificado.nombreCompleto,
-                    titularDocumento: saldoParaCertificado.documento,
-                    titularCargo: saldoParaCertificado.cargoNombre || 'Colaborador',
-                    fechaEmision: new Date().toLocaleDateString('es-CO'),
-                    fechaRegistroISO: new Date().toISOString(),
-                    emisorRazonSocial: empresa?.razonSocial || empresa?.nombreComercial || 'Empresa',
-                    emisorNit: `${empresa?.nit || 'NIT'}-${empresa?.digitoVerificacion || ''}`,
-                    firmanteNombre: firmaCertificadoEmisor?.firmanteNombre || currentUser?.nombre || 'Gestión Humana & Nómina',
-                    firmanteCargo: 'Responsable de Nómina y Compensación',
-                    hashIntegridad: generarHashIntegridadDocumento({ id: saldoParaCertificado.id, doc: saldoParaCertificado.documento }),
-                    estado: 'VIGENTE_AUTENTICO',
-                    firmaDigitalUrl: firmaCertificadoEmisor?.dataUrl || firmaCertificadoColaborador?.dataUrl
-                  });
+                  if (!esSoloLectura) {
+                    await registrarCertificadoEmitido({
+                      codigoVerificacion: `SALDO-${saldoParaCertificado.id.toUpperCase()}-2026`,
+                      tipoDocumento: 'Certificado de Saldo y Pasivos',
+                      titularNombre: saldoParaCertificado.nombreCompleto,
+                      titularDocumento: saldoParaCertificado.documento,
+                      titularCargo: saldoParaCertificado.cargoNombre || 'Colaborador',
+                      fechaEmision: new Date().toLocaleDateString('es-CO'),
+                      fechaRegistroISO: new Date().toISOString(),
+                      emisorRazonSocial: empresa?.razonSocial || empresa?.nombreComercial || 'Empresa',
+                      emisorNit: `${empresa?.nit || 'NIT'}-${empresa?.digitoVerificacion || ''}`,
+                      firmanteNombre: firmaCertificadoEmisor?.firmanteNombre || currentUser?.nombre || 'Gestión Humana & Nómina',
+                      firmanteCargo: 'Responsable de Nómina y Compensación',
+                      hashIntegridad: generarHashIntegridadDocumento({ id: saldoParaCertificado.id, doc: saldoParaCertificado.documento }),
+                      estado: 'VIGENTE_AUTENTICO',
+                      firmaDigitalUrl: firmaCertificadoEmisor?.dataUrl || firmaCertificadoColaborador?.dataUrl
+                    });
+                  }
                   window.print();
                 }}
                 className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
@@ -1794,7 +1821,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
       {/* ========================================================= */}
       {/* MODAL: NUEVO SALDO INDIVIDUAL MANUAL */}
       {/* ========================================================= */}
-      {modalNuevoManualOpen && (
+      {!esSoloLectura && modalNuevoManualOpen && (
         <ModalNuevoSaldoManual
           empleados={empleados}
           currentUser={currentUser}
@@ -1811,7 +1838,7 @@ export const SaldosInicialesView: React.FC<SaldosInicialesViewProps> = ({
       {/* ========================================================= */}
       {/* MODAL: CONFIRMAR RESTABLECIMIENTO TOTAL */}
       {/* ========================================================= */}
-      {modalConfirmarLimpiarTodo && (
+      {!esSoloLectura && modalConfirmarLimpiarTodo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-200 animate-scale-up">
             <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto">

@@ -36,13 +36,22 @@ export function ModulosPortalView({
     currentUser?.rol === 'empleado' || userRole === 'empleado'
       ? 'empleado'
       : (userRole === 'admin' ? (currentUser?.rol || 'superadmin') : (currentUser?.rol || userRole || 'empleado'));
+  const esAsesorExterno = rolEfectivo === 'asesor_externo';
 
   const modulos = getVisiblePortalModules(rolEfectivo, currentUser?.permisos || []);
-  const [expandedCategories, setExpandedCategories] = useState<string[]>([
-    'gestion-humana',
-    'solicitudes-servicios',
-    'nomina-prestaciones'
-  ]);
+  const [expandedCategories, setExpandedCategories] = useState<string[]>(() =>
+    esAsesorExterno
+      ? [
+          'gestion-humana',
+          'solicitudes-servicios',
+          'nomina-prestaciones',
+          'seguridad-sst',
+          'documentacion',
+          'formacion',
+          'administracion'
+        ]
+      : ['gestion-humana', 'solicitudes-servicios', 'nomina-prestaciones']
+  );
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
@@ -141,8 +150,14 @@ export function ModulosPortalView({
                 Portal de Colaboradores & Módulos
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono text-[11px] font-bold border border-slate-200">
-                Rol: {rolEfectivo.toUpperCase()}
+                Rol: {esAsesorExterno ? 'ASESOR EXTERNO (SOLO LECTURA)' : rolEfectivo.toUpperCase()}
               </span>
+              {esAsesorExterno && (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-300 flex items-center gap-1">
+                  <Lock className="w-3 h-3 text-amber-600" />
+                  Consulta Total · Sin Edición
+                </span>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-[#18235C] tracking-tight">
@@ -150,7 +165,9 @@ export function ModulosPortalView({
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Bienvenido a tu punto de acceso centralizado. Explora y gestiona tus trámites laborales, comprobantes de pago, solicitudes de vacaciones y herramientas operativas autorizadas.
+              {esAsesorExterno
+                ? 'Acceso habilitado para auditoría y consulta de todos los módulos institucionales en modo de solo lectura. Las acciones de creación, edición y eliminación se encuentran deshabilitadas.'
+                : 'Bienvenido a tu punto de acceso centralizado. Explora y gestiona tus trámites laborales, comprobantes de pago, solicitudes de vacaciones y herramientas operativas autorizadas.'}
             </p>
           </div>
 
@@ -199,7 +216,7 @@ export function ModulosPortalView({
             onClick={() => onNavigate('solicitudes')}
             className="px-5 py-3 bg-white hover:bg-slate-100 text-[#18235C] text-xs font-black rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer shrink-0"
           >
-            <span>Gestionar Mis Solicitudes</span>
+            <span>{esAsesorExterno ? 'Consultar Solicitudes' : 'Gestionar Mis Solicitudes'}</span>
             <ChevronRight className="w-4 h-4 text-[#18235C]" />
           </button>
         </div>

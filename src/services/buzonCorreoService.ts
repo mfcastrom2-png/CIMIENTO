@@ -8,6 +8,7 @@
 import { doc, getDoc, setDoc, collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { ConfiguracionBuzonCorreo, RegistroEnvioCorreo } from '../types';
+import { isModoSoloLecturaActivo, lanzarErrorSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 
 export const CONFIG_BUZON_DEFAULT: ConfiguracionBuzonCorreo = {
   id: 'buzon_principal',
@@ -62,6 +63,9 @@ export async function obtenerConfiguracionBuzon(): Promise<ConfiguracionBuzonCor
 export async function guardarConfiguracionBuzon(
   config: ConfiguracionBuzonCorreo
 ): Promise<void> {
+  if (isModoSoloLecturaActivo()) {
+    lanzarErrorSoloLectura('guardar configuración SMTP');
+  }
   if (typeof window !== 'undefined') {
     try {
       // Protección de credenciales (OWASP A02:2021): Nunca guardar contraseñas SMTP en texto plano en localStorage
@@ -85,6 +89,13 @@ export async function probarConexionBuzon(
   config: ConfiguracionBuzonCorreo,
   emailDestinoPrueba: string
 ): Promise<{ success: boolean; message: string; log: string }> {
+  if (isModoSoloLecturaActivo()) {
+    return {
+      success: false,
+      message: MENSAJE_SOLO_LECTURA,
+      log: `[SOLO LECTURA] ${MENSAJE_SOLO_LECTURA}`
+    };
+  }
   if (!emailDestinoPrueba || !emailDestinoPrueba.includes('@')) {
     return {
       success: false,
@@ -170,6 +181,7 @@ export async function probarConexionBuzon(
  * Registra una bitácora de envío en Firestore y LocalStorage
  */
 export async function registrarLogEnvio(registro: RegistroEnvioCorreo): Promise<void> {
+  if (isModoSoloLecturaActivo()) return;
   if (typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_LOGS);

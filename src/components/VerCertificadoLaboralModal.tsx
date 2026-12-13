@@ -6,6 +6,7 @@ import { CodigoQRVerificacion } from './CodigoQRVerificacion';
 import { HerramientaFirmaDigitalModal, DatosFirmaDigital } from './HerramientaFirmaDigitalModal';
 import { FirmaDigitalStamp } from './FirmaDigitalStamp';
 import { registrarCertificadoEmitido, generarHashIntegridadDocumento } from '../services/verificacionCertificadosService';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface VerCertificadoLaboralModalProps {
   certificado: CertificadoLaboralData;
@@ -16,6 +17,7 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
   certificado,
   onClose
 }) => {
+  const esSoloLectura = isModoSoloLecturaActivo();
   const [incluirSalario, setIncluirSalario] = useState<boolean>(true);
   const [descargandoPdf, setDescargandoPdf] = useState<boolean>(false);
   const [modalFirmaOpen, setModalFirmaOpen] = useState<boolean>(false);
@@ -23,6 +25,7 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
 
   // Auto-registrar el certificado emitido en la base para validación pública inmediata
   useEffect(() => {
+    if (esSoloLectura) return;
     const hash = generarHashIntegridadDocumento({
       codigo: certificado.codigoVerificacion,
       titular: certificado.empleado.nombre,
@@ -52,7 +55,7 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
         salarioCOP: certificado.salarioBasicoCOP
       }
     });
-  }, [certificado]);
+  }, [certificado, esSoloLectura]);
 
   const nombreArchivo = `Certificado_Laboral_${certificado.empleado.nombre.replace(/\s+/g, '_')}_${certificado.codigoVerificacion}`;
 
@@ -111,16 +114,18 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
               />
               <span className="font-semibold text-[11px]">Incluir Salario</span>
             </label>
-            <button
-              type="button"
-              id="btn-firmar-digital-certificado"
-              onClick={() => setModalFirmaOpen(true)}
-              className="px-3 py-1.5 bg-blue-950/80 hover:bg-blue-900 text-[#00FF00] font-bold rounded-lg text-xs flex items-center gap-1.5 border border-[#00FF00]/40 shadow-xs transition-all cursor-pointer"
-              title="Abrir herramienta de firma digital para estampar trazo manual o tipográfico"
-            >
-              <PenTool className="w-4 h-4 text-[#00FF00]" />
-              <span>{firmaDigital ? 'Firma Estampada' : 'Firmar Digital'}</span>
-            </button>
+            {!esSoloLectura && (
+              <button
+                type="button"
+                id="btn-firmar-digital-certificado"
+                onClick={() => setModalFirmaOpen(true)}
+                className="px-3 py-1.5 bg-blue-950/80 hover:bg-blue-900 text-[#00FF00] font-bold rounded-lg text-xs flex items-center gap-1.5 border border-[#00FF00]/40 shadow-xs transition-all cursor-pointer"
+                title="Abrir herramienta de firma digital para estampar trazo manual o tipográfico"
+              >
+                <PenTool className="w-4 h-4 text-[#00FF00]" />
+                <span>{firmaDigital ? 'Firma Estampada' : 'Firmar Digital'}</span>
+              </button>
+            )}
             <button
               type="button"
               id="btn-descargar-pdf-certificado"
@@ -258,7 +263,8 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
                   documento: certificado.empresa.representanteLegal?.tipoDocumento ? `${certificado.empresa.representanteLegal.tipoDocumento} Firmante` : undefined
                 }}
                 labelCargo="Firma Autorizada · Gestión Humana"
-                onOpenFirmarModal={() => setModalFirmaOpen(true)}
+                readOnly={esSoloLectura}
+                onOpenFirmarModal={esSoloLectura ? undefined : () => setModalFirmaOpen(true)}
               />
             </div>
 
@@ -293,16 +299,18 @@ export const VerCertificadoLaboralModal: React.FC<VerCertificadoLaboralModalProp
       </div>
 
       {/* Modal de Firma Digital Integrada */}
-      <HerramientaFirmaDigitalModal
-        isOpen={modalFirmaOpen}
-        onClose={() => setModalFirmaOpen(false)}
-        onSaveSignature={(firma) => setFirmaDigital(firma)}
-        tituloDocumento={`Certificado Laboral - ${certificado.empleado.nombre}`}
-        firmanteSugerido={{
-          nombre: certificado.firmanteNombre,
-          cargo: certificado.firmanteCargo
-        }}
-      />
+      {!esSoloLectura && (
+        <HerramientaFirmaDigitalModal
+          isOpen={modalFirmaOpen}
+          onClose={() => setModalFirmaOpen(false)}
+          onSaveSignature={(firma) => setFirmaDigital(firma)}
+          tituloDocumento={`Certificado Laboral - ${certificado.empleado.nombre}`}
+          firmanteSugerido={{
+            nombre: certificado.firmanteNombre,
+            cargo: certificado.firmanteCargo
+          }}
+        />
+      )}
     </div>
   );
 };

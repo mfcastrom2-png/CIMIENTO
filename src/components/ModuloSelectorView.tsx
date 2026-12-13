@@ -33,9 +33,10 @@ export const ModuloSelectorView: React.FC<ModuloSelectorViewProps> = ({
   onLogout
 }) => {
   const rol = currentUser.rol || 'empleado';
-  // Los roles empleados solo podrán ver las opciones comerciales si tienen roles administrativos
+  // Los roles administrativos y el Asesor Externo (Solo Lectura) pueden acceder a Cimiento Humano y Comercial
   const esAdmin = rol === 'superadmin' || rol === 'admin_gh';
-  const puedeVerComercial = esAdmin;
+  const esAsesorExterno = rol === 'asesor_externo';
+  const puedeVerComercial = esAdmin || esAsesorExterno;
 
   const nombreUsuario = currentUser.nombre || currentUser.email || 'Colaborador';
   const nombreEmpresa = empresa?.nombreComercial || 'B GROUP INGENIERIA S.A.S.';
@@ -77,7 +78,7 @@ export const ModuloSelectorView: React.FC<ModuloSelectorViewProps> = ({
               {nombreUsuario}
             </span>
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-[#38BDF8] inline-block border border-white/10">
-              Rol: {rol === 'superadmin' ? 'Super Administrador' : rol === 'admin_gh' ? 'Administrador GH' : 'Colaborador'}
+              Rol: {rol === 'superadmin' ? 'Super Administrador' : rol === 'admin_gh' ? 'Administrador GH' : rol === 'asesor_externo' ? 'Asesor Externo (Solo Lectura)' : rol === 'responsable_sst' ? 'Responsable SG-SST' : rol === 'lider_area' ? 'Líder de Área' : 'Colaborador'}
             </span>
           </div>
 

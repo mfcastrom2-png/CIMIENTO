@@ -24,6 +24,7 @@ import { generarHashIntegridadDocumento } from '../services/verificacionCertific
 import { CodigoQRVerificacion } from './CodigoQRVerificacion';
 import { FirmaDigitalStamp } from './FirmaDigitalStamp';
 import { DatosFirmaDigital } from './HerramientaFirmaDigitalModal';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface FirmaDigitalStudioViewProps {
   currentUser?: UsuarioSistema | null;
@@ -57,6 +58,7 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
   cargos = [],
   empresa = initialEmpresa
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<StudioStroke[]>([]);
   const currentStrokeRef = useRef<StudioStroke | null>(null);
@@ -250,6 +252,7 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
   };
 
   const startDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (esSoloLectura) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
 
@@ -377,6 +380,7 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
   };
 
   const guardarFirmaOficial = () => {
+    if (esSoloLectura) return;
     let dataUrl = '';
     if (modoFirma === 'dibujar') {
       const canvas = canvasRef.current;
@@ -444,6 +448,7 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
   };
 
   const eliminarFirmaGuardada = () => {
+    if (esSoloLectura) return;
     setFirmaGuardada(null);
     try {
       localStorage.removeItem('bgroup_firma_digital_usuario');
@@ -484,14 +489,16 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
               <Download className="w-4 h-4 text-[#00FF00]" />
               <span>Descargar PNG</span>
             </button>
-            <button
-              type="button"
-              onClick={eliminarFirmaGuardada}
-              className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl border border-rose-200 transition-colors cursor-pointer"
-              title="Eliminar firma registrada"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            {!esSoloLectura && (
+              <button
+                type="button"
+                onClick={eliminarFirmaGuardada}
+                className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl border border-rose-200 transition-colors cursor-pointer"
+                title="Eliminar firma registrada"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -509,7 +516,13 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Panel Izquierdo: Creación y Personalización (Col 7) */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white p-5 rounded-2xl border border-[#8FA7D6]/40 shadow-xs space-y-4">
+          {esSoloLectura && (
+            <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-900 font-semibold flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>Modo Solo Lectura: Puede consultar y descargar credenciales vigentes, pero no registrar ni eliminar firmas digitales.</span>
+            </div>
+          )}
+          <fieldset disabled={esSoloLectura} className="bg-white p-5 rounded-2xl border border-[#8FA7D6]/40 shadow-xs space-y-4 disabled:opacity-80">
             {/* Selector de Modo */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="font-bold text-xs text-[#18235C] uppercase tracking-wider">
@@ -748,20 +761,22 @@ export const FirmaDigitalStudioView: React.FC<FirmaDigitalStudioViewProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={guardarFirmaOficial}
-              disabled={modoFirma === 'dibujar' && !hasValidSignature}
-              className={`w-full py-3 font-extrabold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 ${
-                modoFirma === 'dibujar' && !hasValidSignature
-                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                  : 'bg-[#18235C] hover:bg-[#101740] text-white cursor-pointer'
-              }`}
-            >
-              <ShieldCheck className={`w-5 h-5 ${modoFirma === 'dibujar' && !hasValidSignature ? 'text-slate-400' : 'text-[#00FF00]'}`} />
-              <span>Guardar Rúbrica & Credencial Criptográfica</span>
-            </button>
-          </div>
+            {!esSoloLectura && (
+              <button
+                type="button"
+                onClick={guardarFirmaOficial}
+                disabled={modoFirma === 'dibujar' && !hasValidSignature}
+                className={`w-full py-3 font-extrabold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 ${
+                  modoFirma === 'dibujar' && !hasValidSignature
+                    ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                    : 'bg-[#18235C] hover:bg-[#101740] text-white cursor-pointer'
+                }`}
+              >
+                <ShieldCheck className={`w-5 h-5 ${modoFirma === 'dibujar' && !hasValidSignature ? 'text-slate-400' : 'text-[#00FF00]'}`} />
+                <span>Guardar Rúbrica & Credencial Criptográfica</span>
+              </button>
+            )}
+          </fieldset>
         </div>
 
         {/* Panel Derecho: Visualización de Credencial y Estampado (Col 5) */}

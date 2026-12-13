@@ -37,6 +37,7 @@ interface BannerFlujoVinculacionExpedienteProps {
   onFinalizarVinculacion: () => void;
   onIrAPestana: (tabId: string) => void;
   esEmpleado?: boolean;
+  soloLectura?: boolean;
 }
 
 export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionExpedienteProps> = ({
@@ -48,8 +49,10 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
   onAbrirNotificaciones,
   onFinalizarVinculacion,
   onIrAPestana,
-  esEmpleado = false
+  esEmpleado = false,
+  soloLectura = false
 }) => {
+  const bloqueadoEscritura = esEmpleado || soloLectura;
   const vinculacion = empleado.vinculacion;
   const etapa: EtapaVinculacion = vinculacion?.etapaActual || (empleado.activo ? 'vinculado_activo' : 'pre_seleccion');
   const esActivo = empleado.activo && etapa === 'vinculado_activo';
@@ -230,41 +233,43 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const doc = empleado.documento || empleado.codigo || '';
-                      const url = construirEnlaceHojaVidaCandidato(doc);
-                      navigator.clipboard.writeText(url);
-                      setEnlaceCopiado(true);
-                      setTimeout(() => setEnlaceCopiado(false), 2500);
-                    }}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-                    title="Copiar el enlace seguro para enviar por WhatsApp o correo al candidato"
-                  >
-                    {enlaceCopiado ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-600" />
-                        <span className="text-emerald-700">¡Enlace Copiado!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 text-slate-600" />
-                        <span>Copiar Enlace Candidato</span>
-                      </>
-                    )}
-                  </button>
+                {!bloqueadoEscritura && (
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const doc = empleado.documento || empleado.codigo || '';
+                        const url = construirEnlaceHojaVidaCandidato(doc);
+                        navigator.clipboard.writeText(url);
+                        setEnlaceCopiado(true);
+                        setTimeout(() => setEnlaceCopiado(false), 2500);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                      title="Copiar el enlace seguro para enviar por WhatsApp o correo al candidato"
+                    >
+                      {enlaceCopiado ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <span className="text-emerald-700">¡Enlace Copiado!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4 text-slate-600" />
+                          <span>Copiar Enlace Candidato</span>
+                        </>
+                      )}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={onAbrirDiligenciarHv}
-                    className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                  >
-                    <FileText className="w-4 h-4 text-[#F59E0B]" />
-                    <span>Diligenciar Hoja de Vida</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={onAbrirDiligenciarHv}
+                      className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <FileText className="w-4 h-4 text-[#F59E0B]" />
+                      <span>Diligenciar Hoja de Vida</span>
+                    </button>
+                  </div>
+                )}
               </>
             )}
 
@@ -293,14 +298,16 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     <span>Revisar Hoja de Vida</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onAbrirDefinirContrato}
-                    className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                  >
-                    <Briefcase className="w-4 h-4 text-[#F59E0B]" />
-                    <span>Definir Estructura, Salario & Contrato</span>
-                  </button>
+                  {!bloqueadoEscritura && (
+                    <button
+                      type="button"
+                      onClick={onAbrirDefinirContrato}
+                      className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <Briefcase className="w-4 h-4 text-[#F59E0B]" />
+                      <span>Definir Estructura, Salario & Contrato</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -331,14 +338,16 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     <span>Ver Hoja de Vida</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onAbrirDefinirContrato}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Briefcase className="w-4 h-4" />
-                    <span>Editar Términos</span>
-                  </button>
+                  {!bloqueadoEscritura && (
+                    <button
+                      type="button"
+                      onClick={onAbrirDefinirContrato}
+                      className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Briefcase className="w-4 h-4" />
+                      <span>Editar Términos</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -350,14 +359,16 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     <span>Descargar Contrato (PDF)</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onAbrirFirmaContrato}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                  >
-                    <PenTool className="w-4 h-4" />
-                    <span>Abrir Contrato & Firmar Digitalmente</span>
-                  </button>
+                  {!bloqueadoEscritura && (
+                    <button
+                      type="button"
+                      onClick={onAbrirFirmaContrato}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <PenTool className="w-4 h-4" />
+                      <span>Abrir Contrato & Firmar Digitalmente</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -409,14 +420,16 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={onFinalizarVinculacion}
-                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Finalizar Vinculación & Activar Colaborador</span>
-                  </button>
+                  {!bloqueadoEscritura && (
+                    <button
+                      type="button"
+                      onClick={onFinalizarVinculacion}
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Finalizar Vinculación & Activar Colaborador</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}

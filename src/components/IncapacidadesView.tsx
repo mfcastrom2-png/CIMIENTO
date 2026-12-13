@@ -58,6 +58,7 @@ import {
 } from '../data/incapacidadesData';
 import { DriveLinkField } from './common/DriveLinkField';
 import { formatDriveViewUrl, isGoogleDriveUrl } from '../utils/driveUtils';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface IncapacidadesViewProps {
   empleados: Empleado[];
@@ -76,6 +77,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
   currentUser,
   onNavigate
 }) => {
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
   // Lista de incapacidades persistente
   const [incapacidades, setIncapacidades] = useState<Incapacidad[]>(() => getStoredIncapacidades());
 
@@ -133,8 +135,10 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Persistir en localStorage
   useEffect(() => {
-    saveStoredIncapacidades(incapacidades);
-  }, [incapacidades]);
+    if (!esSoloLectura) {
+      saveStoredIncapacidades(incapacidades);
+    }
+  }, [incapacidades, esSoloLectura]);
 
   // Alertas automáticas calculadas
   const alertas = useMemo(() => obtenerAlertasIncapacidades(incapacidades), [incapacidades]);
@@ -252,6 +256,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Abrir modal para crear nueva incapacidad
   const handleNuevaIncapacidad = (empleadoIdPrefijado?: string) => {
+    if (esSoloLectura) return;
     const emp = empleados.find(e => e.id === (empleadoIdPrefijado || empleados[0]?.id));
     setModoEdicion(false);
     setIncapacidadSeleccionada(null);
@@ -281,6 +286,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Abrir modal para registrar prórroga con referencia previa
   const handleCrearProrroga = (incPrev: Incapacidad) => {
+    if (esSoloLectura) return;
     setModoEdicion(false);
     setIncapacidadSeleccionada(null);
     // Fecha inicio es el día siguiente a la fecha fin previa
@@ -319,6 +325,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Editar incapacidad existente
   const handleEditarIncapacidad = (inc: Incapacidad) => {
+    if (esSoloLectura) return;
     setModoEdicion(true);
     setIncapacidadSeleccionada(inc);
     setFormData({ ...inc });
@@ -328,6 +335,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
   // Guardar formulario
   const handleGuardarIncapacidad = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!formData.empleadoId) {
       alert('Seleccione un empleado.');
       return;
@@ -433,6 +441,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Eliminar incapacidad
   const handleEliminarIncapacidad = (id: string) => {
+    if (esSoloLectura) return;
     if (window.confirm('¿Está seguro de eliminar este registro de incapacidad médica? Esta acción no se puede deshacer.')) {
       setIncapacidades(incapacidades.filter(i => i.id !== id));
       if (modalDetalleOpen && incapacidadSeleccionada?.id === id) {
@@ -443,6 +452,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
   // Cambiar estado de cobro rápido
   const handleCambiarEstadoCobro = (incId: string, nuevoEstado: EstadoCobroIncapacidad) => {
+    if (esSoloLectura) return;
     const updated = incapacidades.map(i => {
       if (i.id === incId) {
         return { ...i, estadoCobro: nuevoEstado };
@@ -569,14 +579,16 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
             <span>Reporte para Nómina</span>
           </button>
 
-          <button
-            id="btn-nueva-incapacidad"
-            onClick={() => handleNuevaIncapacidad()}
-            className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#8FA7D6]" />
-            <span>Registrar Incapacidad</span>
-          </button>
+          {!esSoloLectura && (
+            <button
+              id="btn-nueva-incapacidad"
+              onClick={() => handleNuevaIncapacidad()}
+              className="px-4 py-2 rounded-xl bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#8FA7D6]" />
+              <span>Registrar Incapacidad</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -949,29 +961,33 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
                                 <Eye className="w-4 h-4" />
                               </button>
 
-                              <button
-                                onClick={() => handleCrearProrroga(inc)}
-                                className="p-1.5 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg transition-colors"
-                                title="Registrar prórroga continua"
-                              >
-                                <RefreshCw className="w-4 h-4" />
-                              </button>
+                              {!esSoloLectura && (
+                                <>
+                                  <button
+                                    onClick={() => handleCrearProrroga(inc)}
+                                    className="p-1.5 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg transition-colors"
+                                    title="Registrar prórroga continua"
+                                  >
+                                    <RefreshCw className="w-4 h-4" />
+                                  </button>
 
-                              <button
-                                onClick={() => handleEditarIncapacidad(inc)}
-                                className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
-                                title="Editar incapacidad"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
+                                  <button
+                                    onClick={() => handleEditarIncapacidad(inc)}
+                                    className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Editar incapacidad"
+                                  >
+                                    <Edit className="w-4 h-4" />
+                                  </button>
 
-                              <button
-                                onClick={() => handleEliminarIncapacidad(inc.id)}
-                                className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-                                title="Eliminar registro"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                                  <button
+                                    onClick={() => handleEliminarIncapacidad(inc.id)}
+                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                                    title="Eliminar registro"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1013,7 +1029,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
                     <th className="py-3 px-3 text-center">Origen Laboral (AT/EL)</th>
                     <th className="py-3 px-3 text-center">Episodio Continuo Máximo</th>
                     <th className="py-3 px-3">Semáforo de Ley</th>
-                    <th className="py-3 px-4 text-right">Acción</th>
+                    {!esSoloLectura && <th className="py-3 px-4 text-right">Acción</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1091,14 +1107,16 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => handleNuevaIncapacidad(item.empleadoId)}
-                            className="px-2.5 py-1.5 text-[11px] font-bold bg-[#18235C] text-white rounded-lg hover:bg-[#101740] transition-colors cursor-pointer"
-                          >
-                            + Nueva
-                          </button>
-                        </td>
+                        {!esSoloLectura && (
+                          <td className="py-3.5 px-4 text-right">
+                            <button
+                              onClick={() => handleNuevaIncapacidad(item.empleadoId)}
+                              className="px-2.5 py-1.5 text-[11px] font-bold bg-[#18235C] text-white rounded-lg hover:bg-[#101740] transition-colors cursor-pointer"
+                            >
+                              + Nueva
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -1292,7 +1310,7 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
       )}
 
       {/* MODAL REGISTRAR / EDITAR INCAPACIDAD */}
-      {modalRegistroOpen && (
+      {!esSoloLectura && modalRegistroOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-3xl w-full my-8 overflow-hidden">
             <div className="p-5 bg-[#18235C] text-white flex items-center justify-between">
@@ -1827,9 +1845,10 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
                   <div>
                     <span className="text-slate-500 block text-[10px]">Estado de Cobro:</span>
                     <select
+                      disabled={esSoloLectura}
                       value={incapacidadSeleccionada.estadoCobro}
                       onChange={e => handleCambiarEstadoCobro(incapacidadSeleccionada.id, e.target.value as EstadoCobroIncapacidad)}
-                      className="mt-0.5 p-1 text-[11px] font-bold border border-emerald-300 rounded bg-white text-emerald-900"
+                      className="mt-0.5 p-1 text-[11px] font-bold border border-emerald-300 rounded bg-white text-emerald-900 disabled:opacity-60"
                     >
                       <option value="Pendiente Radicación">Pendiente Radicación</option>
                       <option value="Radicado ante Entidad">Radicado ante Entidad</option>
@@ -1881,28 +1900,34 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
 
               {/* ACCIONES DEL MODAL */}
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
-                <button
-                  onClick={() => {
-                    setModalDetalleOpen(false);
-                    handleEditarIncapacidad(incapacidadSeleccionada);
-                  }}
-                  className="px-3 py-1.5 text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg font-bold flex items-center gap-1.5"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                  <span>Modificar Datos</span>
-                </button>
-
-                <div className="flex items-center gap-2">
+                {!esSoloLectura ? (
                   <button
                     onClick={() => {
                       setModalDetalleOpen(false);
-                      handleCrearProrroga(incapacidadSeleccionada);
+                      handleEditarIncapacidad(incapacidadSeleccionada);
                     }}
-                    className="px-3.5 py-1.5 bg-purple-700 text-white rounded-lg font-bold hover:bg-purple-800 flex items-center gap-1.5"
+                    className="px-3 py-1.5 text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg font-bold flex items-center gap-1.5"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Generar Prórroga</span>
+                    <Edit className="w-3.5 h-3.5" />
+                    <span>Modificar Datos</span>
                   </button>
+                ) : (
+                  <div />
+                )}
+
+                <div className="flex items-center gap-2">
+                  {!esSoloLectura && (
+                    <button
+                      onClick={() => {
+                        setModalDetalleOpen(false);
+                        handleCrearProrroga(incapacidadSeleccionada);
+                      }}
+                      className="px-3.5 py-1.5 bg-purple-700 text-white rounded-lg font-bold hover:bg-purple-800 flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Generar Prórroga</span>
+                    </button>
+                  )}
 
                   <button
                     onClick={() => setModalDetalleOpen(false)}

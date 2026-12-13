@@ -27,11 +27,13 @@ import {
   FolderPlus,
   Share2,
   ShieldCheck,
-  Compass
+  Compass,
+  Lock
 } from 'lucide-react';
 import { fichaVacia, uid, initialEmpresa } from '../data/initialData';
 import { limpiarEstructuraOrganicaFB } from '../lib/firebase';
 import { generarSiguienteCodigo } from '../lib/codigoUtils';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface EstructuraViewProps {
   cargos: Cargo[];
@@ -70,6 +72,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   onDepurarEstructura,
   isSuperAdmin = false
 }) => {
+  const esSoloLectura = isModoSoloLecturaActivo();
   // Pestaña activa
   const [activeTab, setActiveTab] = useState<'organigrama' | 'mapa_procesos' | 'gestion_areas_procesos'>('organigrama');
 
@@ -129,6 +132,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   // ACCIONES DE CARGOS
   // -------------------------------------------------------------
   const abrirModalNuevoCargo = () => {
+    if (esSoloLectura) return;
     setCargoAEditar(null);
     setNombreCargo('');
     setReportaACargo('');
@@ -143,6 +147,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
 
   const handleCreateCargo = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!nombreCargo.trim()) return;
 
     const codigosExistentes = cargos.map(c => c.ficha?.identificacion?.codigo);
@@ -204,6 +209,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
 
   const handleGuardarEdicionCargo = (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!cargoAEditar || !nombreCargo.trim()) return;
 
     const cargoActualizado: Cargo = {
@@ -237,6 +243,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   };
 
   const handleConfirmarEliminarCargo = () => {
+    if (esSoloLectura) return;
     if (!cargoAEliminar) return;
 
     if (onDeleteCargo) {
@@ -274,6 +281,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
 
   const handleGuardarArea = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!areaFormNombre.trim() || guardandoArea) return;
 
     setGuardandoArea(true);
@@ -320,6 +328,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   };
 
   const handleConfirmarEliminarArea = async () => {
+    if (esSoloLectura) return;
     if (!areaAEliminar || eliminandoArea) return;
     setEliminandoArea(true);
     try {
@@ -339,6 +348,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   // ACCIONES DE PROCESOS
   // -------------------------------------------------------------
   const abrirModalNuevoProceso = () => {
+    if (esSoloLectura) return;
     setProcesoAEditar(null);
     const codigosExistentes = procesos.map(p => p.codigo);
     setProcesoFormCodigo(generarSiguienteCodigo('PR', codigosExistentes));
@@ -350,6 +360,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   };
 
   const abrirModalEditarProceso = (proc: ProcesoOrganizacion) => {
+    if (esSoloLectura) return;
     setProcesoAEditar(proc);
     setProcesoFormCodigo(proc.codigo || '');
     setProcesoFormNombre(proc.nombre);
@@ -361,6 +372,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
 
   const handleGuardarProceso = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) return;
     if (!procesoFormNombre.trim() || guardandoProceso) return;
 
     setGuardandoProceso(true);
@@ -401,7 +413,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
   };
 
   const handleConfirmarEliminarProceso = async () => {
-    if (!procesoAEliminar || eliminandoProceso) return;
+    if (esSoloLectura || !procesoAEliminar || eliminandoProceso) return;
     setEliminandoProceso(true);
     try {
       if (onDeleteProceso) await onDeleteProceso(procesoAEliminar.id);
@@ -418,6 +430,7 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
 
   // Depuración (solo superadmin)
   const handleEjecutarDepuracion = async () => {
+    if (esSoloLectura) return;
     setDepurando(true);
     try {
       await limpiarEstructuraOrganicaFB();
@@ -584,23 +597,27 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
               <span className="hidden sm:inline">Ficha</span>
             </button>
 
-            <button
-              onClick={() => abrirModalEditarCargo(cargo)}
-              className="text-xs font-bold text-[#18235C] hover:bg-[#8FA7D6]/20 px-2.5 py-1.5 rounded-lg border border-[#8FA7D6] transition-colors flex items-center gap-1 shadow-2xs"
-              title="Modificar Cargo"
-            >
-              <Edit3 className="w-3.5 h-3.5 text-[#18235C]" />
-              <span className="hidden sm:inline">Editar</span>
-            </button>
+            {!esSoloLectura && (
+              <>
+                <button
+                  onClick={() => abrirModalEditarCargo(cargo)}
+                  className="text-xs font-bold text-[#18235C] hover:bg-[#8FA7D6]/20 px-2.5 py-1.5 rounded-lg border border-[#8FA7D6] transition-colors flex items-center gap-1 shadow-2xs"
+                  title="Modificar Cargo"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#18235C]" />
+                  <span className="hidden sm:inline">Editar</span>
+                </button>
 
-            <button
-              onClick={() => abrirModalEliminarCargo(cargo)}
-              className="text-xs font-bold text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 transition-colors flex items-center gap-1 shadow-2xs"
-              title="Eliminar Cargo"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-              <span className="hidden sm:inline">Eliminar</span>
-            </button>
+                <button
+                  onClick={() => abrirModalEliminarCargo(cargo)}
+                  className="text-xs font-bold text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 transition-colors flex items-center gap-1 shadow-2xs"
+                  title="Eliminar Cargo"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                  <span className="hidden sm:inline">Eliminar</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -658,26 +675,35 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Botón Depurar Estructura (Exclusivo Superadministrador) */}
-          {isSuperAdmin && (
-            <button
-              onClick={() => setModalDepurarOpen(true)}
-              className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl flex items-center gap-1.5 border border-rose-300 transition-colors shadow-2xs"
-              title="Restablecer a catálogo corporativo base (Exclusivo Superadministrador)"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-              <span>Restablecer Estructura</span>
-            </button>
-          )}
+          {esSoloLectura ? (
+            <span className="px-3 py-1.5 bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold rounded-xl flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-sky-700" />
+              <span>Solo Lectura</span>
+            </span>
+          ) : (
+            <>
+              {/* Botón Depurar Estructura (Exclusivo Superadministrador) */}
+              {isSuperAdmin && (
+                <button
+                  onClick={() => setModalDepurarOpen(true)}
+                  className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl flex items-center gap-1.5 border border-rose-300 transition-colors shadow-2xs"
+                  title="Restablecer a catálogo corporativo base (Exclusivo Superadministrador)"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Restablecer Estructura</span>
+                </button>
+              )}
 
-          {/* Botón Nuevo Cargo */}
-          <button
-            onClick={abrirModalNuevoCargo}
-            className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4 text-[#00FF00]" />
-            <span>Nuevo Cargo</span>
-          </button>
+              {/* Botón Nuevo Cargo */}
+              <button
+                onClick={abrirModalNuevoCargo}
+                className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Plus className="w-4 h-4 text-[#00FF00]" />
+                <span>Nuevo Cargo</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -786,13 +812,15 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                   </span>
                 </div>
               </div>
-              <button
-                onClick={abrirModalNuevoProceso}
-                className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>Crear Proceso</span>
-              </button>
+              {!esSoloLectura && (
+                <button
+                  onClick={abrirModalNuevoProceso}
+                  className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                  <span>Crear Proceso</span>
+                </button>
+              )}
             </div>
 
             {/* Clasificación por Macroproceso */}
@@ -830,22 +858,24 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                                 <span className="text-[10px] font-mono font-extrabold px-2 py-0.5 bg-white border border-[#8FA7D6] rounded text-[#18235C]">
                                   {proc.codigo || 'PR-001'}
                                 </span>
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    onClick={() => abrirModalEditarProceso(proc)}
-                                    className="p-1 hover:bg-[#8FA7D6]/20 text-[#18235C] rounded"
-                                    title="Editar proceso"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => setProcesoAEliminar(proc)}
-                                    className="p-1 hover:bg-rose-100 text-rose-600 rounded"
-                                    title="Eliminar proceso"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                                {!esSoloLectura && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => abrirModalEditarProceso(proc)}
+                                      className="p-1 hover:bg-[#8FA7D6]/20 text-[#18235C] rounded"
+                                      title="Editar proceso"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => setProcesoAEliminar(proc)}
+                                      className="p-1 hover:bg-rose-100 text-rose-600 rounded"
+                                      title="Eliminar proceso"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                               <h3 className="font-bold text-sm text-[#18235C] mt-1.5">
                                 {proc.nombre}
@@ -905,25 +935,27 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                   Áreas de la Estructura Orgánica ({areasUnicas.length})
                 </h3>
               </div>
-              <div className="flex items-center gap-2">
-                {isSuperAdmin && (
+              {!esSoloLectura && (
+                <div className="flex items-center gap-2">
+                  {isSuperAdmin && (
+                    <button
+                      onClick={() => setModalDepurarOpen(true)}
+                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl flex items-center gap-1 border border-rose-200 transition-colors shadow-2xs"
+                      title="Eliminar áreas huérfanas o fantasmas y restablecer catálogo corporativo base"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                      <span className="hidden sm:inline">Depurar Áreas</span>
+                    </button>
+                  )}
                   <button
-                    onClick={() => setModalDepurarOpen(true)}
-                    className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl flex items-center gap-1 border border-rose-200 transition-colors shadow-2xs"
-                    title="Eliminar áreas huérfanas o fantasmas y restablecer catálogo corporativo base"
+                    onClick={abrirModalNuevaArea}
+                    className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-                    <span className="hidden sm:inline">Depurar Áreas</span>
+                    <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                    <span>Nueva Área</span>
                   </button>
-                )}
-                <button
-                  onClick={abrirModalNuevaArea}
-                  className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span>Nueva Área</span>
-                </button>
-              </div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -953,22 +985,24 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => abrirModalEditarArea(area)}
-                      className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-lg border border-[#8FA7D6]"
-                      title="Editar área"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setAreaAEliminar(area)}
-                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
-                      title="Eliminar área"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!esSoloLectura && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => abrirModalEditarArea(area)}
+                        className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-lg border border-[#8FA7D6]"
+                        title="Editar área"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setAreaAEliminar(area)}
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
+                        title="Eliminar área"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -983,13 +1017,15 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                   Procesos Organizacionales ({procesosUnicos.length})
                 </h3>
               </div>
-              <button
-                onClick={abrirModalNuevoProceso}
-                className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>Nuevo Proceso</span>
-              </button>
+              {!esSoloLectura && (
+                <button
+                  onClick={abrirModalNuevoProceso}
+                  className="px-3 py-1.5 bg-[#18235C] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 hover:bg-[#101740]"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#00FF00]" />
+                  <span>Nuevo Proceso</span>
+                </button>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -1019,22 +1055,24 @@ export const EstructuraView: React.FC<EstructuraViewProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => abrirModalEditarProceso(proc)}
-                      className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-lg border border-[#8FA7D6]"
-                      title="Editar proceso"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setProcesoAEliminar(proc)}
-                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
-                      title="Eliminar proceso"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!esSoloLectura && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => abrirModalEditarProceso(proc)}
+                        className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-lg border border-[#8FA7D6]"
+                        title="Editar proceso"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setProcesoAEliminar(proc)}
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
+                        title="Eliminar proceso"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

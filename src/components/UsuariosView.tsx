@@ -39,6 +39,7 @@ import {
   validarCedulaDocumentoDian,
   validarCorreoElectronicoDian
 } from '../utils/validadorDianEmpleado';
+import { esPerfilSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
   Check,
@@ -47,6 +48,7 @@ import {
   Copy,
   Edit2,
   ExternalLink,
+  Eye,
   Filter,
   Key,
   Lock,
@@ -94,7 +96,13 @@ export function UsuariosView({
 }: UsuariosViewProps) {
   const activeUserRole = userRole || currentRole || 'admin';
   const rolReal = currentUser?.rol || (activeUserRole === 'admin' ? 'admin_gh' : 'empleado');
-  const puedeGestionarUsuarios = isSuperAdmin || rolReal === 'superadmin' || rolReal === 'admin_gh' || currentUser?.permisos?.includes('usuarios');
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
+  const puedeGestionarUsuarios =
+    isSuperAdmin ||
+    rolReal === 'superadmin' ||
+    rolReal === 'admin_gh' ||
+    rolReal === 'asesor_externo' ||
+    currentUser?.permisos?.includes('usuarios');
 
   if (!puedeGestionarUsuarios) {
     return (
@@ -327,6 +335,10 @@ export function UsuariosView({
   // Guardar nuevo usuario con prevención estricta de redundancia
   const handleGuardarNuevo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     setErrorFormulario(null);
 
     // 1. Bloqueo inmediato síncrono para evitar múltiples ejecuciones por doble clic o pulsaciones rápidas
@@ -544,6 +556,10 @@ export function UsuariosView({
   // Guardar cambios usuario existente
   const handleGuardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     if (!usuarioEditando) return;
 
     const rolNormalizado = (usuarioEditando.rol as RolSistema) || 'empleado';
@@ -586,6 +602,10 @@ export function UsuariosView({
 
   // Alternar estado activo/inactivo/bloqueado
   const handleToggleEstado = async (usuarioId: string) => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     let usuarioActualizado: UsuarioSistema | null = null;
     const actualizadosEstado = usuarios.map(u => {
       if (u.id === usuarioId) {
@@ -610,6 +630,10 @@ export function UsuariosView({
 
   // Activar cuenta pendiente o restablecer contraseña en Firebase Auth
   const handleResetPassword = async (nombre: string, email: string) => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     const emailLimpio = email.trim().toLowerCase();
     const usr = usuarios.find(u => (u.email || '').trim().toLowerCase() === emailLimpio);
     const empAsociado = empleados.find(
@@ -756,11 +780,19 @@ export function UsuariosView({
 
   // Abrir modal de confirmación de eliminación
   const handleSolicitarEliminarUsuario = (usuario: UsuarioSistema) => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     setUsuarioAEliminar(usuario);
   };
 
   // Confirmar y ejecutar eliminación permanente sin dialogs nativos
   const handleConfirmarEliminacionUsuario = async () => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     if (!usuarioAEliminar || eliminandoUsuario) return;
     const victima = usuarioAEliminar;
     const usuarioId = victima.id;
@@ -819,6 +851,10 @@ export function UsuariosView({
 
   // Depuración y normalización de accesos y eliminación de duplicados
   const handleDepurarDuplicadosYAccesos = async () => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     if (depurandoAccesos) return;
     setDepurandoAccesos(true);
     try {
@@ -897,6 +933,10 @@ export function UsuariosView({
 
   // Sincronizar permisos específicos de un usuario con los recomendados para su rol institucional
   const handleSincronizarPermisosUsuario = async (usuario: UsuarioSistema) => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     const permisosSugeridos = obtenerPermisosPorDefecto(usuario.rol);
     const usuarioActualizado: UsuarioSistema = { ...usuario, permisos: permisosSugeridos };
 
@@ -926,6 +966,10 @@ export function UsuariosView({
 
   // Sincronizar permisos de TODOS los usuarios con la matriz oficial RBAC
   const handleSincronizarTodosLosPermisos = async () => {
+    if (esSoloLectura) {
+      mostrarNotificacion(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     let modificados = 0;
     const actualizados = usuarios.map(u => {
       const sugeridos = obtenerPermisosPorDefecto(u.rol);
@@ -1005,6 +1049,13 @@ export function UsuariosView({
             Responsable SG-SST
           </span>
         );
+      case 'asesor_externo':
+        return (
+          <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-300 flex items-center gap-1.5 w-fit">
+            <Eye className="w-3 h-3 text-sky-700" />
+            Asesor Externo (Solo Lectura)
+          </span>
+        );
       case 'empleado':
       default:
         return (
@@ -1048,29 +1099,38 @@ export function UsuariosView({
           </div>
 
           <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-            <button
-              onClick={handleDepurarDuplicadosYAccesos}
-              disabled={depurandoAccesos}
-              className={`px-3 py-2 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors shadow-2xs border ${
-                depurandoAccesos
-                  ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
-                  : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300 hover:border-emerald-400'
-              }`}
-              title="Auditar y depurar cuentas duplicadas y normalizar matriz de accesos en Firestore"
-            >
-              <ShieldCheck className={`w-3.5 h-3.5 text-emerald-600 ${depurandoAccesos ? 'animate-spin' : ''}`} />
-              <span>{depurandoAccesos ? 'Depurando Accesos...' : 'Depurar Accesos y Duplicados'}</span>
-            </button>
-            <button
-              onClick={() => {
-                setErrorFormulario(null);
-                setModalCrearOpen(true);
-              }}
-              className="px-4 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg flex items-center gap-1.5 transition-colors shadow-sm"
-            >
-              <UserPlus className="w-4 h-4 text-[#00FF00]" />
-              <span>Nuevo Usuario</span>
-            </button>
+            {esSoloLectura ? (
+              <span className="px-3.5 py-2 text-xs font-bold rounded-lg bg-sky-50 text-sky-800 border border-sky-300 flex items-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-sky-700" />
+                Modo Consulta (Solo Lectura)
+              </span>
+            ) : (
+              <>
+                <button
+                  onClick={handleDepurarDuplicadosYAccesos}
+                  disabled={depurandoAccesos}
+                  className={`px-3 py-2 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors shadow-2xs border ${
+                    depurandoAccesos
+                      ? 'bg-slate-100 text-slate-400 border-slate-300 cursor-not-allowed'
+                      : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300 hover:border-emerald-400'
+                  }`}
+                  title="Auditar y depurar cuentas duplicadas y normalizar matriz de accesos en Firestore"
+                >
+                  <ShieldCheck className={`w-3.5 h-3.5 text-emerald-600 ${depurandoAccesos ? 'animate-spin' : ''}`} />
+                  <span>{depurandoAccesos ? 'Depurando Accesos...' : 'Depurar Accesos y Duplicados'}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setErrorFormulario(null);
+                    setModalCrearOpen(true);
+                  }}
+                  className="px-4 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg flex items-center gap-1.5 transition-colors shadow-sm"
+                >
+                  <UserPlus className="w-4 h-4 text-[#00FF00]" />
+                  <span>Nuevo Usuario</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1184,6 +1244,7 @@ export function UsuariosView({
                   <option value="admin_gh">Administrador GH</option>
                   <option value="lider_area">Líder de Área</option>
                   <option value="responsable_sst">Responsable SST</option>
+                  <option value="asesor_externo">Asesor Externo (Solo Lectura)</option>
                   <option value="empleado">Colaborador / Empleado</option>
                 </select>
               </div>
@@ -1314,66 +1375,73 @@ export function UsuariosView({
                       </td>
 
                       <td className="p-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => {
-                              const rolNormalizado = (u.rol as RolSistema) || 'empleado';
-                              const permisosNormalizados = (Array.isArray(u.permisos) && u.permisos.length > 0)
-                                ? u.permisos
-                                : obtenerPermisosPorDefecto(rolNormalizado);
-                              setUsuarioEditando({
-                                ...u,
-                                rol: rolNormalizado,
-                                permisos: permisosNormalizados
-                              });
-                              setModalEditarOpen(true);
-                            }}
-                            className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors"
-                            title="Editar usuario y permisos"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
+                        {esSoloLectura ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold">
+                            <Lock className="w-3 h-3" />
+                            Solo lectura
+                          </span>
+                        ) : (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => {
+                                const rolNormalizado = (u.rol as RolSistema) || 'empleado';
+                                const permisosNormalizados = (Array.isArray(u.permisos) && u.permisos.length > 0)
+                                  ? u.permisos
+                                  : obtenerPermisosPorDefecto(rolNormalizado);
+                                setUsuarioEditando({
+                                  ...u,
+                                  rol: rolNormalizado,
+                                  permisos: permisosNormalizados
+                                });
+                                setModalEditarOpen(true);
+                              }}
+                              className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors"
+                              title="Editar usuario y permisos"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
 
-                          <button
-                            onClick={() => handleResetPassword(u.nombre, u.email)}
-                            className="p-1.5 text-blue-700 hover:bg-blue-50 rounded-md border border-transparent hover:border-blue-300 transition-colors"
-                            title="Ver y despachar notificación formal de credenciales al correo"
-                          >
-                            <Mail className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              onClick={() => handleResetPassword(u.nombre, u.email)}
+                              className="p-1.5 text-blue-700 hover:bg-blue-50 rounded-md border border-transparent hover:border-blue-300 transition-colors"
+                              title="Ver y despachar notificación formal de credenciales al correo"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                            </button>
 
-                          <button
-                            onClick={() => handleResetPassword(u.nombre, u.email)}
-                            className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors"
-                            title="Restablecer clave temporal"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              onClick={() => handleResetPassword(u.nombre, u.email)}
+                              className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors"
+                              title="Restablecer clave temporal"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
 
-                          <button
-                            onClick={() => handleToggleEstado(u.id)}
-                            className={`p-1.5 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors ${
-                              u.estado === 'activo'
-                                ? 'text-amber-700 hover:bg-amber-50'
-                                : 'text-emerald-700 hover:bg-emerald-50'
-                            }`}
-                            title={u.estado === 'activo' ? 'Inactivar acceso' : 'Reactivar acceso'}
-                          >
-                            {u.estado === 'activo' ? (
-                              <XCircle className="w-3.5 h-3.5" />
-                            ) : (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                            <button
+                              onClick={() => handleToggleEstado(u.id)}
+                              className={`p-1.5 rounded-md border border-transparent hover:border-[#8FA7D6] transition-colors ${
+                                u.estado === 'activo'
+                                  ? 'text-amber-700 hover:bg-amber-50'
+                                  : 'text-emerald-700 hover:bg-emerald-50'
+                              }`}
+                              title={u.estado === 'activo' ? 'Inactivar acceso' : 'Reactivar acceso'}
+                            >
+                              {u.estado === 'activo' ? (
+                                <XCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
 
-                          <button
-                            onClick={() => handleSolicitarEliminarUsuario(u)}
-                            className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-md border border-transparent hover:border-rose-300 transition-colors cursor-pointer"
-                            title="Eliminar usuario permanentemente"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                            <button
+                              onClick={() => handleSolicitarEliminarUsuario(u)}
+                              className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-md border border-transparent hover:border-rose-300 transition-colors cursor-pointer"
+                              title="Eliminar usuario permanentemente"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1397,15 +1465,17 @@ export function UsuariosView({
                   Visualice y audite la distribución oficial de privilegios por módulo para garantizar la segregación de funciones, la reserva salarial y el principio de menor privilegio.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleSincronizarTodosLosPermisos}
-                className="px-3.5 py-2 bg-[#18235C] text-white hover:bg-[#101740] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
-                title="Alinear los permisos de todos los usuarios registrados según su rol oficial"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>Sincronizar Permisos de Todos los Usuarios</span>
-              </button>
+              {!esSoloLectura && (
+                <button
+                  type="button"
+                  onClick={handleSincronizarTodosLosPermisos}
+                  className="px-3.5 py-2 bg-[#18235C] text-white hover:bg-[#101740] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
+                  title="Alinear los permisos de todos los usuarios registrados según su rol oficial"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#00FF00]" />
+                  <span>Sincronizar Permisos de Todos los Usuarios</span>
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-[#8FA7D6] shadow-2xs">
@@ -1418,6 +1488,7 @@ export function UsuariosView({
                     <th className="p-3 text-center">Admin GH</th>
                     <th className="p-3 text-center">Líder Área</th>
                     <th className="p-3 text-center">Responsable SST</th>
+                    <th className="p-3 text-center">Asesor Externo (Lectura)</th>
                     <th className="p-3 text-center">Empleado</th>
                   </tr>
                 </thead>
@@ -1479,6 +1550,19 @@ export function UsuariosView({
                         {PERMISOS_POR_DEFECTO_POR_ROL.responsable_sst.includes(m.id) ? (
                           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 text-amber-800" title="Gestión SG-SST">
                             <Check className="w-3.5 h-3.5 text-amber-700" />
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-50 text-rose-400">
+                            <X className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Asesor Externo (Solo Lectura) */}
+                      <td className="p-3 text-center">
+                        {PERMISOS_POR_DEFECTO_POR_ROL.asesor_externo.includes(m.id) ? (
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-100 text-sky-800" title="Consulta Total (Solo Lectura)">
+                            <Eye className="w-3.5 h-3.5 text-sky-700" />
                           </span>
                         ) : (
                           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-50 text-rose-400">
@@ -1720,6 +1804,7 @@ export function UsuariosView({
                     <option value="empleado">Colaborador / Empleado</option>
                     <option value="lider_area">Líder de Área / Evaluador</option>
                     <option value="responsable_sst">Responsable SG-SST</option>
+                    <option value="asesor_externo">Asesor Externo (Solo Lectura)</option>
                     <option value="admin_gh">Administrador de Gestión Humana</option>
                     <option value="superadmin">Superadministrador</option>
                   </select>
@@ -1982,6 +2067,7 @@ export function UsuariosView({
                     <option value="empleado">Colaborador / Empleado</option>
                     <option value="lider_area">Líder de Área / Evaluador</option>
                     <option value="responsable_sst">Responsable SG-SST</option>
+                    <option value="asesor_externo">Asesor Externo (Solo Lectura)</option>
                     <option value="admin_gh">Administrador de Gestión Humana</option>
                     <option value="superadmin">Superadministrador</option>
                   </select>

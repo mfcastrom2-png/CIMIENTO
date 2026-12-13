@@ -66,6 +66,7 @@ import {
   obtenerFechaInicioLabores,
   construirCamposFechaInicioUnificada
 } from '../utils/fechaLaboralUtils';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface ExpedienteDigitalViewProps {
   empleado: Empleado;
@@ -113,7 +114,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   isSuperAdmin = false
 }) => {
   const esColaborador = esEmpleado || currentUser?.rol === 'empleado';
-  const esAdmin = Boolean(
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const esAdmin = !esSoloLectura && Boolean(
     isSuperAdmin ||
     currentUser?.rol === 'superadmin' ||
     currentUser?.rol === 'admin_gh' ||
@@ -152,7 +154,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const [mensajeAfiliacion, setMensajeAfiliacion] = useState<string | null>(null);
 
   const handleGuardarFechaAfiliacion = async () => {
-    if (!onActualizarEmpleado || !fechaAfiliacionInput) return;
+    if (esSoloLectura || !onActualizarEmpleado || !fechaAfiliacionInput) return;
     setGuardandoAfiliacion(true);
     try {
       const fechaHoy = new Date().toISOString();
@@ -193,7 +195,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   // Eliminación de Documento Erróneo por parte del Administrador
   const handleConfirmarEliminarDoc = async () => {
-    if (!docAEliminar) return;
+    if (esSoloLectura || !docAEliminar) return;
     setEliminandoDoc(true);
     try {
       const docsActualizados = (empleado.documentos || []).filter(d => {
@@ -238,6 +240,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   // Finalizar Vinculación y Activar Colaborador
   const handleFinalizarVinculacion = async () => {
+    if (esSoloLectura) return;
     const fechaHoy = new Date().toISOString();
     const fechaCorta = fechaHoy.slice(0, 10);
     const fechaInicioUnificada = obtenerFechaInicioLabores(empleado, fechaCorta);
@@ -389,7 +392,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const puedeVerSSTConfidencial =
     currentUser?.rol === 'superadmin' ||
     currentUser?.rol === 'admin_gh' ||
-    currentUser?.rol === 'responsable_sst';
+    currentUser?.rol === 'responsable_sst' ||
+    currentUser?.rol === 'asesor_externo';
   const esRolNomina = !puedeVerSSTConfidencial;
 
   const estadoBadge = () => {
@@ -413,7 +417,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   const handleSubirDocumento = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nuevoDocNombre.trim()) return;
+    if (esSoloLectura || !nuevoDocNombre.trim()) return;
 
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
@@ -510,7 +514,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
           {/* Acciones principales */}
           <div className="flex items-center gap-2 flex-wrap">
-            {!esColaborador && onEditar && (
+            {!esColaborador && !esSoloLectura && onEditar && (
               <button
                 onClick={() => onEditar(empleado)}
                 className="px-3.5 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
@@ -520,7 +524,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               </button>
             )}
 
-            {!esColaborador && onGestionarEstado && (
+            {!esColaborador && !esSoloLectura && onGestionarEstado && (
               <button
                 onClick={() => onGestionarEstado(empleado)}
                 className="px-3 py-1.5 rounded-lg border border-[#8FA7D6] bg-white hover:bg-slate-50 text-[#18235C] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
@@ -530,7 +534,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               </button>
             )}
 
-            {!esColaborador && isSuperAdmin && onEliminar && (
+            {!esColaborador && !esSoloLectura && isSuperAdmin && onEliminar && (
               <button
                 type="button"
                 onClick={() => onEliminar(empleado)}
@@ -565,6 +569,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         onFinalizarVinculacion={handleFinalizarVinculacion}
         onIrAPestana={(tabId) => setActiveTab(tabId)}
         esEmpleado={esColaborador}
+        soloLectura={esSoloLectura}
       />
 
       {/* Tabs Bar */}
@@ -964,7 +969,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
             </div>
 
             {/* Formulario rápido para formalizar Fecha de Afiliación */}
-            {!esColaborador && (
+            {!esColaborador && !esSoloLectura && (
               <div className="p-4 bg-gradient-to-r from-slate-50 to-amber-50/50 border border-amber-200/80 rounded-2xl space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <h4 className="font-bold text-xs text-[#18235C] flex items-center gap-2">
@@ -1473,14 +1478,16 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                     <span>Control de Administrador</span>
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setModalSubirDoc(true)}
-                  className="px-3 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Adjuntar Documento</span>
-                </button>
+                {esAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setModalSubirDoc(true)}
+                    className="px-3 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Adjuntar Documento</span>
+                  </button>
+                )}
               </div>
             </div>
 

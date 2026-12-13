@@ -51,6 +51,7 @@ import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { PWANotificationCenterModal } from './components/pwa/PWANotificationCenterModal';
 import { pwaNotificationService } from './services/pwaNotificationService';
 import { cambiarContrasenaUsuarioActual, traducirErrorAuth } from './lib/firebase';
+import { esPerfilSoloLectura } from './utils/soloLecturaUtils';
 
 import {
   Bell,
@@ -69,7 +70,8 @@ import {
   Layers,
   Briefcase,
   Key,
-  CheckCircle2
+  CheckCircle2,
+  Eye
 } from 'lucide-react';
 
 function AppLayout() {
@@ -240,7 +242,8 @@ function AppLayout() {
       )
     );
 
-  const esEmpleado = userRole === 'empleado' || currentUser?.rol === 'empleado';
+  const esAsesorExterno = esPerfilSoloLectura(currentUser);
+  const esEmpleado = !esAsesorExterno && (userRole === 'empleado' || currentUser?.rol === 'empleado');
 
   const currentEmpleadoLogueado = useMemo(() => {
     if (!currentUser) return null;
@@ -318,7 +321,7 @@ function AppLayout() {
   }
 
   if (moduloActivo === 'comercial') {
-    const esAdminComercial = currentUser.rol === 'superadmin' || currentUser.rol === 'admin_gh';
+    const esAdminComercial = currentUser.rol === 'superadmin' || currentUser.rol === 'admin_gh' || esAsesorExterno;
     if (!esAdminComercial) {
       sessionStorage.setItem('cimiento_modulo_activo', 'humano');
       setModuloActivo('humano');
@@ -373,7 +376,7 @@ function AppLayout() {
               <span>Portal de Módulos</span>
             </button>
 
-            {(currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh') && (
+            {(currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || esAsesorExterno) && (
               <button
                 type="button"
                 onClick={() => {
@@ -391,9 +394,9 @@ function AppLayout() {
             {empresa?.nombreComercial && (
               <button
                 type="button"
-                onClick={() => (isSuperAdmin || currentUser?.rol === 'admin_gh') ? navigate('/empresa') : null}
+                onClick={() => (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? navigate('/empresa') : null}
                 className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101740] border border-emerald-500/30 text-xs transition-colors shadow-2xs ${
-                  (isSuperAdmin || currentUser?.rol === 'admin_gh') ? 'hover:bg-[#18235C] cursor-pointer text-emerald-300' : 'cursor-default text-emerald-300'
+                  (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? 'hover:bg-[#18235C] cursor-pointer text-emerald-300' : 'cursor-default text-emerald-300'
                 }`}
                 title={empresa.razonSocial || 'Empresa Activa'}
               >
@@ -443,7 +446,20 @@ function AppLayout() {
               </div>
             )}
 
-            {currentUser?.rol === 'empleado' ? (
+            {esAsesorExterno ? (
+              <div
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 bg-sky-950/90 rounded-full border border-sky-400/40 text-xs shadow-2xs"
+                title="Perfil Asesor Externo: acceso de consulta total en todos los módulos sin permisos de edición"
+              >
+                <Eye className="w-3.5 h-3.5 text-sky-300" />
+                <span className="text-sky-200 font-medium">Perfil:</span>
+                <span className="font-semibold text-white">Asesor Externo</span>
+                <span className="text-[10px] px-1.5 py-0.5 bg-sky-900 text-sky-200 border border-sky-400/40 rounded font-bold inline-flex items-center gap-0.5">
+                  <Lock className="w-2.5 h-2.5" />
+                  Solo Lectura
+                </span>
+              </div>
+            ) : currentUser?.rol === 'empleado' ? (
               <div
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 bg-[#101740] rounded-full border border-[#8FA7D6]/30 text-xs shadow-2xs"
                 title="Perfil Institucional de Colaborador con RBAC Estricto"
@@ -487,7 +503,7 @@ function AppLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            {(isSuperAdmin || currentUser?.rol === 'admin_gh' || currentUser?.permisos?.includes('auditoria')) && (
+            {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('auditoria')) && (
               <button
                 onClick={() => navigate('/auditoria')}
                 className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors shadow-2xs ${
@@ -595,6 +611,21 @@ function AppLayout() {
               <RefreshCw className={`w-3.5 h-3.5 ${cargandoNube ? 'animate-spin' : ''}`} />
               <span>Reintentar</span>
             </button>
+          </div>
+        )}
+
+        {esAsesorExterno && (
+          <div className="bg-sky-50 border-b border-sky-200 px-4 py-2 flex items-center justify-between gap-3 text-xs text-sky-900 shrink-0">
+            <div className="flex items-center gap-2">
+              <Eye className="w-4 h-4 text-sky-700 shrink-0" />
+              <span>
+                <strong>Modo Consulta Activo (Asesor Externo · Solo Lectura):</strong> Puede visualizar todos los módulos, expedientes, reportes y auditorías de la empresa sin permiso para crear, editar o eliminar información.
+              </span>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-sky-300 text-[10px] font-bold text-sky-800 shrink-0">
+              <Lock className="w-3 h-3" />
+              Sin Edición
+            </span>
           </div>
         )}
 
@@ -978,7 +1009,7 @@ function AppLayout() {
               <Route
                 path="/saldos-iniciales"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !currentUser?.permisos?.includes('saldos-iniciales') && !currentUser?.permisos?.includes('nomina') ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno && !currentUser?.permisos?.includes('saldos-iniciales') && !currentUser?.permisos?.includes('nomina') ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
                       <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldAlert className="w-6 h-6" />
@@ -1005,7 +1036,7 @@ function AppLayout() {
               <Route
                 path="/parametros-nomina"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
                       <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldAlert className="w-6 h-6" />
@@ -1078,7 +1109,7 @@ function AppLayout() {
               <Route
                 path="/documentos"
                 element={
-                  currentUser?.rol === 'empleado' || (!isSuperAdmin && currentUser?.rol !== 'admin_gh' && currentUser?.rol !== 'lider_area' && currentUser?.rol !== 'responsable_sst' && !currentUser?.permisos?.includes('documentos')) ? (
+                  currentUser?.rol === 'empleado' || (!isSuperAdmin && currentUser?.rol !== 'admin_gh' && currentUser?.rol !== 'lider_area' && currentUser?.rol !== 'responsable_sst' && !esAsesorExterno && !currentUser?.permisos?.includes('documentos')) ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
                       <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldAlert className="w-6 h-6" />
@@ -1108,7 +1139,7 @@ function AppLayout() {
               <Route
                 path="/auditoria"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !currentUser?.permisos?.includes('auditoria') ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno && !currentUser?.permisos?.includes('auditoria') ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
                       <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldAlert className="w-6 h-6" />
@@ -1126,7 +1157,7 @@ function AppLayout() {
               <Route
                 path="/buzon-correo"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
                       <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
                         <ShieldAlert className="w-6 h-6" />
@@ -1147,7 +1178,7 @@ function AppLayout() {
               <Route
                 path="/verificar-certificados"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-2xl shadow-xs border border-amber-200 text-center space-y-3">
                       <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto">
                         <Lock className="w-6 h-6" />
@@ -1174,7 +1205,7 @@ function AppLayout() {
               <Route
                 path="/verificar"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-2xl shadow-xs border border-amber-200 text-center space-y-3">
                       <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto">
                         <Lock className="w-6 h-6" />
@@ -1201,7 +1232,7 @@ function AppLayout() {
               <Route
                 path="/escaner-contratos"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-2xl shadow-xs border border-amber-200 text-center space-y-3">
                       <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto">
                         <Lock className="w-6 h-6" />
@@ -1231,7 +1262,7 @@ function AppLayout() {
               <Route
                 path="/escaner-qr"
                 element={
-                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' ? (
+                  !isSuperAdmin && currentUser?.rol !== 'admin_gh' && !esAsesorExterno ? (
                     <Navigate to="/dashboard" replace />
                   ) : (
                     <EscanerQrContratosView

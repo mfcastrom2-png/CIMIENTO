@@ -12,6 +12,7 @@ import {
   Download
 } from 'lucide-react';
 import { generarHashIntegridadDocumento } from '../services/verificacionCertificadosService';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 export interface DatosFirmaDigital {
   dataUrl: string;
@@ -67,7 +68,7 @@ export const HerramientaFirmaDigitalModal: React.FC<HerramientaFirmaDigitalModal
     }
   }, [isOpen, firmanteSugerido]);
 
-  if (!isOpen) return null;
+  if (!isOpen || isModoSoloLecturaActivo()) return null;
 
   const limpiarCanvas = () => {
     const canvas = canvasRef.current;
@@ -149,6 +150,7 @@ export const HerramientaFirmaDigitalModal: React.FC<HerramientaFirmaDigitalModal
   };
 
   const handleConfirmarFirma = () => {
+    if (isModoSoloLecturaActivo()) return;
     if (!nombre.trim() || !aceptoTerminos) return;
 
     let dataUrl = '';

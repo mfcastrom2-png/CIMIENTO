@@ -7,6 +7,7 @@ import {
   guardarParametrosConfigurados
 } from '../services/payrollEngine';
 import { guardarParametrosNominaFB, obtenerParametrosNominaFB } from '../lib/firebase';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   Settings,
   Scale,
@@ -35,6 +36,8 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
   onSaveParametros,
   isSuperAdmin = true
 }) => {
+  const esSoloLectura = isModoSoloLecturaActivo();
+  const puedeEditarParametros = isSuperAdmin && !esSoloLectura;
   const parametrosIniciales = parametros || obtenerParametrosConfigurados();
   const [form, setForm] = useState<ParametrosLegalesNomina>({
     ...PARAMETROS_COLOMBIA_2026,
@@ -59,10 +62,12 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
             ...(fbParams.tarifasARL || {})
           }
         }));
-        guardarParametrosConfigurados(fbParams);
+        if (!esSoloLectura) {
+          guardarParametrosConfigurados(fbParams);
+        }
       }
     }).catch(() => {});
-  }, []);
+  }, [esSoloLectura]);
 
   // Estado del simulador interactivo
   const [simSalario, setSimSalario] = useState<number>(form.smmlv);
@@ -74,6 +79,7 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
 
   const handleGuardar = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!puedeEditarParametros) return;
     guardarParametrosConfigurados(form);
     guardarParametrosNominaFB(form).catch(() => {});
     if (onSaveParametros) {
@@ -84,12 +90,14 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
   };
 
   const handleCargarPreset2026 = () => {
+    if (!puedeEditarParametros) return;
     setForm(PARAMETROS_COLOMBIA_2026);
     setMensajeGuardado('Se han cargado los parámetros oficiales proyectados para 2026 (Ley 2101 / 42 horas). Recuerde guardar.');
     setTimeout(() => setMensajeGuardado(null), 4000);
   };
 
   const handleCargarPreset2025 = () => {
+    if (!puedeEditarParametros) return;
     setForm({
       ...PARAMETROS_COLOMBIA_2026,
       anoVigencia: 2025,
@@ -188,35 +196,37 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCargarPreset2026}
-            className="px-3 py-2 bg-white hover:bg-[#8FA7D6]/15 text-[#18235C] text-xs font-bold rounded-xl border border-[#8FA7D6] transition-colors flex items-center gap-1.5"
-            title="Cargar valores oficiales con jornada de 42 horas (Ley 2101)"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Preset Ley 2026</span>
-          </button>
+        {puedeEditarParametros && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCargarPreset2026}
+              className="px-3 py-2 bg-white hover:bg-[#8FA7D6]/15 text-[#18235C] text-xs font-bold rounded-xl border border-[#8FA7D6] transition-colors flex items-center gap-1.5"
+              title="Cargar valores oficiales con jornada de 42 horas (Ley 2101)"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Preset Ley 2026</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleCargarPreset2025}
-            className="px-3 py-2 bg-white hover:bg-[#8FA7D6]/15 text-[#282829] text-xs font-bold rounded-xl border border-[#8FA7D6] transition-colors"
-            title="Cargar valores del periodo 2025"
-          >
-            <span>Preset 2025</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleCargarPreset2025}
+              className="px-3 py-2 bg-white hover:bg-[#8FA7D6]/15 text-[#282829] text-xs font-bold rounded-xl border border-[#8FA7D6] transition-colors"
+              title="Cargar valores del periodo 2025"
+            >
+              <span>Preset 2025</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleGuardar()}
-            className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <Check className="w-4 h-4 text-[#00FF00]" />
-            <span>Guardar Parámetros</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => handleGuardar()}
+              className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5"
+            >
+              <Check className="w-4 h-4 text-[#00FF00]" />
+              <span>Guardar Parámetros</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Navegación por Pestañas */}
@@ -284,6 +294,7 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
 
       {/* TAB 1: GENERALES, SALARIO MÍNIMO Y JORNADA */}
       {activeTab === 'generales' && (
+        <fieldset disabled={!puedeEditarParametros} className="border-0 p-0 m-0 min-w-0">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white p-5 rounded-2xl border border-[#8FA7D6] shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-[#18235C] flex items-center gap-2 border-b border-[#8FA7D6]/40 pb-2">
@@ -445,10 +456,12 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
             </div>
           </div>
         </div>
+        </fieldset>
       )}
 
       {/* TAB 2: SEGURIDAD SOCIAL Y PARAFISCALES */}
       {activeTab === 'seguridad_social' && (
+        <fieldset disabled={!puedeEditarParametros} className="border-0 p-0 m-0 min-w-0">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Deducciones del Trabajador */}
           <div className="bg-white p-5 rounded-2xl border border-[#8FA7D6] shadow-xs space-y-4">
@@ -622,10 +635,12 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
             </div>
           </div>
         </div>
+        </fieldset>
       )}
 
       {/* TAB 3: PRESTACIONES SOCIALES (CST) */}
       {activeTab === 'prestaciones' && (
+        <fieldset disabled={!puedeEditarParametros} className="border-0 p-0 m-0 min-w-0">
         <div className="bg-white p-6 rounded-2xl border border-[#8FA7D6] shadow-xs space-y-6">
           <div>
             <h3 className="font-bold text-sm text-[#18235C] flex items-center gap-2 border-b border-[#8FA7D6]/40 pb-2">
@@ -719,10 +734,12 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
             </div>
           </div>
         </div>
+        </fieldset>
       )}
 
       {/* TAB 4: HORAS EXTRAS Y RECARGOS */}
       {activeTab === 'recargos' && (
+        <fieldset disabled={!puedeEditarParametros} className="border-0 p-0 m-0 min-w-0">
         <div className="bg-white p-6 rounded-2xl border border-[#8FA7D6] shadow-xs space-y-6">
           <div>
             <h3 className="font-bold text-sm text-[#18235C] flex items-center gap-2 border-b border-[#8FA7D6]/40 pb-2">
@@ -826,6 +843,7 @@ export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
             </div>
           </div>
         </div>
+        </fieldset>
       )}
 
       {/* TAB 5: SIMULADOR INTERACTIVO EN VIVO */}

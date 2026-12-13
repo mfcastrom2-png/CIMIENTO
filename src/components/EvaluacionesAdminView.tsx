@@ -21,6 +21,7 @@ import { EvaluacionFormModal } from './EvaluacionFormModal';
 import { EvaluacionDetalleModal } from './EvaluacionDetalleModal';
 import { ReporteConsolidadoEvaluacionesModal } from './ReporteConsolidadoEvaluacionesModal';
 import { useCompanySyncOptional } from '../context/SyncContext';
+import { esPerfilSoloLectura } from '../utils/soloLecturaUtils';
 
 interface EvaluacionesAdminViewProps {
   evaluaciones: EvaluacionDesempeno[];
@@ -51,7 +52,8 @@ export const EvaluacionesAdminView: React.FC<EvaluacionesAdminViewProps> = ({
   const syncContext = useCompanySyncOptional();
   const empresa = syncContext?.empresa;
 
-  const esEmpleado = userRole === 'empleado' || currentUser?.rol === 'empleado';
+  const esSoloLectura = esPerfilSoloLectura(currentUser);
+  const esEmpleado = !esSoloLectura && (userRole === 'empleado' || currentUser?.rol === 'empleado');
 
   // Filters
   const [filterEstado, setFilterEstado] = useState<string>('TODOS');
@@ -137,7 +139,7 @@ export const EvaluacionesAdminView: React.FC<EvaluacionesAdminViewProps> = ({
             </button>
           )}
 
-          {!esEmpleado && (
+          {!esEmpleado && !esSoloLectura && (
             <button
               onClick={() => setIsCreating(true)}
               className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-xs transition-colors whitespace-nowrap cursor-pointer"
@@ -337,7 +339,7 @@ export const EvaluacionesAdminView: React.FC<EvaluacionesAdminViewProps> = ({
                           <span>{esEmpleado ? 'Ver Mi Expediente' : 'Expediente'}</span>
                           <ChevronRight className="w-3 h-3" />
                         </button>
-                        {!esEmpleado && (
+                        {!esEmpleado && !esSoloLectura && (
                           <button
                             onClick={() => setSelectedEvaluacionForEdit(ev)}
                             className="px-2 py-1 rounded border border-[#8FA7D6] hover:bg-[#F8FAFC] text-[#282829] text-xs font-semibold"

@@ -47,6 +47,7 @@ import {
   registrarEventoAuditoria
 } from '../lib/firebase';
 import { useAuth } from './AuthContext';
+import { esPerfilSoloLectura, lanzarErrorSoloLectura } from '../utils/soloLecturaUtils';
 import {
   collection,
   doc,
@@ -246,6 +247,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCloudError(null);
     try {
       const esAdminFull = currentUser.rol === 'superadmin' || currentUser.rol === 'admin_gh';
+      const esConsultaGlobal = esAdminFull || currentUser.rol === 'asesor_externo';
       const esSST = currentUser.rol === 'responsable_sst';
       const empId = currentUser.empleadoId;
       const emailLower = (currentUser.email || fbUser.email || '').trim().toLowerCase();
@@ -271,7 +273,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         obtenerColeccionDirecta<AreaOrganizacion>('areas')
       ]);
 
-      if (esAdminFull) {
+      if (esConsultaGlobal) {
         const [resEmp, resSol, evAll, solEppAll, usrAll] = await Promise.all([
           obtenerColeccionPaginada<Empleado>('empleados', 25, null),
           obtenerColeccionPaginada<Solicitud>('solicitudes', 25, null),
@@ -349,12 +351,12 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (empItems.length > 0) {
         const norm = normalizarListaEmpleados(empItems);
         setEmpleados(norm);
-        if (esAdminFull) {
+        if (esConsultaGlobal) {
           try {
             localStorage.setItem('bgroup_empleados_cache', JSON.stringify(norm));
           } catch {}
         }
-      } else if (esAdminFull) {
+      } else if (esConsultaGlobal) {
         try {
           const cached = localStorage.getItem('bgroup_empleados_cache');
           if (cached) {
@@ -595,11 +597,14 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [authReady, fbUser, currentUser, recargarDatosBajoDemanda]);
 
-  // Handlers con Trazabilidad Inmutable
+  // Handlers con Trazabilidad Inmutable y bloqueo estricto para perfiles de Solo Lectura
   const handleAddEmpleado = async (
     empleadoRaw: Empleado,
     opciones?: { crearUsuario?: boolean; passwordTemporal?: string }
   ) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('crear colaborador');
+    }
     const emailNormalizado = (
       empleadoRaw.email ||
       empleadoRaw.contacto?.correoCorporativo ||
@@ -705,6 +710,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleUpdateEmpleado = async (empleadoRaw: Empleado) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar colaborador');
+    }
     const empleado = normalizarCodigoEmpleado(empleadoRaw);
     setEmpleados(prev => {
       const updated = prev.map(e => e.id === empleado.id ? empleado : e);
@@ -721,6 +729,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDeleteEmpleado = async (id: string) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('eliminar colaborador');
+    }
     const victima = empleados.find(e => e.id === id);
     if (fbUser) {
       await eliminarEmpleadoFB(id, victima?.nombre, currentUser);
@@ -741,10 +752,14 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleEmpleadosImportados = (nuevos: Empleado[]) => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setEmpleados(prev => [...prev, ...nuevos]);
   };
 
   const handleUpdateEmpresa = async (nuevaEmpresa: ConfiguracionEmpresa) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar empresa');
+    }
     setEmpresa(nuevaEmpresa);
     try {
       localStorage.setItem('bgroup_empresa_config', JSON.stringify(nuevaEmpresa));
@@ -757,6 +772,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleAddCargo = async (cargo: Cargo) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('crear cargo');
+    }
     setCargos(prev => {
       const filtered = prev.filter(c => c.id !== cargo.id);
       return [...filtered, cargo];
@@ -769,6 +787,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleUpdateCargo = async (cargo: Cargo) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar cargo');
+    }
     setCargos(prev => prev.map(c => c.id === cargo.id ? cargo : c));
     try {
       await guardarCargoFB(cargo, currentUser);
@@ -778,6 +799,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDeleteCargo = async (id: string) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('eliminar cargo');
+    }
     const victima = cargos.find(c => c.id === id);
     setCargos(prev => prev.filter(c => c.id !== id));
     try {
@@ -788,6 +812,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleAddArea = async (area: AreaOrganizacion) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('crear área');
+    }
     setAreas(prev => {
       const idx = prev.findIndex(a => a.id === area.id);
       const updated = idx >= 0 ? prev.map(a => a.id === area.id ? area : a) : [...prev, area];
@@ -805,6 +832,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleUpdateArea = async (area: AreaOrganizacion) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar área');
+    }
     setAreas(prev => {
       const updated = prev.map(a => a.id === area.id ? area : a);
       try {
@@ -821,6 +851,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDeleteArea = async (id: string) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('eliminar área');
+    }
     const victima = areas.find(a => a.id === id);
     setAreas(prev => {
       const updated = prev.filter(a => a.id !== id);
@@ -838,6 +871,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleAddProceso = async (proceso: ProcesoOrganizacion) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('crear proceso');
+    }
     setProcesos(prev => {
       const idx = prev.findIndex(p => p.id === proceso.id);
       const updated = idx >= 0 ? prev.map(p => p.id === proceso.id ? proceso : p) : [...prev, proceso];
@@ -855,6 +891,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleUpdateProceso = async (proceso: ProcesoOrganizacion) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar proceso');
+    }
     setProcesos(prev => {
       const updated = prev.map(p => p.id === proceso.id ? proceso : p);
       try {
@@ -871,6 +910,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDeleteProceso = async (id: string) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('eliminar proceso');
+    }
     const victima = procesos.find(p => p.id === id);
     const restantes = procesos.filter(p => p.id !== id);
     setProcesos(restantes);
@@ -906,6 +948,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleAddSolicitud = async (nuevaSolicitud: Solicitud) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('radicar solicitud');
+    }
     setSolicitudes(prev => [nuevaSolicitud, ...prev]);
     try {
       await guardarSolicitudGeneralFB(nuevaSolicitud);
@@ -922,6 +967,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleUpdateEstadoSolicitud = async (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('aprobar o rechazar solicitudes');
+    }
     // Protección RBAC estricta: un colaborador o usuario no administrador no puede aprobar o rechazar solicitudes
     const isAuthorized = currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || currentUser?.permisos?.includes('solicitudes');
     if (!isAuthorized) {
@@ -966,6 +1014,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSaveEvaluacion = async (evaluacion: EvaluacionDesempeno) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('guardar evaluación');
+    }
     setEvaluaciones(prev => {
       const exists = prev.some(e => e.id === evaluacion.id);
       if (exists) {
@@ -989,10 +1040,14 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDeleteEvaluacion = (evaluacionId: string) => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setEvaluaciones(prev => prev.filter(e => e.id !== evaluacionId));
   };
 
   const handleActualizarInventarioEpp = async (nuevos: ItemInventarioEPP[]) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar inventario EPP');
+    }
     setInventarioEpp(nuevos);
     guardarInventarioEppLoteFB(nuevos).catch(err => {
       console.warn('Error al persistir lote de inventario EPP:', err);
@@ -1000,6 +1055,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleActualizarSolicitudesEpp = async (nuevas: SolicitudEntregaEPP[]) => {
+    if (esPerfilSoloLectura(currentUser)) {
+      lanzarErrorSoloLectura('actualizar solicitudes EPP');
+    }
     setSolicitudesEpp(nuevas);
     guardarSolicitudesEppLoteFB(nuevas).catch(err => {
       console.warn('Error al persistir lote de solicitudes EPP:', err);
@@ -1007,6 +1065,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleActualizarUsuarios = (nuevos: UsuarioSistema[]) => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setUsuariosList(nuevos);
     try {
       localStorage.setItem('bgroup_usuarios_cache', JSON.stringify(nuevos));
@@ -1014,6 +1073,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDatosLimpiados = () => {
+    if (esPerfilSoloLectura(currentUser)) return;
     localStorage.setItem('bgroup_datos_limpios', 'true');
     localStorage.removeItem('bgroup_vacaciones_controles');
     localStorage.removeItem('bgroup_vacaciones_solicitudes');
@@ -1036,19 +1096,23 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleLimpiarEpp = () => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setSolicitudesEpp([]);
     setInventarioEpp(prev => prev.map(item => ({ ...item, stockActual: 0 })));
   };
 
   const handleLimpiarCapacitaciones = () => {
+    if (esPerfilSoloLectura(currentUser)) return;
     window.dispatchEvent(new Event('storage'));
   };
 
   const handleLimpiarEstructura = () => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setCargos(initialCargos);
   };
 
   const handleCatalogoCargado = () => {
+    if (esPerfilSoloLectura(currentUser)) return;
     setInventarioEpp(INITIAL_INVENTARIO_EPP.map(item => ({
       ...item,
       stockActual: 0

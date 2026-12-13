@@ -71,6 +71,7 @@ import {
   Eye
 } from 'lucide-react';
 import { ReporteConsolidadoCapacitacionesModal } from './ReporteConsolidadoCapacitacionesModal';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface CapacitacionesViewProps {
   cargos: Cargo[];
@@ -93,8 +94,9 @@ export function CapacitacionesView({
 }: CapacitacionesViewProps) {
   const syncContext = useCompanySyncOptional();
   const empresaActiva = empresa || syncContext?.empresa;
-  const isSuperAdmin = rolSistema === 'superadmin';
-  const esAdmin = userRole !== 'empleado' && (rolSistema === 'superadmin' || rolSistema === 'admin_gh' || userRole === 'admin');
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const isSuperAdmin = !esSoloLectura && rolSistema === 'superadmin';
+  const esAdmin = !esSoloLectura && userRole !== 'empleado' && (rolSistema === 'superadmin' || rolSistema === 'admin_gh' || userRole === 'admin');
 
   // Cargar capacitaciones con persistencia local y en Firestore
   const [capacitaciones, setCapacitaciones] = useState<Capacitacion[]>(() => {
@@ -141,7 +143,9 @@ export function CapacitacionesView({
           return c;
         });
         setCapacitaciones(normalizados);
-        localStorage.setItem('bgroup_capacitaciones_catalogo', JSON.stringify(normalizados));
+        if (!esSoloLectura) {
+          localStorage.setItem('bgroup_capacitaciones_catalogo', JSON.stringify(normalizados));
+        }
       }
     }).catch(err => {
       console.warn('Usando catálogo local de capacitaciones:', err);
@@ -153,6 +157,7 @@ export function CapacitacionesView({
 
   // Guardar y persistir cambios
   const persistirCapacitaciones = (nuevas: Capacitacion[]) => {
+    if (esSoloLectura) return;
     setCapacitaciones(nuevas);
     try {
       localStorage.setItem('bgroup_capacitaciones_catalogo', JSON.stringify(nuevas));
@@ -174,6 +179,7 @@ export function CapacitacionesView({
   const [modalReportePacOpen, setModalReportePacOpen] = useState(false);
 
   const handleEjecutarDepuracionCapacitaciones = async () => {
+    if (esSoloLectura) return;
     setDepurando(true);
     try {
       await limpiarCapacitacionesFB();
@@ -219,15 +225,17 @@ export function CapacitacionesView({
         });
 
         if (huboCambios) {
-          try {
-            localStorage.setItem('bgroup_capacitaciones_catalogo', JSON.stringify(actualizadas));
-          } catch {}
+          if (!esSoloLectura) {
+            try {
+              localStorage.setItem('bgroup_capacitaciones_catalogo', JSON.stringify(actualizadas));
+            } catch {}
+          }
           return actualizadas;
         }
         return prev;
       });
     }
-  }, [empleados]);
+  }, [empleados, esSoloLectura]);
 
   // Generador de código secuencial que inicia estrictamente en 001
   const generarSiguienteCodigo = (lista: Capacitacion[]) => {
@@ -267,6 +275,7 @@ export function CapacitacionesView({
   });
 
   const persistirTipos = (nuevos: string[]) => {
+    if (esSoloLectura) return;
     setTiposCapacitacion(nuevos);
     try {
       localStorage.setItem('bgroup_catalogo_tipos_capacitacion', JSON.stringify(nuevos));
@@ -499,6 +508,7 @@ export function CapacitacionesView({
 
   // Confirmar Asistencia
   const handleConfirmarAsistencia = (capacitacionId: string, empId: string) => {
+    if (esSoloLectura) return;
     const fechaHora = new Date().toLocaleString('es-CO');
     let capActualizada: Capacitacion | null = null;
 
@@ -538,6 +548,7 @@ export function CapacitacionesView({
 
   // Iniciar Examen
   const handleIniciarExamen = (cap: Capacitacion) => {
+    if (esSoloLectura) return;
     setActiveExamCapacitacion(cap);
     setExamAnswers({});
     setExamResult(null);
@@ -545,7 +556,7 @@ export function CapacitacionesView({
 
   // Enviar y calificar examen
   const handleSubmitExamen = () => {
-    if (!activeExamCapacitacion || !activeExamCapacitacion.examenConocimiento) return;
+    if (esSoloLectura || !activeExamCapacitacion || !activeExamCapacitacion.examenConocimiento) return;
 
     const examen = activeExamCapacitacion.examenConocimiento;
     let correctas = 0;
@@ -1546,7 +1557,7 @@ export function CapacitacionesView({
                             )}
                           </div>
 
-                          {!asistenciaConfirmada && (
+                          {!esSoloLectura && !asistenciaConfirmada && (
                             <button
                               onClick={() => handleConfirmarAsistencia(cap.id, empleadoActual.id)}
                               className="mt-2.5 w-full py-1.5 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
@@ -1597,7 +1608,7 @@ export function CapacitacionesView({
                             )}
                           </div>
 
-                          {asistenciaConfirmada && (!evaluacionPresentada || !aprobada) && (
+                          {!esSoloLectura && asistenciaConfirmada && (!evaluacionPresentada || !aprobada) && (
                             <button
                               onClick={() => handleIniciarExamen(cap)}
                               className="mt-2.5 w-full py-1.5 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"

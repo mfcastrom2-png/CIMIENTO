@@ -226,26 +226,29 @@ export function IndicadoresSstView({
 
   // Persistencia local
   useEffect(() => {
+    if (!tienePermisoEdicion) return;
     try {
       localStorage.setItem(STORAGE_KEY_INDICADORES, JSON.stringify(indicadores));
     } catch {}
-  }, [indicadores]);
+  }, [indicadores, tienePermisoEdicion]);
 
   useEffect(() => {
+    if (!tienePermisoEdicion) return;
     try {
       localStorage.setItem(STORAGE_KEY_MEDICIONES, JSON.stringify(mediciones));
     } catch {}
-  }, [mediciones]);
+  }, [mediciones, tienePermisoEdicion]);
 
   useEffect(() => {
+    if (!tienePermisoEdicion) return;
     try {
       localStorage.setItem(STORAGE_KEY_ACCIONES, JSON.stringify(acciones));
     } catch {}
-  }, [acciones]);
+  }, [acciones, tienePermisoEdicion]);
 
   // Auto-precargar mediciones históricas de ausentismo para 2026-02 y 2026-03 si no existen
   useEffect(() => {
-    if (!indicadorAusentismoCatalogo) return;
+    if (!tienePermisoEdicion || !indicadorAusentismoCatalogo) return;
     const tieneAlgunaMedicion = mediciones.some(m => m.indicadorId === indicadorAusentismoCatalogo.id);
     if (tieneAlgunaMedicion) return;
 
@@ -3456,82 +3459,85 @@ export function IndicadoresSstView({
               </div>
 
               {/* Registro Manual de Causas y Plan Derivado */}
-              <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3 text-xs">
-                <h4 className="font-bold text-[#18235C] flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#18235C]" />
-                  <span>Registro Manual de Causas y Decisión del Análisis</span>
-                </h4>
+              {tienePermisoEdicion && (
+                <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3 text-xs">
+                  <h4 className="font-bold text-[#18235C] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-[#18235C]" />
+                    <span>Registro Manual de Causas y Decisión del Análisis</span>
+                  </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Causa Raíz Identificada *</label>
+                      <input
+                        type="text"
+                        value={analisisCausaManual}
+                        onChange={e => setAnalisisCausaManual(e.target.value)}
+                        placeholder="Ej. Demoras en suministro de insumos por proveedor"
+                        className="w-full px-3 py-1.5 border rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Riesgo Asociado (Matriz GTC 45)</label>
+                      <input
+                        type="text"
+                        value={analisisRiesgoAsociado}
+                        onChange={e => setAnalisisRiesgoAsociado(e.target.value)}
+                        placeholder="Ej. Mecánico / Biomecánico / Locativo"
+                        className="w-full px-3 py-1.5 border rounded-lg"
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Causa Raíz Identificada *</label>
-                    <input
-                      type="text"
-                      value={analisisCausaManual}
-                      onChange={e => setAnalisisCausaManual(e.target.value)}
-                      placeholder="Ej. Demoras en suministro de insumos por proveedor"
+                    <label className="block font-bold text-slate-700 mb-1">Situación Identificada / Análisis</label>
+                    <textarea
+                      rows={2}
+                      value={analisisSituacionManual}
+                      onChange={e => setAnalisisSituacionManual(e.target.value)}
+                      placeholder="Descripción detallada de la situación observada..."
                       className="w-full px-3 py-1.5 border rounded-lg"
                     />
                   </div>
+
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Riesgo Asociado (Matriz GTC 45)</label>
+                    <label className="block font-bold text-slate-700 mb-1">Decisión Tomada / Estrategia</label>
                     <input
                       type="text"
-                      value={analisisRiesgoAsociado}
-                      onChange={e => setAnalisisRiesgoAsociado(e.target.value)}
-                      placeholder="Ej. Mecánico / Biomecánico / Locativo"
+                      value={analisisDecisionTomada}
+                      onChange={e => setAnalisisDecisionTomada(e.target.value)}
+                      placeholder="Ej. Establecer plan de contingencia y renegociar plazos"
                       className="w-full px-3 py-1.5 border rounded-lg"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Situación Identificada / Análisis</label>
-                  <textarea
-                    rows={2}
-                    value={analisisSituacionManual}
-                    onChange={e => setAnalisisSituacionManual(e.target.value)}
-                    placeholder="Descripción detallada de la situación observada..."
-                    className="w-full px-3 py-1.5 border rounded-lg"
-                  />
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!verificarPermisoEscritura('formular acciones de mejora desde el análisis histórico')) return;
+                        if (!analisisCausaManual.trim()) {
+                          showToast('Por favor registre al menos la causa identificada para formular la acción.');
+                          return;
+                        }
+                        setAccIndicadorId(indicadorParaAnalisis.id);
+                        setAccPeriodo(analisis.medicionActual?.periodo || new Date().toISOString().slice(0, 7));
+                        setAccHallazgo(`Análisis histórico de desviación: ${analisisSituacionManual.trim() || `Resultado ${analisis.medicionActual?.resultadoFormateado} frente a meta de ${indicadorParaAnalisis.meta}${indicadorParaAnalisis.unidadMedida}`}`);
+                        setAccCausa(analisisCausaManual.trim());
+                        setAccPropuesta(analisisDecisionTomada.trim() || 'Ejecución del plan correctivo concertado con COPASST.');
+                        setAccResp(indicadorParaAnalisis.responsableMedicionCargo || 'Responsable SG-SST');
+                        setAccFechaFin(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
+                        setModalAnalisisHistoricoOpen(false);
+                        setModalAccionOpen(true);
+                      }}
+                      className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Award className="w-3.5 h-3.5 text-[#00FF00]" />
+                      <span>Crear Acción de Mejora con este Análisis</span>
+                    </button>
+                  </div>
                 </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Decisión Tomada / Estrategia</label>
-                  <input
-                    type="text"
-                    value={analisisDecisionTomada}
-                    onChange={e => setAnalisisDecisionTomada(e.target.value)}
-                    placeholder="Ej. Establecer plan de contingencia y renegociar plazos"
-                    className="w-full px-3 py-1.5 border rounded-lg"
-                  />
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!analisisCausaManual.trim()) {
-                        showToast('Por favor registre al menos la causa identificada para formular la acción.');
-                        return;
-                      }
-                      setAccIndicadorId(indicadorParaAnalisis.id);
-                      setAccPeriodo(analisis.medicionActual?.periodo || new Date().toISOString().slice(0, 7));
-                      setAccHallazgo(`Análisis histórico de desviación: ${analisisSituacionManual.trim() || `Resultado ${analisis.medicionActual?.resultadoFormateado} frente a meta de ${indicadorParaAnalisis.meta}${indicadorParaAnalisis.unidadMedida}`}`);
-                      setAccCausa(analisisCausaManual.trim());
-                      setAccPropuesta(analisisDecisionTomada.trim() || 'Ejecución del plan correctivo concertado con COPASST.');
-                      setAccResp(indicadorParaAnalisis.responsableMedicionCargo || 'Responsable SG-SST');
-                      setAccFechaFin(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
-                      setModalAnalisisHistoricoOpen(false);
-                      setModalAccionOpen(true);
-                    }}
-                    className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    <Award className="w-3.5 h-3.5 text-[#00FF00]" />
-                    <span>Crear Acción de Mejora con este Análisis</span>
-                  </button>
-                </div>
-              </div>
+              )}
 
               {/* Historial de Mediciones del Indicador */}
               <div className="space-y-2 text-xs">
@@ -3565,14 +3571,16 @@ export function IndicadoresSstView({
                             </span>
                           </td>
                           <td className="p-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleEliminarMedicion(m.id)}
-                              className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
-                              title="Eliminar medición"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                            {tienePermisoEdicion && (
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarMedicion(m.id)}
+                                className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                                title="Eliminar medición"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}

@@ -6,6 +6,7 @@ import {
   calcularDiasDefectoPeriodoEmpleado,
   obtenerFechaIngresoEmpleado
 } from '../services/payrollEngine';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
   Calendar,
@@ -38,6 +39,7 @@ interface GestionNovedadesViewProps {
   periodos?: import('../types').PeriodoNomina[];
   onSelectPeriodo?: (periodoCodigo: string) => void;
   onCrearPeriodo?: () => void;
+  soloLectura?: boolean;
 }
 
 export function GestionNovedadesView({
@@ -49,8 +51,10 @@ export function GestionNovedadesView({
   periodoActivo,
   periodos,
   onSelectPeriodo,
-  onCrearPeriodo
+  onCrearPeriodo,
+  soloLectura = false
 }: GestionNovedadesViewProps) {
+  const esSoloLectura = Boolean(soloLectura || isModoSoloLecturaActivo());
   const [localNovedadesMap, setLocalNovedadesMap] = useState<Record<string, NovedadNominaEmpleado>>(() => {
     const limpio = typeof window !== 'undefined' && localStorage.getItem('bgroup_datos_limpios') === 'true';
     if (limpio || empleados.length === 0) {
@@ -115,6 +119,7 @@ export function GestionNovedadesView({
 
   // Abrir modal de edición
   const handleOpenEdit = (empleadoId: string) => {
+    if (esSoloLectura) return;
     const emp = empleados.find(e => e.id === empleadoId);
     const diasDefecto = (emp && periodoActivo) ? calcularDiasDefectoPeriodoEmpleado(emp, periodoActivo) : 30;
     const current = novedadesMap[empleadoId] || {
@@ -139,7 +144,7 @@ export function GestionNovedadesView({
   // Guardar novedades
   const handleSaveNovedad = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingEmpleadoId) return;
+    if (esSoloLectura || !editingEmpleadoId) return;
 
     if (onUpdateNovedades) {
       onUpdateNovedades(editingEmpleadoId, tempNovedad);
@@ -317,7 +322,7 @@ export function GestionNovedadesView({
                 </select>
               </div>
             </div>
-            {onCrearPeriodo && (
+            {onCrearPeriodo && !esSoloLectura && (
               <button
                 type="button"
                 onClick={onCrearPeriodo}
@@ -427,7 +432,7 @@ export function GestionNovedadesView({
                 <th className="p-3.5 text-right">Bonificaciones</th>
                 <th className="p-3.5 text-right">Deducciones Vol.</th>
                 <th className="p-3.5 text-center">Incap./Lic.</th>
-                <th className="p-3.5 text-center">Acciones</th>
+                {!esSoloLectura && <th className="p-3.5 text-center">Acciones</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#8FA7D6]/60">
@@ -555,21 +560,23 @@ export function GestionNovedadesView({
                       )}
                     </td>
 
-                    <td className="p-3.5 text-center">
-                      <button
-                        onClick={() => handleOpenEdit(emp.id)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#18235C]/10 text-[#18235C] hover:bg-[#18235C] hover:text-white transition-colors flex items-center gap-1 mx-auto"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                        <span>{tieneNovedad ? 'Editar' : 'Registrar'}</span>
-                      </button>
-                    </td>
+                    {!esSoloLectura && (
+                      <td className="p-3.5 text-center">
+                        <button
+                          onClick={() => handleOpenEdit(emp.id)}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#18235C]/10 text-[#18235C] hover:bg-[#18235C] hover:text-white transition-colors flex items-center gap-1 mx-auto"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          <span>{tieneNovedad ? 'Editar' : 'Registrar'}</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {filteredEmpleados.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-[#282829]">
+                  <td colSpan={esSoloLectura ? 9 : 10} className="p-8 text-center text-[#282829]">
                     <Clock className="w-8 h-8 text-[#18235C] mx-auto mb-2 opacity-50" />
                     <p className="font-semibold text-sm text-[#18235C]">
                       {empleados.length === 0
@@ -590,7 +597,7 @@ export function GestionNovedadesView({
       </div>
 
       {/* MODAL DE EDICIÓN DE NOVEDADES DEL EMPLEADO */}
-      {editingEmpleadoId && empleadoEnEdicion && (
+      {!esSoloLectura && editingEmpleadoId && empleadoEnEdicion && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
           <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#8FA7D6] pb-3">

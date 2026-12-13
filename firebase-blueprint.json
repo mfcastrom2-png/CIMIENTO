@@ -61,8 +61,8 @@
         "id": { "type": "string", "description": "UID de Firebase Auth" },
         "email": { "type": "string", "description": "Correo institucional" },
         "nombre": { "type": "string", "description": "Nombre completo" },
-        "rol": { "type": "string", "description": "superadmin, admin_gh, responsable_sst, empleado" },
-        "estado": { "type": "string", "description": "activo o inactivo" }
+        "rol": { "type": "string", "description": "superadmin, admin_gh, lider_area, responsable_sst, asesor_externo, empleado" },
+        "estado": { "type": "string", "description": "activo, inactivo o bloqueado" }
       }
     },
     "AuditoriaSistema": {
@@ -136,6 +136,17 @@
         "firmanteCargo": { "type": "string", "description": "Cargo formal del firmante" },
         "hashIntegridad": { "type": "string", "description": "Hash criptográfico SHA-256 de integridad del documento" },
         "estado": { "type": "string", "description": "VIGENTE_AUTENTICO, REVOCADO o ANULADO" }
+      }
+    },
+    "DocumentoMuroPDF": {
+      "collection": "documentos_muro",
+      "fields": {
+        "id": { "type": "string", "description": "Identificador único del documento institucional publicado en el muro" },
+        "titulo": { "type": "string", "description": "Título del documento o reglamento" },
+        "categoria": { "type": "string", "description": "Categoría institucional del documento" },
+        "archivoUrl": { "type": "string", "description": "URL o referencia del archivo PDF" },
+        "fechaPublicacion": { "type": "string", "description": "Fecha de publicación en formato ISO o YYYY-MM-DD" },
+        "activo": { "type": "boolean", "description": "Indica si es visible para consulta" }
       }
     }
   }

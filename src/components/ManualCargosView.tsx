@@ -25,6 +25,7 @@ import { TIPOS_CONTRATO_COLOMBIA } from '../data/colombiaData';
 import { esContratoSinNominaLaboral } from '../services/payrollEngine';
 import { generarSiguienteCodigo } from '../lib/codigoUtils';
 import { pwaNotificationService } from '../services/pwaNotificationService';
+import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 
 interface ManualCargosViewProps {
   cargos: Cargo[];
@@ -54,6 +55,8 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
   onAddCargo,
 }) => {
   const esEmpleado = userRole === 'empleado' || currentUser?.rol === 'empleado';
+  const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const soloLectura = esEmpleado || esSoloLectura;
   const centrosDisponibles = empresa?.centrosTrabajo || centrosTrabajo || initialEmpresa.centrosTrabajo || [];
   const cargosUnicos = useMemo(() => {
     const seen = new Set<string>();
@@ -134,6 +137,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
   const [nuevoReportaA, setNuevoReportaA] = useState('');
 
   const abrirModalNuevoCargo = () => {
+    if (soloLectura) return;
     const codigosExistentes = cargosUnicos.map(c => c.ficha?.identificacion?.codigo);
     setNuevoCodigoCargo(generarSiguienteCodigo('CAR', codigosExistentes));
     setNuevoNombreCargo('');
@@ -145,7 +149,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
 
   const handleCrearCargo = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nuevoNombreCargo.trim()) return;
+    if (soloLectura || !nuevoNombreCargo.trim()) return;
     const codigosExistentes = cargosUnicos.map(c => c.ficha?.identificacion?.codigo);
     const codigoFinal = nuevoCodigoCargo.trim() || generarSiguienteCodigo('CAR', codigosExistentes);
 
@@ -204,7 +208,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
     return (
       <div className="p-8 text-center bg-white rounded-2xl border border-[#8FA7D6] space-y-4">
         <p className="text-sm text-[#282829]">No hay ningún cargo registrado en la estructura.</p>
-        {onAddCargo && (
+        {!soloLectura && onAddCargo && (
           <button
             onClick={abrirModalNuevoCargo}
             className="px-4 py-2 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-xl inline-flex items-center gap-2 shadow-xs transition-colors"
@@ -225,7 +229,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
   };
 
   const handleUpdateFicha = (partial: Partial<FichaCargo>) => {
-    if (esEmpleado) return; // Consulta institucional estricta de solo lectura para colaboradores
+    if (soloLectura) return; // Consulta institucional estricta de solo lectura
     const updated = {
       ...f,
       ...partial
@@ -360,7 +364,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
 
   const registrarNuevaVersion = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vMotivo.trim() || !vAprobador.trim()) return;
+    if (soloLectura || !vMotivo.trim() || !vAprobador.trim()) return;
 
     const actual = f.identificacion.version;
     const parts = actual.split('.');
@@ -399,6 +403,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
   const [notifPushMsg, setNotifPushMsg] = useState<string | null>(null);
 
   const handleNotificarManualPush = async () => {
+    if (soloLectura) return;
     await pwaNotificationService.notificarActualizacionManualFunciones({
       cargoId: currentCargo.id,
       cargoNombre: currentCargo.nombre,
@@ -476,7 +481,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 </option>
               ))}
             </select>
-            {onAddCargo && (
+            {!soloLectura && onAddCargo && (
               <button
                 onClick={abrirModalNuevoCargo}
                 className="text-xs font-semibold px-3 py-2 rounded bg-[#18235C] hover:bg-[#101740] text-white flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
@@ -512,7 +517,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
             <span className="text-xs text-[#282829] font-mono bg-[#F8FAFC] px-2.5 py-1 rounded border border-[#8FA7D6]">
               Versión {f.identificacion.version}
             </span>
-            {esEmpleado ? (
+            {soloLectura ? (
               <button
                 onClick={() => window.print()}
                 className="text-xs font-bold px-3 py-1.5 rounded-lg border border-[#8FA7D6] bg-white hover:bg-slate-50 text-[#18235C] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
@@ -568,49 +573,49 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Código</label>
                 <input
                   type="text"
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.codigo}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, codigo: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Familia</label>
                 <input
                   type="text"
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.familia}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, familia: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Área</label>
                 <input
                   type="text"
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.area}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, area: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Proceso</label>
                 <input
                   type="text"
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.proceso}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, proceso: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 text-slate-800 cursor-default' : 'bg-[#F8FAFC]'}`}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Tipo Vinculación (Colombia 2026)</label>
                 <select
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.tipoVinculacion}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, tipoVinculacion: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] font-semibold text-[#18235C] ${esEmpleado ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] font-semibold text-[#18235C] ${soloLectura ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
                 >
                   {TIPOS_CONTRATO_COLOMBIA.map(tc => (
                     <option key={tc} value={tc}>{tc}</option>
@@ -629,10 +634,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               <div>
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Modalidad</label>
                 <select
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.modalidad}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, modalidad: e.target.value as any } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
                 >
                   <option value="Presencial">Presencial</option>
                   <option value="Remoto">Remoto</option>
@@ -645,10 +650,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   <span>Ubicación / Centro de Trabajo (SG-SST)</span>
                 </label>
                 <select
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.ubicacion}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, ubicacion: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] font-bold text-[#18235C] ${esEmpleado ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] font-bold text-[#18235C] ${soloLectura ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
                 >
                   <option value="">— Seleccionar Centro de Trabajo Configurado —</option>
                   {centrosDisponibles.map(ct => (
@@ -688,10 +693,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 <label className="block text-xs font-semibold text-[#282829] mb-1">Personal a Cargo</label>
                 <input
                   type="text"
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.identificacion.personalACargo}
                   onChange={e => handleUpdateFicha({ identificacion: { ...f.identificacion, personalACargo: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default' : 'bg-[#F8FAFC]'}`}
                 />
               </div>
             </div>
@@ -714,10 +719,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               </p>
               <textarea
                 rows={5}
-                disabled={esEmpleado}
+                disabled={soloLectura}
                 value={f.proposito}
                 onChange={e => handleUpdateFicha({ proposito: e.target.value })}
-                className={`w-full text-xs p-3 rounded border border-[#8FA7D6] focus:outline-none focus:border-[#18235C] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                className={`w-full text-xs p-3 rounded border border-[#8FA7D6] focus:outline-none focus:border-[#18235C] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                 placeholder="Describa el propósito principal del cargo..."
               />
             </div>
@@ -727,7 +732,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
         {/* TAB: FUNCIONES */}
         {activeTab === 'funciones' && (
           <div className="space-y-5">
-            {!esEmpleado && (
+            {!soloLectura && (
               <form onSubmit={addFuncion} className="bg-[#F8FAFC] p-3.5 rounded border border-[#8FA7D6] space-y-3">
                 <div className="text-xs font-semibold text-[#18235C]">Agregar Función Esencial</div>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -795,7 +800,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                     <th className="py-2 px-3 font-semibold">Condición</th>
                     <th className="py-2 px-3 font-semibold">Resultado Esperado</th>
                     <th className="py-2 px-3 font-semibold">Criticidad</th>
-                    {!esEmpleado && <th className="py-2 px-3 font-semibold text-right"></th>}
+                    {!soloLectura && <th className="py-2 px-3 font-semibold text-right"></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#8FA7D6]/60">
@@ -812,7 +817,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                           {fn.criticidad}
                         </span>
                       </td>
-                      {!esEmpleado && (
+                      {!soloLectura && (
                         <td className="py-2.5 px-3 text-right">
                           <button
                             onClick={() => deleteFuncion(fn.id)}
@@ -827,7 +832,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   ))}
                   {(f.funciones?.length || 0) === 0 && (
                     <tr>
-                      <td colSpan={esEmpleado ? 4 : 5} className="py-6 text-center text-[#282829]">
+                      <td colSpan={soloLectura ? 4 : 5} className="py-6 text-center text-[#282829]">
                         No hay funciones registradas para este cargo.
                       </td>
                     </tr>
@@ -841,7 +846,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
         {/* TAB: RESPONSABILIDADES */}
         {activeTab === 'resp' && (
           <div className="space-y-5">
-            {!esEmpleado && (
+            {!soloLectura && (
               <form onSubmit={addResponsabilidad} className="bg-[#F8FAFC] p-3.5 rounded border border-[#8FA7D6] flex flex-wrap items-end gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Categoría</label>
@@ -889,7 +894,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                     <span className="font-bold text-[#18235C] mr-2">[{rs.categoria}]</span>
                     <span className="text-[#18235C]">{rs.descripcion}</span>
                   </div>
-                  {!esEmpleado && (
+                  {!soloLectura && (
                     <button
                       onClick={() => deleteResponsabilidad(rs.id)}
                       className="text-[#A8503E] hover:text-red-700 p-1 cursor-pointer"
@@ -915,7 +920,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               <strong>Nota técnica de alineación:</strong> Estos indicadores son tomados de forma automática al generar la evaluación de desempeño de quien ocupe este cargo (Componente 1: Resultados del cargo - 50% de la nota final).
             </div>
 
-            {!esEmpleado && (
+            {!soloLectura && (
               <form onSubmit={addIndicador} className="bg-[#F8FAFC] p-3.5 rounded border border-[#8FA7D6] space-y-3">
                 <div className="text-xs font-semibold text-[#18235C]">Nuevo Indicador de Desempeño</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -995,7 +1000,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                     <th className="py-2 px-3 font-semibold">Unidad</th>
                     <th className="py-2 px-3 font-semibold">Frecuencia</th>
                     <th className="py-2 px-3 font-semibold">Peso Evaluación</th>
-                    {!esEmpleado && <th className="py-2 px-3 font-semibold text-right"></th>}
+                    {!soloLectura && <th className="py-2 px-3 font-semibold text-right"></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#8FA7D6]/60">
@@ -1010,7 +1015,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                           {ind.pesoSugerido || 10}%
                         </span>
                       </td>
-                      {!esEmpleado && (
+                      {!soloLectura && (
                         <td className="py-2.5 px-3 text-right">
                           <button
                             onClick={() => deleteIndicador(ind.id)}
@@ -1024,7 +1029,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   ))}
                   {(f.indicadores?.length || 0) === 0 && (
                     <tr>
-                      <td colSpan={esEmpleado ? 5 : 6} className="py-6 text-center text-[#282829]">
+                      <td colSpan={soloLectura ? 5 : 6} className="py-6 text-center text-[#282829]">
                         Sin indicadores registrados para este cargo.
                       </td>
                     </tr>
@@ -1047,50 +1052,50 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Puede Decidir</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.autoridad.decide}
                     onChange={e => handleUpdateFicha({ autoridad: { ...f.autoridad, decide: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Puede Aprobar</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.autoridad.aprueba}
                     onChange={e => handleUpdateFicha({ autoridad: { ...f.autoridad, aprueba: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Puede Modificar</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.autoridad.modifica}
                     onChange={e => handleUpdateFicha({ autoridad: { ...f.autoridad, modifica: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Debe Consultar</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.autoridad.consulta}
                     onChange={e => handleUpdateFicha({ autoridad: { ...f.autoridad, consulta: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Debe Escalar</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.autoridad.escala}
                     onChange={e => handleUpdateFicha({ autoridad: { ...f.autoridad, escala: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
               </div>
@@ -1105,60 +1110,60 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Supervisa A</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.supervisaA}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, supervisaA: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Coordina Con</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.coordinaCon}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, coordinaCon: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Soporta A</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.soportaA}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, soportaA: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Recibe De</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.recibeDe}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, recibeDe: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Entrega A</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.entregaA}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, entregaA: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Consulta A</label>
                   <input
                     type="text"
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.relaciones.consultaA}
                     onChange={e => handleUpdateFicha({ relaciones: { ...f.relaciones, consultaA: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
               </div>
@@ -1173,7 +1178,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               <strong>Evaluación por conductas observables:</strong> Las competencias aquí definidas alimentan el Componente 2 de la evaluación de desempeño (25% de la calificación). Se evitan preguntas subjetivas y se califican comportamientos con evidencias reales.
             </div>
 
-            {!esEmpleado && (
+            {!soloLectura && (
               <form onSubmit={addCompetencia} className="bg-[#F8FAFC] p-3.5 rounded border border-[#8FA7D6] space-y-3">
                 <div className="text-xs font-semibold text-[#18235C]">Agregar Competencia Requerida</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -1242,7 +1247,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                     <th className="py-2 px-3 font-semibold">Tipo</th>
                     <th className="py-2 px-3 font-semibold">Nivel</th>
                     <th className="py-2 px-3 font-semibold">Conductas Observables</th>
-                    {!esEmpleado && <th className="py-2 px-3 font-semibold text-right"></th>}
+                    {!soloLectura && <th className="py-2 px-3 font-semibold text-right"></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#8FA7D6]/60">
@@ -1258,7 +1263,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-[#282829] font-semibold">{cp.nivel}</td>
                       <td className="py-2.5 px-3 text-[#282829]">{cp.conductas}</td>
-                      {!esEmpleado && (
+                      {!soloLectura && (
                         <td className="py-2.5 px-3 text-right">
                           <button
                             onClick={() => deleteCompetencia(cp.id)}
@@ -1272,7 +1277,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   ))}
                   {(f.competencias?.length || 0) === 0 && (
                     <tr>
-                      <td colSpan={esEmpleado ? 4 : 5} className="py-6 text-center text-[#282829]">
+                      <td colSpan={soloLectura ? 4 : 5} className="py-6 text-center text-[#282829]">
                         Sin competencias registradas para este cargo.
                       </td>
                     </tr>
@@ -1291,40 +1296,40 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Formación Académica</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.requisitos.formacion}
                     onChange={e => handleUpdateFicha({ requisitos: { ...f.requisitos, formacion: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Experiencia Laboral</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.requisitos.experiencia}
                     onChange={e => handleUpdateFicha({ requisitos: { ...f.requisitos, experiencia: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Conocimientos Específicos</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.requisitos.conocimientos}
                     onChange={e => handleUpdateFicha({ requisitos: { ...f.requisitos, conocimientos: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#282829] mb-1">Certificaciones / Licencias Obligatorias</label>
                   <textarea
                     rows={2}
-                    disabled={esEmpleado}
+                    disabled={soloLectura}
                     value={f.requisitos.certificaciones}
                     onChange={e => handleUpdateFicha({ requisitos: { ...f.requisitos, certificaciones: e.target.value } })}
-                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                    className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   />
                 </div>
               </div>
@@ -1342,10 +1347,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 </label>
                 <textarea
                   rows={4}
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.cumplimiento.sst}
                   onChange={e => handleUpdateFicha({ cumplimiento: { ...f.cumplimiento, sst: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   placeholder="Responsabilidades de EPP, autocuidado y reporte de condiciones..."
                 />
               </div>
@@ -1355,10 +1360,10 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 </label>
                 <textarea
                   rows={4}
-                  disabled={esEmpleado}
+                  disabled={soloLectura}
                   value={f.cumplimiento.datos}
                   onChange={e => handleUpdateFicha({ cumplimiento: { ...f.cumplimiento, datos: e.target.value } })}
-                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${esEmpleado ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
+                  className={`w-full text-xs p-2 rounded border border-[#8FA7D6] ${soloLectura ? 'bg-slate-50 cursor-default text-slate-800' : 'bg-[#F8FAFC]'}`}
                   placeholder="Custodia de información sensible, claves de acceso o credenciales..."
                 />
               </div>
@@ -1372,7 +1377,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 </h3>
               </div>
 
-              {!esEmpleado && (
+              {!soloLectura && (
                 <form onSubmit={addNormativa} className="bg-[#F8FAFC] p-3 rounded border border-[#8FA7D6] flex flex-wrap gap-2 items-end mb-3">
                   <div className="flex-1 min-w-[140px]">
                     <label className="block text-[11px] font-semibold text-[#282829] mb-1">Norma o Decreto</label>
@@ -1411,7 +1416,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                     <div>
                       <strong className="text-[#18235C]">{nm.norma}</strong> — <span className="text-[#282829]">{nm.tema}</span>
                     </div>
-                    {!esEmpleado && (
+                    {!soloLectura && (
                       <button
                         onClick={() => deleteNormativa(nm.id)}
                         className="text-[#A8503E] hover:text-red-700 p-1 cursor-pointer"
@@ -1429,7 +1434,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#282829] mb-2">
                 Documentos y Procedimientos Asociados
               </h3>
-              {!esEmpleado && (
+              {!soloLectura && (
                 <form onSubmit={addDocumento} className="flex gap-2 mb-3">
                   <input
                     type="text"
@@ -1452,7 +1457,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
                 {f.documentos.map(doc => (
                   <div key={doc.id} className="flex items-center justify-between p-2 rounded bg-white border border-[#8FA7D6] text-xs">
                     <span className="text-[#18235C] font-medium">{doc.nombre}</span>
-                    {!esEmpleado && (
+                    {!soloLectura && (
                       <button
                         onClick={() => deleteDocumento(doc.id)}
                         className="text-[#A8503E] hover:text-red-700 p-1 cursor-pointer"
@@ -1474,7 +1479,7 @@ export const ManualCargosView: React.FC<ManualCargosViewProps> = ({
               <p className="text-xs text-[#282829] max-w-xl">
                 Toda modificación de funciones, responsabilidades o competencias críticas debe formalizarse como una nueva versión con revisión y aprobación humana explícita.
               </p>
-              {!esEmpleado && (
+              {!soloLectura && (
                 <button
                   onClick={() => setVersionModal(true)}
                   className="px-3.5 py-2 bg-[#B5842A] hover:bg-[#966b1e] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer"

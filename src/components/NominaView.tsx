@@ -31,6 +31,7 @@ import {
 import { pwaNotificationService } from '../services/pwaNotificationService';
 import { obtenerParametrosNominaFB } from '../lib/firebase';
 import { descargarElementoComoPdf, imprimirDocumento } from '../utils/printUtils';
+import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   AlertCircle,
   AlertTriangle,
@@ -95,6 +96,7 @@ export function NominaView({
   empresa = initialEmpresa,
   onNavigate
 }: NominaViewProps) {
+  const esSoloLectura = isModoSoloLecturaActivo();
   const [activeTab, setActiveTab] = useState<'periodo' | 'provisiones' | 'novedades' | 'vacaciones' | 'desprendible' | 'liquidacion' | 'parametros'>('periodo');
 
   // Parámetros legales configurados (con persistencia local y base 2026)
@@ -114,10 +116,12 @@ export function NominaView({
       if (fbParams) {
         setParametrosLegales(prev => ({ ...prev, ...fbParams }));
         setFormParametros(prev => ({ ...prev, ...fbParams }));
-        guardarParametrosConfigurados(fbParams);
+        if (!esSoloLectura) {
+          guardarParametrosConfigurados(fbParams);
+        }
       }
     }).catch(() => {});
-  }, []);
+  }, [esSoloLectura]);
 
   // GESTIÓN DINÁMICA DE TODOS LOS PERÍODOS DE TODOS LOS MESES Y AÑOS
   const [periodos, setPeriodos] = useState<PeriodoNomina[]>(() => {
@@ -156,10 +160,10 @@ export function NominaView({
 
   // Persistir períodos en localStorage
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (!esSoloLectura && typeof window !== 'undefined') {
       localStorage.setItem('bgroup_nomina_periodos', JSON.stringify(periodos));
     }
-  }, [periodos]);
+  }, [periodos, esSoloLectura]);
 
   // Estado de novedades organizado POR PERÍODO: { [codigoPeriodo]: { [empleadoId]: NovedadNominaEmpleado } }
   const [novedadesPorPeriodo, setNovedadesPorPeriodo] = useState<Record<string, Record<string, NovedadNominaEmpleado>>>(() => {
@@ -215,10 +219,10 @@ export function NominaView({
 
   // Persistir novedades por período
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (!esSoloLectura && typeof window !== 'undefined') {
       localStorage.setItem('bgroup_novedades_por_periodo', JSON.stringify(novedadesPorPeriodo));
     }
-  }, [novedadesPorPeriodo]);
+  }, [novedadesPorPeriodo, esSoloLectura]);
 
   // Novedades activas correspondientes al período seleccionado
   const novedadesMap = useMemo(() => {
@@ -257,6 +261,7 @@ export function NominaView({
   // Handler para crear/aperturar un nuevo período
   const handleAperturarPeriodo = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (esSoloLectura) return;
     const nuevo = crearPeriodoNomina(nuevoPeriodoAno, nuevoPeriodoMes, nuevoPeriodoTipo);
 
     // Verificar si ya existe
@@ -286,6 +291,7 @@ export function NominaView({
 
   // Handler para aperturar en lote los 12 meses de un año
   const handleGenerarAnoCompleto = (ano: number) => {
+    if (esSoloLectura) return;
     const nuevos: PeriodoNomina[] = [];
     for (let m = 1; m <= 12; m++) {
       const p = crearPeriodoNomina(ano, m, 'Mensual');
@@ -350,7 +356,7 @@ export function NominaView({
 
   // Persistencia atómica de nómina mediante writeBatch en Firestore
   const ejecutarGuardadoNominaLoteAtómico = async (estadoPeriodo?: 'Borrador' | 'Liquidada' | 'Pagada') => {
-    if (!periodoActivo) return;
+    if (esSoloLectura || !periodoActivo) return;
     setSincronizandoLote(true);
     setMensajeSincronizacion(null);
     try {
@@ -384,6 +390,7 @@ export function NominaView({
 
   // Handler para cambiar de estado el período actual (Borrador -> Liquidada -> Pagada) con commit atómico
   const handleCambiarEstadoPeriodo = async (nuevoEstado: 'Borrador' | 'Liquidada' | 'Pagada') => {
+    if (esSoloLectura) return;
     setPeriodos(prev =>
       prev.map(p => {
         if (p.codigoPeriodo === selectedPeriodoCodigo) {
@@ -397,6 +404,7 @@ export function NominaView({
 
   // Handler para despachar notificaciones Push PWA sobre publicación de desprendibles de nómina
   const handleNotificarColaboradoresPush = async () => {
+    if (esSoloLectura) return;
     const colaboradoresData = liquidaciones.map(liq => ({
       id: liq.empleadoId,
       nombre: liq.empleadoNombre,
@@ -760,6 +768,7 @@ export function NominaView({
 
   // Handler para actualizar novedades de un empleado en el período activo
   const handleUpdateNovedad = (empleadoId: string, campo: keyof NovedadNominaEmpleado, valor: any) => {
+    if (esSoloLectura) return;
     setNovedadesPorPeriodo(prev => {
       const periodoNovs = prev[selectedPeriodoCodigo] || {};
       const actual = periodoNovs[empleadoId] || {
@@ -791,6 +800,7 @@ export function NominaView({
 
   // Handler para actualizar la novedad completa de un empleado
   const handleUpdateNovedadCompleta = (empleadoId: string, nuevaNovedad: NovedadNominaEmpleado) => {
+    if (esSoloLectura) return;
     setNovedadesPorPeriodo(prev => {
       const periodoNovs = prev[selectedPeriodoCodigo] || {};
       return {
@@ -812,7 +822,7 @@ export function NominaView({
             <div className="flex items-center gap-2 mb-1.5">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#8FA7D6]/20 text-[#18235C] border border-[#8FA7D6] flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#18235C]" />
-                Acceso Exclusivo: Administrador
+                {esSoloLectura ? 'Consulta de Auditoría · Solo Lectura' : 'Acceso Exclusivo: Administrador'}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#8FA7D6]/10 text-[#282829] border border-[#8FA7D6]">
                 CST & Ley Colombiana 2026
@@ -827,14 +837,16 @@ export function NominaView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap self-start md:self-auto">
-            <button
-              onClick={() => setModalAperturaPeriodoAbierto(true)}
-              className="px-3.5 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-xl flex items-center gap-1.5 transition-colors shadow-2xs"
-              title="Aperturar cualquier mes y año"
-            >
-              <Plus className="w-4 h-4 text-[#00FF00]" />
-              <span>+ Aperturar Período</span>
-            </button>
+            {!esSoloLectura && (
+              <button
+                onClick={() => setModalAperturaPeriodoAbierto(true)}
+                className="px-3.5 py-2 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-xl flex items-center gap-1.5 transition-colors shadow-2xs"
+                title="Aperturar cualquier mes y año"
+              >
+                <Plus className="w-4 h-4 text-[#00FF00]" />
+                <span>+ Aperturar Período</span>
+              </button>
+            )}
             <button
               onClick={() => window.print()}
               className="px-3.5 py-2 text-xs font-bold bg-[#FFFFFF] hover:bg-[#8FA7D6]/10 text-[#18235C] rounded-xl border border-[#8FA7D6] flex items-center gap-1.5 transition-colors shadow-2xs"
@@ -920,53 +932,57 @@ export function NominaView({
               </button>
             )}
 
-            <button
-              onClick={() => ejecutarGuardadoNominaLoteAtómico()}
-              disabled={sincronizandoLote}
-              className="px-3 py-1.5 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-              title="Guardar de forma 100% atómica el período y todas las colillas en Firestore (writeBatch)"
-            >
-              <Database className="w-3.5 h-3.5 text-[#8FA7D6]" />
-              {sincronizandoLote ? 'Guardando Lote Atómico…' : 'Guardar Lote en Nube'}
-            </button>
+            {!esSoloLectura && (
+              <>
+                <button
+                  onClick={() => ejecutarGuardadoNominaLoteAtómico()}
+                  disabled={sincronizandoLote}
+                  className="px-3 py-1.5 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  title="Guardar de forma 100% atómica el período y todas las colillas en Firestore (writeBatch)"
+                >
+                  <Database className="w-3.5 h-3.5 text-[#8FA7D6]" />
+                  {sincronizandoLote ? 'Guardando Lote Atómico…' : 'Guardar Lote en Nube'}
+                </button>
 
-            {periodoActivo.estado === 'Borrador' && (
-              <button
-                onClick={() => handleCambiarEstadoPeriodo('Liquidada')}
-                className="px-3 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-              >
-                <Check className="w-3.5 h-3.5" />
-                Aprobar y Cerrar Nómina
-              </button>
-            )}
-            {periodoActivo.estado === 'Liquidada' && (
-              <button
-                onClick={() => handleCambiarEstadoPeriodo('Pagada')}
-                className="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Marcar como Pagada
-              </button>
-            )}
-            {periodoActivo.estado === 'Pagada' && (
-              <button
-                onClick={() => handleCambiarEstadoPeriodo('Borrador')}
-                className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-700 hover:bg-gray-300 rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-                title="Reabrir nómina para ajustes"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reabrir a Borrador
-              </button>
-            )}
+                {periodoActivo.estado === 'Borrador' && (
+                  <button
+                    onClick={() => handleCambiarEstadoPeriodo('Liquidada')}
+                    className="px-3 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-xs"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Aprobar y Cerrar Nómina
+                  </button>
+                )}
+                {periodoActivo.estado === 'Liquidada' && (
+                  <button
+                    onClick={() => handleCambiarEstadoPeriodo('Pagada')}
+                    className="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors flex items-center gap-1 shadow-xs"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Marcar como Pagada
+                  </button>
+                )}
+                {periodoActivo.estado === 'Pagada' && (
+                  <button
+                    onClick={() => handleCambiarEstadoPeriodo('Borrador')}
+                    className="px-3 py-1.5 text-xs font-bold bg-gray-200 text-gray-700 hover:bg-gray-300 rounded-lg transition-colors flex items-center gap-1 shadow-xs"
+                    title="Reabrir nómina para ajustes"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reabrir a Borrador
+                  </button>
+                )}
 
-            <button
-              onClick={handleNotificarColaboradoresPush}
-              className="px-3 py-1.5 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer border border-[#8FA7D6]/40"
-              title="Disparar alerta push a los dispositivos móviles de los colaboradores notificando sus desprendibles de pago"
-            >
-              <Bell className="w-3.5 h-3.5 text-[#F59E0B]" />
-              <span>Notificar Desprendibles PWA</span>
-            </button>
+                <button
+                  onClick={handleNotificarColaboradoresPush}
+                  className="px-3 py-1.5 text-xs font-bold bg-[#18235C] hover:bg-[#101740] text-white rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer border border-[#8FA7D6]/40"
+                  title="Disparar alerta push a los dispositivos móviles de los colaboradores notificando sus desprendibles de pago"
+                >
+                  <Bell className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <span>Notificar Desprendibles PWA</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1163,7 +1179,9 @@ export function NominaView({
                   </span>
                 </h3>
                 <p className="text-xs text-[#282829] mt-0.5">
-                  Haga clic en <strong>"Novedades"</strong> en cualquier fila para registrar horas extras, recargos o préstamos.
+                  {esSoloLectura
+                    ? 'Consulta en modo solo lectura de la planilla liquidada y desprendibles de pago.'
+                    : <>Haga clic en <strong>"Novedades"</strong> en cualquier fila para registrar horas extras, recargos o préstamos.</>}
                 </p>
               </div>
 
@@ -1307,13 +1325,15 @@ export function NominaView({
 
                       <td className="py-3 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setEmpleadoEditandoNovedad(liq.empleadoId)}
-                            className="px-2.5 py-1 bg-white hover:bg-[#8FA7D6]/10 text-[#18235C] border border-[#8FA7D6] rounded-lg text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
-                            title="Editar novedades"
-                          >
-                            Novedades
-                          </button>
+                          {!esSoloLectura && (
+                            <button
+                              onClick={() => setEmpleadoEditandoNovedad(liq.empleadoId)}
+                              className="px-2.5 py-1 bg-white hover:bg-[#8FA7D6]/10 text-[#18235C] border border-[#8FA7D6] rounded-lg text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
+                              title="Editar novedades"
+                            >
+                              Novedades
+                            </button>
+                          )}
                           <button
                             onClick={() => {
                               setEmpleadoDesprendibleId(liq.empleadoId);
@@ -1410,7 +1430,7 @@ export function NominaView({
           </div>
 
           {/* Modal / Panel de Novedades de Empleado */}
-          {empleadoEditandoNovedad && (
+          {!esSoloLectura && empleadoEditandoNovedad && (
             <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
               <div className="bg-[#FFFFFF] rounded-2xl border border-[#8FA7D6] max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-hidden flex flex-col">
                 {(() => {
@@ -1611,11 +1631,12 @@ export function NominaView({
           periodoActivo={periodoActivo}
           periodos={periodos}
           onSelectPeriodo={codigo => setSelectedPeriodoCodigo(codigo)}
-          onCrearPeriodo={() => setModalAperturaPeriodoAbierto(true)}
+          onCrearPeriodo={esSoloLectura ? undefined : () => setModalAperturaPeriodoAbierto(true)}
           novedadesMap={novedadesMap}
           onActualizarNovedad={(empId, nov) => {
             handleUpdateNovedadCompleta(empId, nov);
           }}
+          soloLectura={esSoloLectura}
         />
       )}
 
@@ -1872,17 +1893,17 @@ export function NominaView({
       {activeTab === 'parametros' && (
         <ParametrosNominaView
           parametros={parametrosLegales}
-          onSaveParametros={(nuevos) => {
+          onSaveParametros={esSoloLectura ? undefined : (nuevos) => {
             setParametrosLegales(nuevos);
             guardarParametrosConfigurados(nuevos);
           }}
-          isSuperAdmin={true}
+          isSuperAdmin={!esSoloLectura}
         />
       )}
 
       {/* MODAL 1: APERTURA DE NUEVO PERÍODO (COMPONENTE DESACOPLADO) */}
       <NominaAperturaPeriodoModal
-        isOpen={modalAperturaPeriodoAbierto}
+        isOpen={!esSoloLectura && modalAperturaPeriodoAbierto}
         onClose={() => setModalAperturaPeriodoAbierto(false)}
         nuevoPeriodoAno={nuevoPeriodoAno}
         setNuevoPeriodoAno={setNuevoPeriodoAno}
@@ -1897,7 +1918,7 @@ export function NominaView({
       />
 
       {/* MODAL 2: EDICIÓN DE PARÁMETROS LEGALES */}
-      {modalParametrosAbierto && (
+      {!esSoloLectura && modalParametrosAbierto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white rounded-2xl border-2 border-[#8FA7D6] w-full max-w-xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 bg-[#18235C] text-white flex justify-between items-center">
