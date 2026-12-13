@@ -810,7 +810,9 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
                     <tr>
                       <td colSpan={8} className="py-12 text-center text-slate-400">
                         <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                        No se encontraron incapacidades con los filtros seleccionados.
+                        {incapacidades.length === 0
+                          ? 'No hay incapacidades médicas registradas. Usa el botón "Registrar Incapacidad" para crear un registro.'
+                          : 'No se encontraron incapacidades con los filtros seleccionados.'}
                       </td>
                     </tr>
                   ) : (

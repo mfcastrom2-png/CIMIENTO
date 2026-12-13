@@ -1292,6 +1292,7 @@ export const limpiarDatosDePruebaEnNube = async () => {
     localStorage.removeItem('bgroup_vacaciones_solicitudes');
     localStorage.removeItem('bgroup_votaciones');
     localStorage.removeItem('bgroup_novedades_nomina');
+    localStorage.setItem('control_incapacidades_db', JSON.stringify([]));
   }
 };
 

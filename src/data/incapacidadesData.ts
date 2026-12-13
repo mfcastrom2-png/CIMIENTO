@@ -124,151 +124,21 @@ export function calcularDesgloseDiasYCostos(
   };
 }
 
-// Incapacidades de muestra precargadas para CIMIENTO S.A.S.
-export const INITIAL_INCAPACIDADES: Incapacidad[] = [
-  {
-    id: 'inc-001',
-    empleadoId: 'e4',
-    empleadoNombre: 'Carlos Mendivelso',
-    empleadoNumeroDocumento: '79.882.103',
-    cargoId: 'c4',
-    cargoNombre: 'Técnico de Redes e Infraestructura',
-    areaNombre: 'Operaciones Técnicas',
-    origen: 'Laboral',
-    subtipo: 'Accidente de Trabajo',
-    tipoContingencia: 'Inicial',
-    fechaInicio: '2026-02-16',
-    fechaFin: '2026-02-27',
-    fechaExpedicion: '2026-02-16',
-    diasIncapacidad: 12,
-    diasEmpresa: 0,
-    diasEntidad: 12,
-    salarioBase: 2650000,
-    valorEstimadoEmpresa: 0,
-    valorEstimadoEntidad: 1060000,
-    codigoCIE10: 'S93.4',
-    diagnostico: 'Esguince y desgarro del ligamento del tobillo en escalera técnica durante tendido de fibra',
-    entidadEmisora: 'Positiva Compañía de Seguros ARL',
-    numeroRadicado: 'RAD-ARL-2026-0924',
-    medicoTratante: 'Dra. Liliana Gómez Cardona',
-    registroMedico: 'RM-54210-COL',
-    ipsAtencion: 'Clínica de Traumatología Ocupacional del Norte',
-    estado: 'Finalizada',
-    estadoCobro: 'Reconocido',
-    observaciones: 'Reporte FURAT radicado a tiempo dentro de las 48 horas de ley. Trabajador cumplió protocolo de fisioterapia.',
-    requiereExamenReintegro: true,
-    examenReintegroAgendado: true,
-    fechaRegistro: '2026-02-16',
-    registradoPor: 'Dirección de Gestión Humana'
-  },
-  {
-    id: 'inc-002',
-    empleadoId: 'e4',
-    empleadoNombre: 'Carlos Mendivelso',
-    empleadoNumeroDocumento: '79.882.103',
-    cargoId: 'c4',
-    cargoNombre: 'Técnico de Redes e Infraestructura',
-    areaNombre: 'Operaciones Técnicas',
-    origen: 'Laboral',
-    subtipo: 'Accidente de Trabajo',
-    tipoContingencia: 'Prorroga',
-    incapacidadAnteriorId: 'inc-001',
-    fechaInicio: '2026-02-28',
-    fechaFin: '2026-03-08',
-    fechaExpedicion: '2026-02-27',
-    diasIncapacidad: 9,
-    diasEmpresa: 0,
-    diasEntidad: 9,
-    salarioBase: 2650000,
-    valorEstimadoEmpresa: 0,
-    valorEstimadoEntidad: 795000,
-    codigoCIE10: 'S93.4',
-    diagnostico: 'Prórroga de esguince de tobillo grado II - Edema residual post-inmovilización',
-    entidadEmisora: 'Positiva Compañía de Seguros ARL',
-    numeroRadicado: 'RAD-ARL-2026-1188',
-    medicoTratante: 'Dr. Hernando Ortiz',
-    registroMedico: 'RM-33109-COL',
-    ipsAtencion: 'Clínica de Traumatología Ocupacional del Norte',
-    estado: 'Finalizada',
-    estadoCobro: 'Radicado ante Entidad',
-    observaciones: 'Prórroga médica autorizada por ortopedista tratante. Requiere examen de reintegro previo a retorno a alturas.',
-    requiereExamenReintegro: true,
-    examenReintegroAgendado: true,
-    fechaRegistro: '2026-02-27',
-    registradoPor: 'Responsable SST'
-  },
-  {
-    id: 'inc-003',
-    empleadoId: 'e2',
-    empleadoNombre: 'Andrés Pinilla',
-    empleadoNumeroDocumento: '80.114.552',
-    cargoId: 'c2',
-    cargoNombre: 'Coordinador Administrativo y Financiero',
-    areaNombre: 'Talento Humano y Compensación',
-    origen: 'Comun',
-    subtipo: 'Enfermedad General',
-    tipoContingencia: 'Inicial',
-    fechaInicio: '2026-03-10',
-    fechaFin: '2026-03-14',
-    fechaExpedicion: '2026-03-10',
-    diasIncapacidad: 5,
-    diasEmpresa: 2,
-    diasEntidad: 3,
-    salarioBase: 4800000,
-    valorEstimadoEmpresa: 213333,
-    valorEstimadoEntidad: 320000,
-    codigoCIE10: 'M54.5',
-    diagnostico: 'Lumbago no especificado - Espasmo muscular agudo post esfuerzo lumbar',
-    entidadEmisora: 'EPS Sanitas',
-    numeroRadicado: 'CERT-EPS-78190-2026',
-    medicoTratante: 'Dra. María Paula Restrepo',
-    registroMedico: 'RM-88421-BOG',
-    ipsAtencion: 'Centro Médico EPS Sanitas Calle 127',
-    estado: 'Finalizada',
-    estadoCobro: 'Pendiente Radicación',
-    observaciones: 'Reposo en casa con relajante muscular. Días 1 y 2 asumidos por la empresa, días 3, 4 y 5 pendientes de recobro ante Sanitas.',
-    requiereExamenReintegro: false,
-    examenReintegroAgendado: false,
-    fechaRegistro: '2026-03-10',
-    registradoPor: 'Dirección de Gestión Humana'
-  },
-  {
-    id: 'inc-004',
-    empleadoId: 'e3',
-    empleadoNombre: 'Laura Beltrán',
-    empleadoNumeroDocumento: '1.032.556.881',
-    cargoId: 'c3',
-    cargoNombre: 'Analista de Contabilidad y Nómina',
-    areaNombre: 'Finanzas y Contabilidad',
-    origen: 'Comun',
-    subtipo: 'Enfermedad General',
-    tipoContingencia: 'Inicial',
-    // Configurada dinámicamente para que caiga en alerta activa / por vencer
-    fechaInicio: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    fechaFin: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    fechaExpedicion: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    diasIncapacidad: 6,
-    diasEmpresa: 2,
-    diasEntidad: 4,
-    salarioBase: 3100000,
-    valorEstimadoEmpresa: 137778,
-    valorEstimadoEntidad: 275556,
-    codigoCIE10: 'J06.9',
-    diagnostico: 'Infección respiratoria aguda con síndrome bronquial moderado',
-    entidadEmisora: 'Sura EPS',
-    numeroRadicado: 'SURA-MED-2026-4401',
-    medicoTratante: 'Dr. Camilo Echeverri',
-    registroMedico: 'RM-77123-MED',
-    ipsAtencion: 'Sede Sura Salud Integral',
-    estado: 'Activa',
-    estadoCobro: 'Pendiente Radicación',
-    observaciones: 'Incapacidad médica en curso. Alerta automática activa: vence en 3 días para coordinar reincorporación.',
-    requiereExamenReintegro: false,
-    examenReintegroAgendado: false,
-    fechaRegistro: new Date().toISOString().split('T')[0],
-    registradoPor: 'Dirección de Gestión Humana'
-  }
-];
+// Base limpia: sin datos de prueba precargados para Control de Incapacidades
+export const INITIAL_INCAPACIDADES: Incapacidad[] = [];
+
+const DEMO_INCAPACIDADES_SIGNATURES = new Set([
+  'inc-001|RAD-ARL-2026-0924',
+  'inc-002|RAD-ARL-2026-1188',
+  'inc-003|CERT-EPS-78190-2026',
+  'inc-004|SURA-MED-2026-4401'
+]);
+
+function esRegistroPruebaIncapacidad(item: Partial<Incapacidad> | null | undefined): boolean {
+  if (!item || typeof item !== 'object') return true;
+  const firma = `${item.id || ''}|${item.numeroRadicado || ''}`;
+  return DEMO_INCAPACIDADES_SIGNATURES.has(firma);
+}
 
 // Helper para almacenamiento local persistente
 const STORAGE_KEY = 'control_incapacidades_db';
@@ -277,17 +147,22 @@ export function getStoredIncapacidades(): Incapacidad[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_INCAPACIDADES));
-      return INITIAL_INCAPACIDADES;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+      return [];
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+    if (Array.isArray(parsed)) {
+      const cleaned = parsed.filter(item => !esRegistroPruebaIncapacidad(item));
+      if (cleaned.length !== parsed.length) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+      }
+      return cleaned;
     }
-    return INITIAL_INCAPACIDADES;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+    return [];
   } catch (e) {
     console.error('Error al leer incapacidades de localStorage:', e);
-    return INITIAL_INCAPACIDADES;
+    return [];
   }
 }
 
