@@ -497,12 +497,11 @@ export interface DocumentoExpedienteEmpleado {
     | 'Otrosí'
     | 'Certificado Académico'
     | 'Certificación Laboral'
-    | 'Afiliación EPS'
-    | 'Afiliación AFP'
-    | 'Afiliación ARL'
+    | 'Soporte de afiliaciones a SS'
     | 'Examen Ocupacional'
     | 'Certificación Bancaria'
-    | 'Otro';
+    | 'Otro'
+    | (string & {});
   nombreArchivo: string;
   fechaCarga: string;
   fechaExpedicion?: string;

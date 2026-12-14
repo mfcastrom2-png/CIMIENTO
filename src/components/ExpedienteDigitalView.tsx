@@ -67,6 +67,7 @@ import {
   construirCamposFechaInicioUnificada
 } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
+import { normalizarTipoDocumentoExpediente } from '../data/colombiaData';
 
 interface ExpedienteDigitalViewProps {
   empleado: Empleado;
@@ -206,14 +207,15 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       });
 
       const fechaHoy = new Date().toISOString();
+      const tipoDocNormalizado = normalizarTipoDocumentoExpediente(docAEliminar.tipoDocumento);
       const nuevoEventoHistorial: EventoHistorialLaboral = {
         id: uid(),
         fechaHora: fechaHoy,
         usuario: currentUser?.nombre || 'Administrador GH',
         accion: 'CAMBIO_DATOS',
         titulo: 'Eliminación de Documento Erróneo del Repositorio',
-        motivo: motivoEliminarDoc.trim() || `Documento "${docAEliminar.nombreArchivo}" (${docAEliminar.tipoDocumento}) eliminado por carga errónea.`,
-        valorAnterior: `${docAEliminar.tipoDocumento}: ${docAEliminar.nombreArchivo}`,
+        motivo: motivoEliminarDoc.trim() || `Documento "${docAEliminar.nombreArchivo}" (${tipoDocNormalizado}) eliminado por carga errónea.`,
+        valorAnterior: `${tipoDocNormalizado}: ${docAEliminar.nombreArchivo}`,
         valorNuevo: 'Documento retirado del expediente digital'
       };
 
@@ -346,7 +348,9 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   ) => {
     const docObj = typeof docOrNombre === 'string' ? null : docOrNombre;
     const nombreArchivo: string = typeof docOrNombre === 'string' ? docOrNombre : docOrNombre.nombreArchivo;
-    const tipo: string = typeof docOrNombre === 'string' ? tipoArg : docOrNombre.tipoDocumento;
+    const tipo: string = normalizarTipoDocumentoExpediente(
+      typeof docOrNombre === 'string' ? tipoArg : docOrNombre.tipoDocumento
+    );
 
     // Si es un Contrato Laboral del expediente, generar el PDF vectorial legal completo (25 cláusulas + ficha + firma + QR)
     const esContratoLaboral =
@@ -421,7 +425,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
-      tipoDocumento: nuevoDocTipo,
+      tipoDocumento: normalizarTipoDocumentoExpediente(nuevoDocTipo),
       nombreArchivo: nuevoDocNombre.trim(),
       fechaCarga: new Date().toISOString().slice(0, 10),
       usuarioCarga: currentUser?.nombre || 'Administrador GH',
@@ -1522,7 +1526,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {(empleado.documentos || []).map((doc, idx) => (
                     <tr key={doc.id || idx} className="hover:bg-slate-50/60">
-                      <td className="py-3 px-3 font-bold text-[#18235C]">{doc.tipoDocumento}</td>
+                      <td className="py-3 px-3 font-bold text-[#18235C]">{normalizarTipoDocumentoExpediente(doc.tipoDocumento)}</td>
                       <td className="py-3 px-3 text-slate-700 font-mono text-[11px]">{doc.nombreArchivo}</td>
                       <td className="py-3 px-3">
                         {esEnlaceNubeReal(doc.urlArchivo) ? (
@@ -1720,9 +1724,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                   <option value="Otrosí">Otrosí</option>
                   <option value="Certificado Académico">Certificado Académico</option>
                   <option value="Certificación Laboral">Certificación Laboral</option>
-                  <option value="Afiliación EPS">Afiliación EPS</option>
-                  <option value="Afiliación AFP">Afiliación AFP</option>
-                  <option value="Afiliación ARL">Afiliación ARL</option>
+                  <option value="Soporte de afiliaciones a SS">Soporte de afiliaciones a SS</option>
                   <option value="Examen Ocupacional">Examen Ocupacional</option>
                   <option value="Certificación Bancaria">Certificación Bancaria</option>
                   <option value="Otro">Otro</option>
@@ -1790,7 +1792,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               <button onClick={() => setDocModalPreview(null)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
             </div>
             <div className="p-4 bg-slate-50 rounded-lg space-y-2 font-mono text-[11px]">
-              <p><strong>Tipo:</strong> {docModalPreview.tipoDocumento}</p>
+              <p><strong>Tipo:</strong> {normalizarTipoDocumentoExpediente(docModalPreview.tipoDocumento)}</p>
               <p><strong>Fecha de Carga:</strong> {docModalPreview.fechaCarga}</p>
               <p><strong>Usuario Responsable:</strong> {docModalPreview.usuarioCarga}</p>
               <p><strong>Estado:</strong> {docModalPreview.estado}</p>
@@ -1911,7 +1913,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 Está a punto de eliminar el siguiente documento del expediente de <span className="font-bold">{empleado.nombre}</span>:
               </p>
               <div className="bg-white p-3 rounded-md border border-rose-200/80 space-y-1 font-mono text-[11px]">
-                <p><strong className="text-slate-800">Tipo:</strong> <span className="text-[#18235C] font-semibold">{docAEliminar.tipoDocumento}</span></p>
+                <p><strong className="text-slate-800">Tipo:</strong> <span className="text-[#18235C] font-semibold">{normalizarTipoDocumentoExpediente(docAEliminar.tipoDocumento)}</span></p>
                 <p><strong className="text-slate-800">Archivo:</strong> <span className="text-slate-900 break-all">{docAEliminar.nombreArchivo}</span></p>
                 <p><strong className="text-slate-800">Fecha Carga:</strong> <span>{docAEliminar.fechaCarga}</span></p>
                 {docAEliminar.usuarioCarga && (

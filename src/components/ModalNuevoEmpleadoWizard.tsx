@@ -35,6 +35,7 @@ import {
   JORNADAS_LABORALES,
   NIVELES_EDUCATIVOS,
   TIPOS_DOCUMENTOS_EXPEDIENTE,
+  normalizarTipoDocumentoExpediente,
   ESTADOS_CIVILES
 } from '../data/colombiaData';
 import {
@@ -511,7 +512,10 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
   // --- PESTAÑA 10: DOCUMENTOS DEL EXPEDIENTE ---
   const [documentos, setDocumentos] = useState<DocumentoExpedienteEmpleado[]>(() => {
     if (empleadoAEditar) {
-      return empleadoAEditar.documentos || [];
+      return (empleadoAEditar.documentos || []).map(d => ({
+        ...d,
+        tipoDocumento: normalizarTipoDocumentoExpediente(d.tipoDocumento)
+      }));
     }
     return [
       {
@@ -1056,7 +1060,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     if (!nuevoDocNombre.trim()) return;
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
-      tipoDocumento: nuevoDocTipo as any,
+      tipoDocumento: normalizarTipoDocumentoExpediente(nuevoDocTipo) as any,
       nombreArchivo: nuevoDocNombre.trim(),
       fechaCarga: new Date().toISOString().slice(0, 10),
       usuarioCarga: currentUser?.nombre || 'Admin GH',
@@ -3217,7 +3221,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                     <tbody className="divide-y divide-[#8FA7D6]/40">
                       {documentos.map(doc => (
                         <tr key={doc.id} className="hover:bg-slate-50">
-                          <td className="p-2.5 font-bold text-[#18235C]">{doc.tipoDocumento}</td>
+                          <td className="p-2.5 font-bold text-[#18235C]">{normalizarTipoDocumentoExpediente(doc.tipoDocumento)}</td>
                           <td className="p-2.5 font-mono text-[11px] text-[#282829]">{doc.nombreArchivo}</td>
                           <td className="p-2.5 text-[#282829]">{doc.fechaCarga}</td>
                           <td className="p-2.5">

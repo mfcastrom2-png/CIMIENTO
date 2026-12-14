@@ -1478,6 +1478,8 @@ export const NIVELES_EDUCATIVOS = [
   'Doctorado'
 ];
 
+export const TIPO_DOCUMENTO_SOPORTE_AFILIACIONES_SS = 'Soporte de afiliaciones a SS' as const;
+
 export const TIPOS_DOCUMENTOS_EXPEDIENTE = [
   'Documento de Identidad',
   'Hoja de Vida',
@@ -1485,9 +1487,7 @@ export const TIPOS_DOCUMENTOS_EXPEDIENTE = [
   'Otrosí / Modificatorio',
   'Certificado Académico',
   'Certificación Laboral',
-  'Afiliación EPS',
-  'Afiliación AFP',
-  'Afiliación ARL',
+  TIPO_DOCUMENTO_SOPORTE_AFILIACIONES_SS,
   'Examen Ocupacional',
   'Certificación Bancaria',
   'RUT Actualizado',
@@ -1495,6 +1495,30 @@ export const TIPOS_DOCUMENTOS_EXPEDIENTE = [
   'Certificado de Dotación / EPP',
   'Otro Documento'
 ];
+
+export function normalizarTipoDocumentoExpediente(tipoDocumento?: string | null): string {
+  const raw = (tipoDocumento || '').trim();
+  if (!raw) return '';
+  const norm = raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+
+  if (
+    norm === 'afiliacion eps' ||
+    norm === 'afiliacion afp' ||
+    norm === 'afiliacion arl' ||
+    norm === 'afiliacion pension' ||
+    norm === 'afiliacion fondo de pension' ||
+    norm === 'afiliacion fondo de pensiones' ||
+    norm === 'soporte de afiliaciones a ss'
+  ) {
+    return TIPO_DOCUMENTO_SOPORTE_AFILIACIONES_SS;
+  }
+
+  return raw;
+}
 
 export const ESTADOS_CIVILES = [
   'Soltero(a)',
