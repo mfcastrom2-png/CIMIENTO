@@ -129,9 +129,23 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidAccesoDocId(docId);
     }
 
+    function isOnlyAppendingSignedContractDoc() {
+      let oldDocs = ('documentos' in resource.data && resource.data.documentos is list) ? resource.data.documentos : [];
+      let newDocs = ('documentos' in request.resource.data && request.resource.data.documentos is list) ? request.resource.data.documentos : [];
+      return ('vinculacion' in request.resource.data)
+        && request.resource.data.vinculacion.etapaActual == 'contrato_firmado'
+        && ('vinculacion' in resource.data)
+        && resource.data.vinculacion.etapaActual == 'pendiente_firma_contrato'
+        && newDocs.size() == oldDocs.size() + 1
+        && newDocs.hasAll(oldDocs)
+        && newDocs[0] is map
+        && newDocs[0].tipoDocumento == 'Contrato Laboral';
+    }
+
     // 3. Empleados: Confidencialidad salarial y Habeas Data (SEC-A01 & SEC-B03)
     // Administradores y asesores externos (solo lectura) consultan todo; colaboradores leen únicamente su propio expediente;
     // Candidatos en pre-selección pueden consultar y diligenciar su Hoja de Vida Digital institucional.
+    // La modificación, carga y eliminación de archivos en el Repositorio de Documentos es exclusiva de administradores.
     match /empleados/{empleadoId} {
       allow read: if isAdmin()
         || isExternalAdvisor()
@@ -159,6 +173,10 @@ service cloud.firestore {
           !isExternalAdvisor()
           && resource.data.estadoLaboral == 'Pre-selección'
           && request.resource.data.estadoLaboral == 'Pre-selección'
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['documentos'])
+            || isOnlyAppendingSignedContractDoc()
+          )
         );
 
       allow create, delete: if isAdmin();

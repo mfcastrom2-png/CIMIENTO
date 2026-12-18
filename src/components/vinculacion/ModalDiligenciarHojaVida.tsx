@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Empleado,
+  ConfiguracionEmpresa,
   EstudioAcademicoEmpleado,
   ExperienciaLaboralEmpleado,
   NotificacionVinculacion
@@ -24,7 +25,8 @@ import {
   Edit,
   ArrowRight,
   HardHat,
-  Shirt
+  Shirt,
+  Download
 } from 'lucide-react';
 import { uid } from '../../data/initialData';
 import {
@@ -40,9 +42,12 @@ import {
 } from '../../data/colombiaData';
 import { generarTextoNotificacionHojaVidaCompletada } from '../../services/vinculacionService';
 import { normalizarEstudiosEmpleado, obtenerFechaInicioLabores } from '../../utils/fechaLaboralUtils';
+import { descargarFichaLaboralPdfDesdeEmpleado } from '../../utils/fichaLaboralPdfGenerator';
+import { useCompanySyncOptional } from '../../context/SyncContext';
 
 interface ModalDiligenciarHojaVidaProps {
   empleado: Empleado;
+  empresa?: ConfiguracionEmpresa;
   onClose: () => void;
   onGuardarHojaVida: (empleadoActualizado: Empleado) => Promise<void> | void;
   esVistaCandidato?: boolean;
@@ -50,10 +55,13 @@ interface ModalDiligenciarHojaVidaProps {
 
 export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> = ({
   empleado,
+  empresa,
   onClose,
   onGuardarHojaVida,
   esVistaCandidato = false
 }) => {
+  const companySync = useCompanySyncOptional();
+  const empresaEfectiva = empresa || companySync?.empresa;
   // Pestaña activa del formulario o visualización de Hoja de Vida
   const [tabHv, setTabHv] = useState<'personal' | 'residencia' | 'afiliaciones_dotacion' | 'estudios' | 'experiencia' | 'declaracion'>('personal');
 
@@ -84,7 +92,7 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
   );
   const [estadoCivil, setEstadoCivil] = useState(empleado.persona?.estadoCivil || 'Soltero(a)');
   const [nacionalidad, setNacionalidad] = useState(empleado.persona?.nacionalidad || 'Colombiana');
-  const [rhGrupo, setRhGrupo] = useState('O+');
+  const [rhGrupo, setRhGrupo] = useState(empleado.persona?.grupoSanguineo || 'O+');
 
   // Residencia y Contacto
   const [direccion, setDireccion] = useState(
@@ -148,7 +156,49 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
   const [declaraVeracidad, setDeclaraVeracidad] = useState(true);
 
   const [guardando, setGuardando] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+
+  const handleDescargarFichaPdf = async () => {
+    setDescargandoPdf(true);
+    try {
+      await descargarFichaLaboralPdfDesdeEmpleado(
+        empleado,
+        empresaEfectiva,
+        modoEdicion
+          ? {
+              fechaNacimiento,
+              lugarNacimiento,
+              nacionalidad,
+              genero,
+              estadoCivil,
+              grupoSanguineo: rhGrupo,
+              direccion,
+              barrio,
+              departamento,
+              ciudad,
+              celular,
+              correoPersonal,
+              contactoEmergenciaNombre,
+              contactoEmergenciaParentesco,
+              contactoEmergenciaTelefono,
+              eps: epsCandidato,
+              fondoPensiones: fondoPensionesCandidato,
+              fondoCesantias: fondoCesantiasCandidato,
+              tallaCamisa,
+              tallaPantalon,
+              tallaCalzado,
+              estudios,
+              experiencias,
+              autorizaHabeasData: aceptaHabeasData,
+              declaraVeracidad
+            }
+          : undefined
+      );
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
 
   // Agregar nuevo estudio
   const handleAgregarEstudio = () => {
@@ -293,7 +343,8 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
           lugarNacimiento,
           genero,
           estadoCivil,
-          nacionalidad
+          nacionalidad,
+          grupoSanguineo: rhGrupo
         },
         contacto: {
           direccion: direccion.trim(),
@@ -412,6 +463,17 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
                 <span>Modificar Información</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleDescargarFichaPdf}
+              disabled={descargandoPdf}
+              className="px-3 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-amber-500 text-[#18235C] font-extrabold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+              title="Descargar versión PDF de la Ficha Laboral"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{descargandoPdf ? 'Generando...' : 'Ficha Laboral (PDF)'}</span>
+            </button>
 
             <button
               type="button"
@@ -553,6 +615,12 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
                     <span className="text-[10px] text-slate-500 block font-semibold">Estado Civil</span>
                     <span className="font-bold text-slate-800 text-sm">
                       {empleado.persona?.estadoCivil || 'Soltero(a)'}
+                    </span>
+                  </div>
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                    <span className="text-[10px] text-slate-500 block font-semibold">Grupo Sanguíneo y RH</span>
+                    <span className="font-bold text-[#18235C] text-sm font-mono">
+                      {empleado.persona?.grupoSanguineo || 'No registrado'}
                     </span>
                   </div>
                 </div>
@@ -804,6 +872,15 @@ export const ModalDiligenciarHojaVida: React.FC<ModalDiligenciarHojaVidaProps> =
 
             {/* Botones inferiores del modo consulta */}
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleDescargarFichaPdf}
+                disabled={descargandoPdf}
+                className="px-4 py-2 bg-[#18235C] hover:bg-[#1E3A8A] text-white font-bold rounded-xl cursor-pointer transition-colors flex items-center gap-1.5 disabled:opacity-60"
+              >
+                <Download className="w-4 h-4 text-[#F59E0B]" />
+                <span>{descargandoPdf ? 'Generando PDF...' : 'Descargar Ficha Laboral (PDF)'}</span>
+              </button>
               <button
                 type="button"
                 onClick={onClose}

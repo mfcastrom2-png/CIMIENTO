@@ -281,5 +281,15 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(rulesContent).toContain('allow list: if isAdmin();');
       expect(rulesContent).toContain("(request.resource.data.rol == 'empleado' || request.resource.data.email == '')");
     });
+
+    it('Las reglas deben impedir que no administradores modifiquen o eliminen documentos existentes en /empleados/{empleadoId}', () => {
+      expect(rulesContent).toContain('function isOnlyAppendingSignedContractDoc()');
+      expect(rulesContent).toContain("!request.resource.data.diff(resource.data).affectedKeys().hasAny(['documentos'])");
+      expect(rulesContent).toContain('|| isOnlyAppendingSignedContractDoc()');
+      expect(rulesContent).toContain('newDocs.size() == oldDocs.size() + 1');
+      expect(rulesContent).toContain('newDocs.hasAll(oldDocs)');
+      expect(rulesContent).toContain("newDocs[0].tipoDocumento == 'Contrato Laboral'");
+    });
   });
 });
+

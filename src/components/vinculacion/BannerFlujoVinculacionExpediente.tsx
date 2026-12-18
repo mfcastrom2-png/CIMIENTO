@@ -33,6 +33,7 @@ interface BannerFlujoVinculacionExpedienteProps {
   onAbrirDefinirContrato: () => void;
   onAbrirFirmaContrato: () => void;
   onDescargarContratoPdf?: () => void;
+  onDescargarFichaLaboralPdf?: () => void;
   onAbrirNotificaciones: () => void;
   onFinalizarVinculacion: () => void;
   onIrAPestana: (tabId: string) => void;
@@ -46,6 +47,7 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
   onAbrirDefinirContrato,
   onAbrirFirmaContrato,
   onDescargarContratoPdf,
+  onDescargarFichaLaboralPdf,
   onAbrirNotificaciones,
   onFinalizarVinculacion,
   onIrAPestana,
@@ -268,6 +270,18 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                       <FileText className="w-4 h-4 text-[#F59E0B]" />
                       <span>Diligenciar Hoja de Vida</span>
                     </button>
+
+                    {onDescargarFichaLaboralPdf && (
+                      <button
+                        type="button"
+                        onClick={onDescargarFichaLaboralPdf}
+                        className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#18235C] border border-[#18235C]/30 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                        title="Descargar Ficha Laboral de pre-ingreso en PDF"
+                      >
+                        <Download className="w-4 h-4 text-[#18235C]" />
+                        <span>Ficha Laboral (PDF)</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </>
@@ -297,6 +311,18 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     <FileText className="w-4 h-4" />
                     <span>Revisar Hoja de Vida</span>
                   </button>
+
+                  {onDescargarFichaLaboralPdf && (
+                    <button
+                      type="button"
+                      onClick={onDescargarFichaLaboralPdf}
+                      className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-[#18235C] border border-[#18235C]/30 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                      title="Descargar Ficha Laboral completa del candidato en PDF"
+                    >
+                      <Download className="w-4 h-4 text-[#18235C]" />
+                      <span>Ficha Laboral (PDF)</span>
+                    </button>
+                  )}
 
                   {!bloqueadoEscritura && (
                     <button
@@ -459,6 +485,18 @@ export const BannerFlujoVinculacionExpediente: React.FC<BannerFlujoVinculacionEx
                     <FileText className="w-4 h-4 text-[#18235C]" />
                     <span>Ver Hoja de Vida Digital</span>
                   </button>
+
+                  {onDescargarFichaLaboralPdf && (
+                    <button
+                      type="button"
+                      onClick={onDescargarFichaLaboralPdf}
+                      className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-[#18235C] font-bold text-xs flex items-center gap-1.5 border border-amber-300 cursor-pointer shadow-2xs"
+                      title="Descargar Ficha Laboral del colaborador en formato PDF"
+                    >
+                      <Download className="w-4 h-4 text-[#18235C]" />
+                      <span>Ficha Laboral (PDF)</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

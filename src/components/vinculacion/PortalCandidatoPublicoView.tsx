@@ -58,6 +58,7 @@ import {
   guardarHojaVidaCandidatoFB
 } from '../../lib/firebase';
 import { normalizarEstudiosEmpleado } from '../../utils/fechaLaboralUtils';
+import { descargarFichaLaboralPdfDesdeEmpleado } from '../../utils/fichaLaboralPdfGenerator';
 
 interface PortalCandidatoPublicoViewProps {
   empleados: Empleado[];
@@ -254,7 +255,7 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
   );
   const [estadoCivil, setEstadoCivil] = useState(candidato?.persona?.estadoCivil || 'Soltero(a)');
   const [nacionalidad, setNacionalidad] = useState(candidato?.persona?.nacionalidad || 'Colombiana');
-  const [rhGrupo, setRhGrupo] = useState('O+');
+  const [rhGrupo, setRhGrupo] = useState(candidato?.persona?.grupoSanguineo || 'O+');
 
   // Residencia y contacto
   const [direccion, setDireccion] = useState(
@@ -299,8 +300,52 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
 
   // Estados de interfaz
   const [guardando, setGuardando] = useState(false);
+  const [descargandoFichaPdf, setDescargandoFichaPdf] = useState(false);
   const [guardadoExitoso, setGuardadoExitoso] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+
+  const handleDescargarFichaPdf = async () => {
+    if (!candidato) return;
+    setDescargandoFichaPdf(true);
+    try {
+      const usarOverrides = estaEnPreseleccion && !guardadoExitoso;
+      await descargarFichaLaboralPdfDesdeEmpleado(
+        candidato,
+        empresa,
+        usarOverrides
+          ? {
+              fechaNacimiento,
+              lugarNacimiento,
+              nacionalidad,
+              genero,
+              estadoCivil,
+              grupoSanguineo: rhGrupo,
+              direccion,
+              barrio,
+              departamento,
+              ciudad,
+              celular,
+              correoPersonal,
+              contactoEmergenciaNombre,
+              contactoEmergenciaParentesco,
+              contactoEmergenciaTelefono,
+              eps: epsCandidato,
+              fondoPensiones: fondoPensionesCandidato,
+              fondoCesantias: fondoCesantiasCandidato,
+              tallaCamisa,
+              tallaPantalon,
+              tallaCalzado,
+              estudios,
+              experiencias,
+              autorizaHabeasData,
+              declaraVeracidad: declaraBajoJuramento
+            }
+          : undefined
+      );
+    } finally {
+      setDescargandoFichaPdf(false);
+    }
+  };
 
   // Sincronizar estado cuando se carga o cambia el candidato consultado
   useEffect(() => {
@@ -314,7 +359,7 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
       );
       setEstadoCivil(candidato.persona?.estadoCivil || 'Soltero(a)');
       setNacionalidad(candidato.persona?.nacionalidad || 'Colombiana');
-      setRhGrupo('O+');
+      setRhGrupo(candidato.persona?.grupoSanguineo || 'O+');
       setDireccion(
         candidato.contacto?.direccion && candidato.contacto.direccion !== 'Pendiente por candidato'
           ? candidato.contacto.direccion
@@ -524,7 +569,8 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
           lugarNacimiento,
           genero,
           estadoCivil,
-          nacionalidad
+          nacionalidad,
+          grupoSanguineo: rhGrupo
         },
         contacto: {
           ...(candidato.contacto || {}),
@@ -861,7 +907,16 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
               <Sparkles className="w-4 h-4 inline mr-1 text-[#F59E0B]" />
               El equipo de Selección y Contratación revisará su información para formalizar la asignación salarial y remitirle a este mismo correo el <strong>Contrato Individual de Trabajo para su firma digital</strong> (Ley 527 de 1999).
             </div>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleDescargarFichaPdf}
+                disabled={descargandoFichaPdf}
+                className="px-5 py-2.5 bg-[#F59E0B] hover:bg-amber-400 text-[#18235C] font-extrabold rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-md disabled:opacity-60"
+              >
+                <Download className="w-4 h-4" />
+                <span>{descargandoFichaPdf ? 'Generando PDF...' : 'Descargar Ficha Laboral (PDF)'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -905,6 +960,16 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleDescargarFichaPdf}
+                    disabled={descargandoFichaPdf}
+                    className="px-3.5 py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-[#18235C] font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs disabled:opacity-60"
+                    title="Descargar Ficha Laboral oficial en formato PDF"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{descargandoFichaPdf ? 'Generando...' : 'Ficha Laboral (PDF)'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
@@ -1008,6 +1073,12 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
                       <span className="text-[10px] text-slate-400 block font-semibold">Estado Civil</span>
                       <span className="text-white font-bold text-sm">
                         {candidato.persona?.estadoCivil || 'Soltero(a)'}
+                      </span>
+                    </div>
+                    <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
+                      <span className="text-[10px] text-slate-400 block font-semibold">Grupo Sanguíneo y RH</span>
+                      <span className="text-[#F59E0B] font-mono font-bold text-sm">
+                        {candidato.persona?.grupoSanguineo || 'No registrado'}
                       </span>
                     </div>
                   </div>
@@ -1257,16 +1328,28 @@ export const PortalCandidatoPublicoView: React.FC<PortalCandidatoPublicoViewProp
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDocConsultado('');
-                    setDocBusqueda('');
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold self-start sm:self-auto cursor-pointer"
-                >
-                  Consultar otro documento
-                </button>
+                <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleDescargarFichaPdf}
+                    disabled={descargandoFichaPdf}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-amber-400 text-[#18235C] font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                    title="Generar borrador o copia en PDF de la Ficha Laboral con los datos diligenciados"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{descargandoFichaPdf ? 'Generando...' : 'Ficha Laboral (PDF)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocConsultado('');
+                      setDocBusqueda('');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                  >
+                    Consultar otro documento
+                  </button>
+                </div>
               </div>
 
               {/* Barra de pestañas */}

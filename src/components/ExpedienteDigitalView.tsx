@@ -61,6 +61,7 @@ import {
   generarPdfContratoLaboralVectorial,
   construirDatosPdfContratoDesdeEmpleado
 } from '../utils/contratoPdfGenerator';
+import { descargarFichaLaboralPdfDesdeEmpleado } from '../utils/fichaLaboralPdfGenerator';
 import { normalizarCodigoContratoLaboral } from '../services/vinculacionService';
 import {
   obtenerFechaInicioLabores,
@@ -68,6 +69,13 @@ import {
 } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import { normalizarTipoDocumentoExpediente } from '../data/colombiaData';
+import {
+  ESTADOS_DOCUMENTO_EXPEDIENTE,
+  actualizarDocumentoEnExpediente,
+  construirOpcionesTipoDocumentoExpediente,
+  obtenerEstadoDocumentoBadgeClass,
+  puedeAdministrarDocumentosExpediente
+} from '../utils/documentosExpedienteUtils';
 
 interface ExpedienteDigitalViewProps {
   empleado: Empleado;
@@ -116,18 +124,24 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 }) => {
   const esColaborador = esEmpleado || currentUser?.rol === 'empleado';
   const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
-  const esAdmin = !esSoloLectura && Boolean(
-    isSuperAdmin ||
-    currentUser?.rol === 'superadmin' ||
-    currentUser?.rol === 'admin_gh' ||
-    (currentUser as any)?.rol === 'admin'
-  );
+  const esAdmin = puedeAdministrarDocumentosExpediente(currentUser, isSuperAdmin, esSoloLectura);
   const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [docModalPreview, setDocModalPreview] = useState<DocumentoExpedienteEmpleado | null>(null);
   const [modalSubirDoc, setModalSubirDoc] = useState(false);
   const [docAEliminar, setDocAEliminar] = useState<DocumentoExpedienteEmpleado | null>(null);
   const [motivoEliminarDoc, setMotivoEliminarDoc] = useState('Cargado erróneamente al expediente');
   const [eliminandoDoc, setEliminandoDoc] = useState(false);
+  const [docAEditar, setDocAEditar] = useState<DocumentoExpedienteEmpleado | null>(null);
+  const [editDocTipo, setEditDocTipo] = useState<string>('Documento de Identidad');
+  const [editDocNombre, setEditDocNombre] = useState('');
+  const [editDocUrlDrive, setEditDocUrlDrive] = useState('');
+  const [editDocEstado, setEditDocEstado] = useState<DocumentoExpedienteEmpleado['estado']>('Vigente');
+  const [editDocFechaExpedicion, setEditDocFechaExpedicion] = useState('');
+  const [editDocFechaVencimiento, setEditDocFechaVencimiento] = useState('');
+  const [editDocObs, setEditDocObs] = useState('');
+  const [motivoEditarDoc, setMotivoEditarDoc] = useState('Actualización de datos del soporte documental');
+  const [guardandoEdicionDoc, setGuardandoEdicionDoc] = useState(false);
+  const [errorEdicionDoc, setErrorEdicionDoc] = useState<string | null>(null);
   const [mensajeExitoDoc, setMensajeExitoDoc] = useState<string | null>(null);
   const [nuevoDocTipo, setNuevoDocTipo] = useState<any>('Documento de Identidad');
   const [nuevoDocNombre, setNuevoDocNombre] = useState('');
@@ -196,7 +210,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   // Eliminación de Documento Erróneo por parte del Administrador
   const handleConfirmarEliminarDoc = async () => {
-    if (esSoloLectura || !docAEliminar) return;
+    if (!esAdmin || !docAEliminar) return;
     setEliminandoDoc(true);
     try {
       const docsActualizados = (empleado.documentos || []).filter(d => {
@@ -342,6 +356,11 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
     await generarPdfContratoLaboralVectorial(datosContrato, nombreArchivo);
   };
 
+  const handleDescargarFichaLaboralPdf = async () => {
+    const empresaActiva = empresa || companySync?.empresa;
+    await descargarFichaLaboralPdfDesdeEmpleado(empleado, empresaActiva);
+  };
+
   const handleDescargarDocumento = async (
     docOrNombre: DocumentoExpedienteEmpleado | string,
     tipoArg: string = 'Documento'
@@ -421,7 +440,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   const handleSubirDocumento = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (esSoloLectura || !nuevoDocNombre.trim()) return;
+    if (!esAdmin || !nuevoDocNombre.trim()) return;
 
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
@@ -447,6 +466,60 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
     setNuevoDocUrlDrive('');
     setNuevoDocObs('');
     setModalSubirDoc(false);
+  };
+
+  const abrirModalEditarDoc = (doc: DocumentoExpedienteEmpleado) => {
+    if (!esAdmin) return;
+    setDocAEditar(doc);
+    setEditDocTipo(normalizarTipoDocumentoExpediente(doc.tipoDocumento) || 'Otro Documento');
+    setEditDocNombre(doc.nombreArchivo || '');
+    setEditDocUrlDrive(doc.urlArchivo && doc.urlArchivo !== '#' ? doc.urlArchivo : '');
+    setEditDocEstado(doc.estado || 'Vigente');
+    setEditDocFechaExpedicion(doc.fechaExpedicion || '');
+    setEditDocFechaVencimiento(doc.fechaVencimiento || '');
+    setEditDocObs(doc.observaciones || '');
+    setMotivoEditarDoc('Actualización de datos del soporte documental');
+    setErrorEdicionDoc(null);
+  };
+
+  const handleGuardarEdicionDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!esAdmin || !docAEditar) return;
+    setErrorEdicionDoc(null);
+    setGuardandoEdicionDoc(true);
+    try {
+      const { empleadoActualizado, documentoActualizado } = actualizarDocumentoEnExpediente({
+        empleado,
+        documentoOriginal: docAEditar,
+        datos: {
+          tipoDocumento: editDocTipo,
+          nombreArchivo: editDocNombre,
+          urlArchivo: editDocUrlDrive,
+          estado: editDocEstado,
+          fechaExpedicion: editDocFechaExpedicion,
+          fechaVencimiento: editDocFechaVencimiento,
+          observaciones: editDocObs,
+          motivo: motivoEditarDoc
+        },
+        esAdmin,
+        usuarioNombre: currentUser?.nombre || 'Administrador GH',
+        eventId: uid()
+      });
+
+      if (onActualizarEmpleado) {
+        await onActualizarEmpleado(empleadoActualizado);
+      }
+
+      setMensajeExitoDoc(`El documento "${documentoActualizado.nombreArchivo}" fue modificado exitosamente.`);
+      setTimeout(() => setMensajeExitoDoc(null), 5000);
+      setDocAEditar(null);
+      setErrorEdicionDoc(null);
+    } catch (err: any) {
+      console.error('Error al modificar documento del expediente:', err);
+      setErrorEdicionDoc(err?.message || 'No fue posible guardar los cambios del documento.');
+    } finally {
+      setGuardandoEdicionDoc(false);
+    }
   };
 
   const tabs = [
@@ -551,6 +624,16 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
             )}
 
             <button
+              type="button"
+              onClick={handleDescargarFichaLaboralPdf}
+              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#18235C] text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              title="Descargar Ficha Laboral (Pre-ingreso / Hoja de Vida Digital) en PDF"
+            >
+              <Download className="w-4 h-4 text-[#18235C]" />
+              <span>Ficha Laboral (PDF)</span>
+            </button>
+
+            <button
               onClick={() => window.print()}
               className="px-3 py-1.5 rounded-lg border border-[#8FA7D6] bg-white hover:bg-slate-50 text-[#18235C] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               title="Imprimir Expediente Digital"
@@ -569,6 +652,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         onAbrirDefinirContrato={() => setModalDefinirContrato(true)}
         onAbrirFirmaContrato={() => setModalFirmaContrato(true)}
         onDescargarContratoPdf={() => handleDescargarContratoPdfDirecto()}
+        onDescargarFichaLaboralPdf={handleDescargarFichaLaboralPdf}
         onAbrirNotificaciones={() => setModalNotificacionesVinculacion(true)}
         onFinalizarVinculacion={handleFinalizarVinculacion}
         onIrAPestana={(tabId) => setActiveTab(tabId)}
@@ -1476,21 +1560,26 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {esAdmin && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="Como administrador, puede adjuntar y eliminar documentos cargados erróneamente">
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Control de Administrador</span>
+                {esAdmin ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="Como administrador, puede adjuntar, modificar y eliminar documentos del repositorio">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Control de Administrador</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModalSubirDoc(true)}
+                      className="px-3 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Adjuntar Documento</span>
+                    </button>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200" title="La carga, modificación y eliminación de archivos está restringida exclusivamente al Administrador">
+                    <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Solo consulta · Modificación exclusiva de Administrador</span>
                   </span>
-                )}
-                {esAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setModalSubirDoc(true)}
-                    className="px-3 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Adjuntar Documento</span>
-                  </button>
                 )}
               </div>
             </div>
@@ -1552,7 +1641,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                       </td>
                       <td className="py-3 px-3 text-slate-500 font-mono">{doc.fechaCarga}</td>
                       <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${obtenerEstadoDocumentoBadgeClass(doc.estado || 'Vigente')}`}>
                           {doc.estado || 'Vigente'}
                         </span>
                       </td>
@@ -1600,17 +1689,27 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                             <Download className="w-4 h-4" />
                           </button>
                           {esAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDocAEliminar(doc);
-                                setMotivoEliminarDoc('Cargado erróneamente al expediente');
-                              }}
-                              className="p-1 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded cursor-pointer transition-colors"
-                              title="Eliminar documento cargado erróneamente (Exclusivo Administrador)"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => abrirModalEditarDoc(doc)}
+                                className="p-1 text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 rounded cursor-pointer transition-colors"
+                                title="Modificar documento (Exclusivo Administrador)"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocAEliminar(doc);
+                                  setMotivoEliminarDoc('Cargado erróneamente al expediente');
+                                }}
+                                className="p-1 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded cursor-pointer transition-colors"
+                                title="Eliminar documento cargado erróneamente (Exclusivo Administrador)"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -1705,8 +1804,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         )}
       </div>
 
-      {/* Modal Subir Documento */}
-      {modalSubirDoc && (
+      {/* Modal Subir Documento (Exclusivo Administrador) */}
+      {modalSubirDoc && esAdmin && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-md w-full p-5 shadow-xl space-y-4 text-xs">
             <h3 className="font-bold text-base text-[#18235C]">Adjuntar Documento al Expediente</h3>
@@ -1814,22 +1913,37 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               {docModalPreview.observaciones && <p><strong>Observaciones:</strong> {docModalPreview.observaciones}</p>}
             </div>
             <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 pt-3 border-t border-slate-200">
-              <div>
+              <div className="flex items-center gap-2 flex-wrap">
                 {esAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = docModalPreview;
-                      setDocModalPreview(null);
-                      setDocAEliminar(target);
-                      setMotivoEliminarDoc('Cargado erróneamente al expediente');
-                    }}
-                    className="w-full sm:w-auto px-3 py-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                    title="Eliminar este documento cargado erróneamente"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Eliminar Documento</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = docModalPreview;
+                        setDocModalPreview(null);
+                        abrirModalEditarDoc(target);
+                      }}
+                      className="w-full sm:w-auto px-3 py-1.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      title="Modificar este documento (Exclusivo Administrador)"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                      <span>Modificar Documento</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = docModalPreview;
+                        setDocModalPreview(null);
+                        setDocAEliminar(target);
+                        setMotivoEliminarDoc('Cargado erróneamente al expediente');
+                      }}
+                      className="w-full sm:w-auto px-3 py-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      title="Eliminar este documento cargado erróneamente"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar Documento</span>
+                    </button>
+                  </>
                 )}
               </div>
               <div className="flex items-center justify-end gap-2 flex-wrap">
@@ -1883,7 +1997,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       )}
 
       {/* Modal Confirmar Eliminación de Documento Erróneo (Exclusivo Administrador) */}
-      {docAEliminar && (
+      {docAEliminar && esAdmin && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-rose-300 max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs animate-scale-in">
             <div className="flex items-start gap-3 border-b border-rose-100 pb-3">
@@ -1971,10 +2085,174 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         </div>
       )}
 
+      {/* Modal Modificar Documento del Repositorio (Exclusivo Administrador) */}
+      {docAEditar && esAdmin && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-indigo-300 max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs animate-scale-in max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start gap-3 border-b border-indigo-100 pb-3">
+              <div className="p-2.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0">
+                <Edit className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-extrabold text-base text-[#18235C]">
+                  Modificar Documento del Repositorio
+                </h3>
+                <p className="text-slate-500 text-[11px] mt-0.5">
+                  Expediente Digital · Pestaña 11 · Exclusivo Administrador (Auditado en Bitácora)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDocAEditar(null)}
+                disabled={guardandoEdicionDoc}
+                className="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {errorEdicionDoc && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{errorEdicionDoc}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleGuardarEdicionDoc} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Tipo de Documento *</label>
+                  <select
+                    value={editDocTipo}
+                    onChange={e => setEditDocTipo(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  >
+                    {construirOpcionesTipoDocumentoExpediente(docAEditar.tipoDocumento).map(tipo => (
+                      <option key={tipo} value={tipo}>
+                        {tipo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Estado del Documento *</label>
+                  <select
+                    value={editDocEstado}
+                    onChange={e => setEditDocEstado(e.target.value as DocumentoExpedienteEmpleado['estado'])}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  >
+                    {ESTADOS_DOCUMENTO_EXPEDIENTE.map(est => (
+                      <option key={est} value={est}>
+                        {est}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nombre del Archivo / Referencia *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej: Soporte_Afiliaciones_SS_2026.pdf"
+                  value={editDocNombre}
+                  onChange={e => setEditDocNombre(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Fecha de Expedición (Opcional)</label>
+                  <input
+                    type="date"
+                    value={editDocFechaExpedicion}
+                    onChange={e => setEditDocFechaExpedicion(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Fecha de Vencimiento (Opcional)</label>
+                  <input
+                    type="date"
+                    value={editDocFechaVencimiento}
+                    onChange={e => setEditDocFechaVencimiento(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <DriveLinkField
+                label="Enlace al Archivo en Google Drive / Nube"
+                value={editDocUrlDrive}
+                onChange={setEditDocUrlDrive}
+                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                helpText="Actualice el enlace institucional de Google Drive si el archivo fue reemplazado en la nube."
+              />
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Observaciones</label>
+                <textarea
+                  rows={2}
+                  placeholder="Notas adicionales sobre la actualización..."
+                  value={editDocObs}
+                  onChange={e => setEditDocObs(e.target.value)}
+                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Motivo de la Modificación (Auditoría) *</label>
+                <input
+                  type="text"
+                  required
+                  value={motivoEditarDoc}
+                  onChange={e => setMotivoEditarDoc(e.target.value)}
+                  placeholder="Ej: Corrección de enlace Drive / Actualización de vigencia del soporte"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-[11px] text-indigo-900">
+                <strong className="font-bold">Trazabilidad:</strong> Cada modificación quedará registrada automáticamente en la Pestaña 12 (Bitácora Laboral) con los valores anteriores y nuevos.
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setDocAEditar(null)}
+                  disabled={guardandoEdicionDoc}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoEdicionDoc || !editDocNombre.trim() || !motivoEditarDoc.trim()}
+                  className="px-4 py-2 rounded-lg bg-[#18235C] hover:bg-[#101740] disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                >
+                  {guardandoEdicionDoc ? (
+                    <span>Guardando...</span>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Guardar Cambios</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Modales del Flujo de Vinculación y Contratación Laboral */}
       {modalDiligenciarHv && (
         <ModalDiligenciarHojaVida
           empleado={empleado}
+          empresa={empresa || companySync?.empresa}
           onClose={() => setModalDiligenciarHv(false)}
           onGuardarHojaVida={async (empActualizado) => {
             if (onActualizarEmpleado) await onActualizarEmpleado(empActualizado);

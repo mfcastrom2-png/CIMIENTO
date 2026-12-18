@@ -213,6 +213,7 @@ export interface PersonaEmpleado {
   nacionalidad: string;
   genero: string;
   estadoCivil: string;
+  grupoSanguineo?: string;
   fotoUrl?: string;
 }
 
