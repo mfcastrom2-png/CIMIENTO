@@ -494,7 +494,8 @@ export const ModalFirmaContratoLaboral: React.FC<ModalFirmaContratoLaboralProps>
         usuarioCarga: 'Firma Digital Ley 527/1999',
         urlArchivo: '#',
         observaciones: `Suscrito digitalmente por ${empleado.nombre}. Sello SHA-256: ${hash.slice(0, 16)}...`,
-        estado: 'Vigente'
+        estado: 'Vigente',
+        modalidadContrato: 'digital'
       };
 
       const contratoActualizado: any = {

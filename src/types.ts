@@ -511,6 +511,8 @@ export interface DocumentoExpedienteEmpleado {
   urlArchivo: string;
   observaciones?: string;
   estado: 'Vigente' | 'Vencido' | 'Por Renovar';
+  /** Distingue si un Contrato Laboral corresponde al contrato digital del sistema o a un archivo escaneado cargado por enlace. */
+  modalidadContrato?: 'digital' | 'escaneado';
 }
 
 export interface EventoHistorialLaboral {

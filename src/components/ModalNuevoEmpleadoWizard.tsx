@@ -39,6 +39,13 @@ import {
   ESTADOS_CIVILES
 } from '../data/colombiaData';
 import {
+  ModalidadContratoDocumento,
+  esTipoContratoLaboral,
+  existeContratoDigitalEnExpediente,
+  obtenerEtiquetaTipoDocumento,
+  validarDocumentoContratoAntesDeGuardar
+} from '../utils/documentosExpedienteUtils';
+import {
   User,
   MapPin,
   Briefcase,
@@ -536,16 +543,19 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         usuarioCarga: currentUser?.nombre || 'Administrador GH',
         urlArchivo: '#',
         estado: 'Vigente',
-        observaciones: 'Firmado digitalmente con constancia de recepción'
+        observaciones: 'Firmado digitalmente con constancia de recepción',
+        modalidadContrato: 'digital'
       }
     ];
   });
 
   // Nuevo documento temporal
   const [nuevoDocTipo, setNuevoDocTipo] = useState(TIPOS_DOCUMENTOS_EXPEDIENTE[0]);
+  const [nuevoDocModalidadContrato, setNuevoDocModalidadContrato] = useState<ModalidadContratoDocumento | ''>('');
   const [nuevoDocNombre, setNuevoDocNombre] = useState('');
   const [nuevoDocUrlDrive, setNuevoDocUrlDrive] = useState('');
   const [nuevoDocObs, setNuevoDocObs] = useState('');
+  const [errorNuevoDoc, setErrorNuevoDoc] = useState<string | null>(null);
 
   // Creación simultánea de usuario de sistema
   const [crearUsuarioSistema, setCrearUsuarioSistema] = useState(!isEditing);
@@ -1057,21 +1067,38 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
   // Agregar nuevo documento al expediente
   const handleAgregarDocumento = () => {
+    setErrorNuevoDoc(null);
     if (!nuevoDocNombre.trim()) return;
+    const esContrato = esTipoContratoLaboral(nuevoDocTipo);
+    const validacion = validarDocumentoContratoAntesDeGuardar({
+      tipoDocumento: nuevoDocTipo,
+      modalidadContrato: esContrato ? nuevoDocModalidadContrato : undefined,
+      urlArchivo: nuevoDocUrlDrive,
+      documentosExistentes: documentos
+    });
+    if (!validacion.valido) {
+      setErrorNuevoDoc(validacion.error || 'Debe seleccionar la modalidad del contrato.');
+      return;
+    }
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
-      tipoDocumento: normalizarTipoDocumentoExpediente(nuevoDocTipo) as any,
+      tipoDocumento: esContrato ? 'Contrato Laboral' : (normalizarTipoDocumentoExpediente(nuevoDocTipo) as any),
       nombreArchivo: nuevoDocNombre.trim(),
       fechaCarga: new Date().toISOString().slice(0, 10),
       usuarioCarga: currentUser?.nombre || 'Admin GH',
-      urlArchivo: nuevoDocUrlDrive.trim() || '#',
+      urlArchivo: esContrato && nuevoDocModalidadContrato === 'digital' ? '#' : (nuevoDocUrlDrive.trim() || '#'),
       estado: 'Vigente',
-      observaciones: nuevoDocObs.trim() || undefined
+      observaciones: nuevoDocObs.trim() || undefined,
+      ...(esContrato && (nuevoDocModalidadContrato === 'digital' || nuevoDocModalidadContrato === 'escaneado')
+        ? { modalidadContrato: nuevoDocModalidadContrato }
+        : {})
     };
     setDocumentos(prev => [nuevo, ...prev]);
     setNuevoDocNombre('');
     setNuevoDocUrlDrive('');
     setNuevoDocObs('');
+    setNuevoDocModalidadContrato('');
+    setErrorNuevoDoc(null);
   };
 
   // Pantalla de Resumen Exitoso
@@ -3147,12 +3174,24 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
               {/* Formulario para agregar soporte documental */}
               <div className="p-4 bg-slate-50 border border-[#8FA7D6] rounded-xl space-y-3">
                 <span className="font-bold text-xs text-[#18235C]">Adjuntar Nuevo Documento al Expediente:</span>
+                {errorNuevoDoc && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-[11px] font-medium">
+                    {errorNuevoDoc}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-[#18235C] mb-1">Tipo de Documento</label>
                     <select
                       value={nuevoDocTipo}
-                      onChange={e => setNuevoDocTipo(e.target.value)}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setNuevoDocTipo(val);
+                        setErrorNuevoDoc(null);
+                        if (!esTipoContratoLaboral(val)) {
+                          setNuevoDocModalidadContrato('');
+                        }
+                      }}
                       className="w-full px-2.5 py-1.5 bg-white border border-[#8FA7D6] rounded text-xs"
                     >
                       {TIPOS_DOCUMENTOS_EXPEDIENTE.map(td => (
@@ -3182,13 +3221,95 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                   </div>
                 </div>
 
-                <DriveLinkField
-                  label="Enlace a Google Drive del Soporte Documental (Sin costo de hosting)"
-                  value={nuevoDocUrlDrive}
-                  onChange={setNuevoDocUrlDrive}
-                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
-                  helpText="Pegue la URL del archivo almacenado en Google Drive de su organización."
-                />
+                {esTipoContratoLaboral(nuevoDocTipo) && (() => {
+                  const yaExisteDigital = existeContratoDigitalEnExpediente(documentos);
+                  return (
+                    <div className="p-3 rounded-lg border border-indigo-200 bg-indigo-50/50 space-y-2">
+                      <label className="block text-[11px] font-bold text-[#18235C]">
+                        Modalidad del Contrato * (evita duplicidad con el contrato del sistema)
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <label
+                          className={`flex items-start gap-2 p-2 rounded-lg border ${
+                            yaExisteDigital
+                              ? 'bg-slate-100 border-slate-200 opacity-65 cursor-not-allowed'
+                              : nuevoDocModalidadContrato === 'digital'
+                                ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500 cursor-pointer'
+                                : 'bg-white border-slate-300 cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="wizardModalidadContrato"
+                            value="digital"
+                            disabled={yaExisteDigital}
+                            checked={nuevoDocModalidadContrato === 'digital'}
+                            onChange={() => {
+                              setNuevoDocModalidadContrato('digital');
+                              setNuevoDocUrlDrive('');
+                              setErrorNuevoDoc(null);
+                            }}
+                            className="mt-0.5"
+                          />
+                          <div>
+                            <span className="font-bold text-[#18235C] block">Contrato Digital (Sistema)</span>
+                            <span className="text-[10px] text-slate-600">
+                              {yaExisteDigital ? 'Ya existe un contrato digital registrado.' : 'Usa el contrato vigente generado en plataforma.'}
+                            </span>
+                          </div>
+                        </label>
+                        <label
+                          className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer ${
+                            nuevoDocModalidadContrato === 'escaneado'
+                              ? 'bg-sky-50 border-sky-500 ring-1 ring-sky-500'
+                              : 'bg-white border-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="wizardModalidadContrato"
+                            value="escaneado"
+                            checked={nuevoDocModalidadContrato === 'escaneado'}
+                            onChange={() => {
+                              setNuevoDocModalidadContrato('escaneado');
+                              setErrorNuevoDoc(null);
+                            }}
+                            className="mt-0.5"
+                          />
+                          <div>
+                            <span className="font-bold text-sky-900 block">Contrato Escaneado (Enlace Drive)</span>
+                            <span className="text-[10px] text-slate-600">Siempre mostrará el enlace de nube cargado.</span>
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {esTipoContratoLaboral(nuevoDocTipo) && nuevoDocModalidadContrato === 'digital' ? (
+                  <div className="p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-200 text-[11px] text-indigo-900">
+                    No se requiere enlace de Drive: este registro vinculará el contrato digital vigente del aplicativo.
+                  </div>
+                ) : (
+                  <DriveLinkField
+                    label={
+                      esTipoContratoLaboral(nuevoDocTipo) && nuevoDocModalidadContrato === 'escaneado'
+                        ? 'Enlace al Contrato Escaneado en Google Drive *'
+                        : 'Enlace a Google Drive del Soporte Documental (Sin costo de hosting)'
+                    }
+                    value={nuevoDocUrlDrive}
+                    onChange={val => {
+                      setNuevoDocUrlDrive(val);
+                      setErrorNuevoDoc(null);
+                    }}
+                    placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                    helpText={
+                      esTipoContratoLaboral(nuevoDocTipo) && nuevoDocModalidadContrato === 'escaneado'
+                        ? 'Obligatorio para contratos escaneados.'
+                        : 'Pegue la URL del archivo almacenado en Google Drive de su organización.'
+                    }
+                  />
+                )}
 
                 <div className="flex justify-end">
                   <button
@@ -3221,7 +3342,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                     <tbody className="divide-y divide-[#8FA7D6]/40">
                       {documentos.map(doc => (
                         <tr key={doc.id} className="hover:bg-slate-50">
-                          <td className="p-2.5 font-bold text-[#18235C]">{normalizarTipoDocumentoExpediente(doc.tipoDocumento)}</td>
+                          <td className="p-2.5 font-bold text-[#18235C]">{obtenerEtiquetaTipoDocumento(doc)}</td>
                           <td className="p-2.5 font-mono text-[11px] text-[#282829]">{doc.nombreArchivo}</td>
                           <td className="p-2.5 text-[#282829]">{doc.fechaCarga}</td>
                           <td className="p-2.5">

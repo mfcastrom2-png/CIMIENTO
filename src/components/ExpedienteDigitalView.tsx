@@ -71,10 +71,19 @@ import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLectu
 import { normalizarTipoDocumentoExpediente } from '../data/colombiaData';
 import {
   ESTADOS_DOCUMENTO_EXPEDIENTE,
+  ModalidadContratoDocumento,
   actualizarDocumentoEnExpediente,
   construirOpcionesTipoDocumentoExpediente,
+  esContratoDigitalDocumento,
+  esContratoEscaneadoDocumento,
+  esEnlaceNubeReal as esEnlaceNubeRealUtil,
+  esTipoContratoLaboral,
+  existeContratoDigitalEnExpediente,
   obtenerEstadoDocumentoBadgeClass,
-  puedeAdministrarDocumentosExpediente
+  obtenerEtiquetaTipoDocumento,
+  obtenerModalidadContratoDocumento,
+  puedeAdministrarDocumentosExpediente,
+  validarDocumentoContratoAntesDeGuardar
 } from '../utils/documentosExpedienteUtils';
 
 interface ExpedienteDigitalViewProps {
@@ -139,14 +148,17 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const [editDocFechaExpedicion, setEditDocFechaExpedicion] = useState('');
   const [editDocFechaVencimiento, setEditDocFechaVencimiento] = useState('');
   const [editDocObs, setEditDocObs] = useState('');
+  const [editDocModalidadContrato, setEditDocModalidadContrato] = useState<ModalidadContratoDocumento | ''>('');
   const [motivoEditarDoc, setMotivoEditarDoc] = useState('Actualización de datos del soporte documental');
   const [guardandoEdicionDoc, setGuardandoEdicionDoc] = useState(false);
   const [errorEdicionDoc, setErrorEdicionDoc] = useState<string | null>(null);
   const [mensajeExitoDoc, setMensajeExitoDoc] = useState<string | null>(null);
   const [nuevoDocTipo, setNuevoDocTipo] = useState<any>('Documento de Identidad');
+  const [nuevoDocModalidadContrato, setNuevoDocModalidadContrato] = useState<ModalidadContratoDocumento | ''>('');
   const [nuevoDocNombre, setNuevoDocNombre] = useState('');
   const [nuevoDocUrlDrive, setNuevoDocUrlDrive] = useState('');
   const [nuevoDocObs, setNuevoDocObs] = useState('');
+  const [errorSubirDoc, setErrorSubirDoc] = useState<string | null>(null);
 
   // Respaldo dinámico desde SyncContext para garantizar sincronización total de estructura
   const companySync = useCompanySyncOptional();
@@ -336,7 +348,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const cargoNombre = cargosEfectivos.find(c => c.id === empleado.cargoId)?.nombre || empleado.laboral?.cargoNombre || 'Cargo no definido';
   const areaNombre = areasEfectivas.find(a => a.id === empleado.areaId)?.nombre || empleado.laboral?.areaNombre || 'Operaciones';
 
-  const esEnlaceNubeReal = (url?: string) => Boolean(url && url !== '#' && /^https?:\/\//i.test(url));
+  const esEnlaceNubeReal = esEnlaceNubeRealUtil;
 
   const handleDescargarContratoPdfDirecto = async (firmaOverride?: string | null) => {
     const empresaActiva = empresa || companySync?.empresa;
@@ -371,12 +383,15 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       typeof docOrNombre === 'string' ? tipoArg : docOrNombre.tipoDocumento
     );
 
-    // Si es un Contrato Laboral del expediente, generar el PDF vectorial legal completo (25 cláusulas + ficha + firma + QR)
-    const esContratoLaboral =
-      tipo === 'Contrato Laboral' ||
-      (nombreArchivo.toLowerCase().includes('contrato') && !esEnlaceNubeReal(docObj?.urlArchivo));
+    // Solo generar el PDF vectorial legal del sistema cuando corresponda a un Contrato Laboral Digital.
+    // Si es un Contrato Escaneado o posee un enlace real de Drive/nube, SIEMPRE abrir el enlace cargado.
+    const esContratoEscaneado = docObj ? esContratoEscaneadoDocumento(docObj) : false;
+    const tieneEnlaceReal = esEnlaceNubeReal(docObj?.urlArchivo);
+    const esContratoDigital = docObj
+      ? esContratoDigitalDocumento(docObj)
+      : esTipoContratoLaboral(tipo);
 
-    if (esContratoLaboral) {
+    if (!esContratoEscaneado && !tieneEnlaceReal && (esContratoDigital || nombreArchivo.toLowerCase().includes('contrato'))) {
       await handleDescargarContratoPdfDirecto(docObj?.urlArchivo);
       return;
     }
@@ -440,17 +455,43 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
   const handleSubirDocumento = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!esAdmin || !nuevoDocNombre.trim()) return;
+    if (!esAdmin) return;
+    setErrorSubirDoc(null);
+
+    if (!nuevoDocNombre.trim()) {
+      setErrorSubirDoc('El nombre del archivo o referencia es obligatorio.');
+      return;
+    }
+
+    const esContrato = esTipoContratoLaboral(nuevoDocTipo);
+    const validacion = validarDocumentoContratoAntesDeGuardar({
+      tipoDocumento: nuevoDocTipo,
+      modalidadContrato: esContrato ? nuevoDocModalidadContrato : undefined,
+      urlArchivo: nuevoDocUrlDrive,
+      documentosExistentes: empleado.documentos || []
+    });
+
+    if (!validacion.valido) {
+      setErrorSubirDoc(validacion.error || 'Debe seleccionar la modalidad del contrato antes de guardar.');
+      return;
+    }
+
+    const urlFinal = esContrato && nuevoDocModalidadContrato === 'digital'
+      ? '#'
+      : nuevoDocUrlDrive.trim() || '#';
 
     const nuevo: DocumentoExpedienteEmpleado = {
       id: uid(),
-      tipoDocumento: normalizarTipoDocumentoExpediente(nuevoDocTipo),
+      tipoDocumento: esContrato ? 'Contrato Laboral' : normalizarTipoDocumentoExpediente(nuevoDocTipo),
       nombreArchivo: nuevoDocNombre.trim(),
       fechaCarga: new Date().toISOString().slice(0, 10),
       usuarioCarga: currentUser?.nombre || 'Administrador GH',
-      urlArchivo: nuevoDocUrlDrive.trim() || '#',
+      urlArchivo: urlFinal,
       estado: 'Vigente',
-      observaciones: nuevoDocObs.trim() || undefined
+      observaciones: nuevoDocObs.trim() || undefined,
+      ...(esContrato && (nuevoDocModalidadContrato === 'digital' || nuevoDocModalidadContrato === 'escaneado')
+        ? { modalidadContrato: nuevoDocModalidadContrato }
+        : {})
     };
 
     const docsActualizados = [nuevo, ...(empleado.documentos || [])];
@@ -462,16 +503,22 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
     if (onActualizarEmpleado) {
       await onActualizarEmpleado(empleadoActualizado);
     }
+    setMensajeExitoDoc(`El documento "${nuevo.nombreArchivo}" (${obtenerEtiquetaTipoDocumento(nuevo)}) fue adjuntado exitosamente.`);
+    setTimeout(() => setMensajeExitoDoc(null), 5000);
     setNuevoDocNombre('');
     setNuevoDocUrlDrive('');
     setNuevoDocObs('');
+    setNuevoDocModalidadContrato('');
+    setErrorSubirDoc(null);
     setModalSubirDoc(false);
   };
 
   const abrirModalEditarDoc = (doc: DocumentoExpedienteEmpleado) => {
     if (!esAdmin) return;
+    const esContrato = esTipoContratoLaboral(doc.tipoDocumento);
     setDocAEditar(doc);
-    setEditDocTipo(normalizarTipoDocumentoExpediente(doc.tipoDocumento) || 'Otro Documento');
+    setEditDocTipo(esContrato ? 'Contrato Laboral' : (normalizarTipoDocumentoExpediente(doc.tipoDocumento) || 'Otro Documento'));
+    setEditDocModalidadContrato(obtenerModalidadContratoDocumento(doc) || '');
     setEditDocNombre(doc.nombreArchivo || '');
     setEditDocUrlDrive(doc.urlArchivo && doc.urlArchivo !== '#' ? doc.urlArchivo : '');
     setEditDocEstado(doc.estado || 'Vigente');
@@ -493,6 +540,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
         documentoOriginal: docAEditar,
         datos: {
           tipoDocumento: editDocTipo,
+          modalidadContrato: esTipoContratoLaboral(editDocTipo) ? editDocModalidadContrato : undefined,
           nombreArchivo: editDocNombre,
           urlArchivo: editDocUrlDrive,
           estado: editDocEstado,
@@ -1613,28 +1661,48 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(empleado.documentos || []).map((doc, idx) => (
+                  {(empleado.documentos || []).map((doc, idx) => {
+                    const esContratoDigital = esContratoDigitalDocumento(doc);
+                    const esContratoEscaneado = esContratoEscaneadoDocumento(doc);
+                    const tieneDrive = esEnlaceNubeReal(doc.urlArchivo);
+                    return (
                     <tr key={doc.id || idx} className="hover:bg-slate-50/60">
-                      <td className="py-3 px-3 font-bold text-[#18235C]">{normalizarTipoDocumentoExpediente(doc.tipoDocumento)}</td>
+                      <td className="py-3 px-3 font-bold text-[#18235C]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{esContratoDigital || esContratoEscaneado ? 'Contrato Laboral' : normalizarTipoDocumentoExpediente(doc.tipoDocumento)}</span>
+                          {esContratoDigital && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Digital
+                            </span>
+                          )}
+                          {esContratoEscaneado && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                              Escaneado
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-3 px-3 text-slate-700 font-mono text-[11px]">{doc.nombreArchivo}</td>
                       <td className="py-3 px-3">
-                        {esEnlaceNubeReal(doc.urlArchivo) ? (
+                        {tieneDrive && !esContratoDigital ? (
                           <a
                             href={formatDriveViewUrl(doc.urlArchivo)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors"
-                            title="Abrir documento en Google Drive"
+                            title={esContratoEscaneado ? 'Abrir contrato escaneado en Google Drive' : 'Abrir documento en Google Drive'}
                           >
                             <HardDrive className="w-3 h-3 text-emerald-600" />
-                            <span>Abrir en Drive</span>
+                            <span>{esContratoEscaneado ? 'Ver Contrato Escaneado' : 'Abrir en Drive'}</span>
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
-                        ) : doc.tipoDocumento === 'Contrato Laboral' ? (
+                        ) : esContratoDigital ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                             <FileText className="w-3 h-3" />
                             <span>Contrato Digital (PDF)</span>
                           </span>
+                        ) : esContratoEscaneado ? (
+                          <span className="text-amber-700 text-[10px] font-semibold">Sin enlace válido</span>
                         ) : (
                           <span className="text-slate-400 text-[10px] italic">Sin enlace en nube</span>
                         )}
@@ -1647,13 +1715,13 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                       </td>
                       <td className="py-3 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {esEnlaceNubeReal(doc.urlArchivo) && (
+                          {tieneDrive && !esContratoDigital && (
                             <a
                               href={formatDriveViewUrl(doc.urlArchivo)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="p-1 text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                              title="Abrir en Google Drive"
+                              title={esContratoEscaneado ? 'Abrir contrato escaneado en Google Drive' : 'Abrir en Google Drive'}
                             >
                               <ExternalLink className="w-4 h-4" />
                             </a>
@@ -1661,7 +1729,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (doc.tipoDocumento === 'Contrato Laboral') {
+                              if (esContratoDigital) {
                                 setModalFirmaContrato(true);
                               } else {
                                 setDocModalPreview(doc);
@@ -1669,9 +1737,11 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                             }}
                             className="p-1 text-[#18235C] hover:bg-slate-100 rounded cursor-pointer"
                             title={
-                              doc.tipoDocumento === 'Contrato Laboral'
-                                ? 'Ver e imprimir contrato laboral completo (25 cláusulas)'
-                                : 'Visualizar ficha de radicación'
+                              esContratoDigital
+                                ? 'Ver e imprimir contrato laboral digital (25 cláusulas)'
+                                : esContratoEscaneado
+                                  ? 'Visualizar ficha y enlace del contrato escaneado'
+                                  : 'Visualizar ficha de radicación'
                             }
                           >
                             <Eye className="w-4 h-4" />
@@ -1681,9 +1751,11 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                             onClick={() => handleDescargarDocumento(doc)}
                             className="p-1 text-[#18235C] hover:bg-slate-100 rounded cursor-pointer"
                             title={
-                              doc.tipoDocumento === 'Contrato Laboral'
-                                ? 'Descargar Contrato Laboral Completo en PDF'
-                                : 'Descargar constancia documental'
+                              esContratoDigital
+                                ? 'Descargar Contrato Laboral Digital (PDF)'
+                                : esContratoEscaneado && tieneDrive
+                                  ? 'Abrir Contrato Escaneado en Drive'
+                                  : 'Descargar constancia documental'
                             }
                           >
                             <Download className="w-4 h-4" />
@@ -1714,7 +1786,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {(empleado.documentos || []).length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-500">
@@ -1805,16 +1878,32 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
       </div>
 
       {/* Modal Subir Documento (Exclusivo Administrador) */}
-      {modalSubirDoc && esAdmin && (
+      {modalSubirDoc && esAdmin && (() => {
+        const esContratoNuevo = esTipoContratoLaboral(nuevoDocTipo);
+        const yaExisteContratoDigital = existeContratoDigitalEnExpediente(empleado.documentos || []);
+        return (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-md w-full p-5 shadow-xl space-y-4 text-xs">
+          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-md w-full p-5 shadow-xl space-y-4 text-xs max-h-[90vh] overflow-y-auto">
             <h3 className="font-bold text-base text-[#18235C]">Adjuntar Documento al Expediente</h3>
+            {errorSubirDoc && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-[11px] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <span>{errorSubirDoc}</span>
+              </div>
+            )}
             <form onSubmit={handleSubirDocumento} className="space-y-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Tipo de Documento *</label>
                 <select
                   value={nuevoDocTipo}
-                  onChange={e => setNuevoDocTipo(e.target.value as any)}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setNuevoDocTipo(val as any);
+                    setErrorSubirDoc(null);
+                    if (!esTipoContratoLaboral(val)) {
+                      setNuevoDocModalidadContrato('');
+                    }
+                  }}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
                 >
                   <option value="Documento de Identidad">Documento de Identidad</option>
@@ -1830,12 +1919,82 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 </select>
               </div>
 
+              {esContratoNuevo && (
+                <div className="p-3 rounded-lg border border-indigo-200 bg-indigo-50/50 space-y-2">
+                  <label className="block font-bold text-[#18235C]">
+                    Modalidad del Contrato *
+                  </label>
+                  <p className="text-[11px] text-slate-600">
+                    Para evitar duplicidades, indique si desea vincular el contrato digital generado por el sistema o cargar un contrato físico escaneado.
+                  </p>
+                  <div className="grid grid-cols-1 gap-2">
+                    <label
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-colors ${
+                        yaExisteContratoDigital
+                          ? 'bg-slate-100 border-slate-200 opacity-65 cursor-not-allowed'
+                          : nuevoDocModalidadContrato === 'digital'
+                            ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500 cursor-pointer'
+                            : 'bg-white border-slate-300 hover:border-indigo-300 cursor-pointer'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="nuevoDocModalidadContrato"
+                        value="digital"
+                        disabled={yaExisteContratoDigital}
+                        checked={nuevoDocModalidadContrato === 'digital'}
+                        onChange={() => {
+                          setNuevoDocModalidadContrato('digital');
+                          setNuevoDocUrlDrive('');
+                          setErrorSubirDoc(null);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <div>
+                        <span className="font-bold text-[#18235C] block">Contrato Digital (Plataforma)</span>
+                        <span className="text-[10px] text-slate-600">
+                          {yaExisteContratoDigital
+                            ? 'Ya existe un Contrato Digital en este expediente. Use "Contrato Escaneado" o edite el registro existente.'
+                            : 'Muestra el contrato vigente generado y firmado digitalmente en el aplicativo (25 cláusulas + QR).'}
+                        </span>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        nuevoDocModalidadContrato === 'escaneado'
+                          ? 'bg-sky-50 border-sky-500 ring-1 ring-sky-500'
+                          : 'bg-white border-slate-300 hover:border-sky-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="nuevoDocModalidadContrato"
+                        value="escaneado"
+                        checked={nuevoDocModalidadContrato === 'escaneado'}
+                        onChange={() => {
+                          setNuevoDocModalidadContrato('escaneado');
+                          setErrorSubirDoc(null);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <div>
+                        <span className="font-bold text-sky-900 block">Contrato Escaneado (Enlace Drive)</span>
+                        <span className="text-[10px] text-slate-600">
+                          Siempre abrirá y mostrará el enlace cargado en la nube, sin reemplazarlo por el contrato digital del sistema.
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Nombre del Archivo / Referencia *</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ej: Contrato_Laboral_2026.pdf"
+                  placeholder={esContratoNuevo && nuevoDocModalidadContrato === 'escaneado' ? 'Ej: Contrato_Firmado_Escaneado_2026.pdf' : 'Ej: Contrato_Laboral_2026.pdf'}
                   value={nuevoDocNombre}
                   onChange={e => setNuevoDocNombre(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
@@ -1843,13 +2002,30 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               </div>
 
               {/* Enlace de Google Drive */}
-              <DriveLinkField
-                label="Enlace al Archivo en Google Drive / Nube (Recomendado)"
-                value={nuevoDocUrlDrive}
-                onChange={setNuevoDocUrlDrive}
-                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
-                helpText="Pega el enlace de Google Drive institucional. Esto evita costos de almacenamiento de archivos en el aplicativo."
-              />
+              {esContratoNuevo && nuevoDocModalidadContrato === 'digital' ? (
+                <div className="p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-200 text-[11px] text-indigo-900">
+                  No se requiere enlace externo: al consultar este documento se abrirá directamente el contrato digital vigente del aplicativo.
+                </div>
+              ) : (
+                <DriveLinkField
+                  label={
+                    esContratoNuevo && nuevoDocModalidadContrato === 'escaneado'
+                      ? 'Enlace al Contrato Escaneado en Google Drive / Nube *'
+                      : 'Enlace al Archivo en Google Drive / Nube (Recomendado)'
+                  }
+                  value={nuevoDocUrlDrive}
+                  onChange={val => {
+                    setNuevoDocUrlDrive(val);
+                    setErrorSubirDoc(null);
+                  }}
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                  helpText={
+                    esContratoNuevo && nuevoDocModalidadContrato === 'escaneado'
+                      ? 'Obligatorio para contratos escaneados. El sistema abrirá exclusivamente este enlace.'
+                      : 'Pega el enlace de Google Drive institucional. Esto evita costos de almacenamiento de archivos en el aplicativo.'
+                  }
+                />
+              )}
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Observaciones</label>
@@ -1865,14 +2041,17 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setModalSubirDoc(false)}
-                  className="px-3 py-1.5 rounded border border-slate-300 text-slate-700"
+                  onClick={() => {
+                    setModalSubirDoc(false);
+                    setErrorSubirDoc(null);
+                  }}
+                  className="px-3 py-1.5 rounded border border-slate-300 text-slate-700 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded bg-[#18235C] hover:bg-[#101740] text-white font-bold"
+                  className="px-4 py-1.5 rounded bg-[#18235C] hover:bg-[#101740] text-white font-bold cursor-pointer"
                 >
                   Guardar Documento
                 </button>
@@ -1880,7 +2059,8 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Modal Preview Documento */}
       {docModalPreview && (
@@ -1891,11 +2071,11 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
               <button onClick={() => setDocModalPreview(null)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
             </div>
             <div className="p-4 bg-slate-50 rounded-lg space-y-2 font-mono text-[11px]">
-              <p><strong>Tipo:</strong> {normalizarTipoDocumentoExpediente(docModalPreview.tipoDocumento)}</p>
+              <p><strong>Tipo:</strong> {obtenerEtiquetaTipoDocumento(docModalPreview)}</p>
               <p><strong>Fecha de Carga:</strong> {docModalPreview.fechaCarga}</p>
               <p><strong>Usuario Responsable:</strong> {docModalPreview.usuarioCarga}</p>
               <p><strong>Estado:</strong> {docModalPreview.estado}</p>
-              {esEnlaceNubeReal(docModalPreview.urlArchivo) && (
+              {esEnlaceNubeReal(docModalPreview.urlArchivo) && !esContratoDigitalDocumento(docModalPreview) && (
                 <p className="flex items-center gap-1.5 pt-1">
                   <strong>Enlace Nube:</strong>
                   <a
@@ -1954,7 +2134,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 >
                   Cerrar
                 </button>
-                {docModalPreview.tipoDocumento === 'Contrato Laboral' && (
+                {esContratoDigitalDocumento(docModalPreview) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1967,7 +2147,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                     <span>Ver Contrato Completo</span>
                   </button>
                 )}
-                {esEnlaceNubeReal(docModalPreview.urlArchivo) && (
+                {esEnlaceNubeReal(docModalPreview.urlArchivo) && !esContratoDigitalDocumento(docModalPreview) && (
                   <a
                     href={formatDriveViewUrl(docModalPreview.urlArchivo)}
                     target="_blank"
@@ -1975,7 +2155,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                     className="px-3.5 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Abrir en Drive</span>
+                    <span>{esContratoEscaneadoDocumento(docModalPreview) ? 'Abrir Contrato Escaneado' : 'Abrir en Drive'}</span>
                   </a>
                 )}
                 <button
@@ -1985,9 +2165,11 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>
-                    {docModalPreview.tipoDocumento === 'Contrato Laboral'
+                    {esContratoDigitalDocumento(docModalPreview)
                       ? 'Descargar Contrato (PDF)'
-                      : 'Descargar Ficha'}
+                      : esContratoEscaneadoDocumento(docModalPreview) && esEnlaceNubeReal(docModalPreview.urlArchivo)
+                        ? 'Descargar / Ver Archivo'
+                        : 'Descargar Ficha'}
                   </span>
                 </button>
               </div>
@@ -2027,7 +2209,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 Está a punto de eliminar el siguiente documento del expediente de <span className="font-bold">{empleado.nombre}</span>:
               </p>
               <div className="bg-white p-3 rounded-md border border-rose-200/80 space-y-1 font-mono text-[11px]">
-                <p><strong className="text-slate-800">Tipo:</strong> <span className="text-[#18235C] font-semibold">{normalizarTipoDocumentoExpediente(docAEliminar.tipoDocumento)}</span></p>
+                <p><strong className="text-slate-800">Tipo:</strong> <span className="text-[#18235C] font-semibold">{obtenerEtiquetaTipoDocumento(docAEliminar)}</span></p>
                 <p><strong className="text-slate-800">Archivo:</strong> <span className="text-slate-900 break-all">{docAEliminar.nombreArchivo}</span></p>
                 <p><strong className="text-slate-800">Fecha Carga:</strong> <span>{docAEliminar.fechaCarga}</span></p>
                 {docAEliminar.usuarioCarga && (
@@ -2124,7 +2306,14 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                   <label className="block font-bold text-slate-700 mb-1">Tipo de Documento *</label>
                   <select
                     value={editDocTipo}
-                    onChange={e => setEditDocTipo(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setEditDocTipo(val);
+                      setErrorEdicionDoc(null);
+                      if (!esTipoContratoLaboral(val)) {
+                        setEditDocModalidadContrato('');
+                      }
+                    }}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   >
                     {construirOpcionesTipoDocumentoExpediente(docAEditar.tipoDocumento).map(tipo => (
@@ -2150,6 +2339,72 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                   </select>
                 </div>
               </div>
+
+              {esTipoContratoLaboral(editDocTipo) && (() => {
+                const otroDigitalExiste = existeContratoDigitalEnExpediente(empleado.documentos || [], docAEditar);
+                return (
+                  <div className="p-3 rounded-lg border border-indigo-200 bg-indigo-50/50 space-y-2">
+                    <label className="block font-bold text-[#18235C]">
+                      Modalidad del Contrato *
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label
+                        className={`flex items-start gap-2 p-2.5 rounded-lg border transition-colors ${
+                          otroDigitalExiste
+                            ? 'bg-slate-100 border-slate-200 opacity-65 cursor-not-allowed'
+                            : editDocModalidadContrato === 'digital'
+                              ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500 cursor-pointer'
+                              : 'bg-white border-slate-300 hover:border-indigo-300 cursor-pointer'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="editDocModalidadContrato"
+                          value="digital"
+                          disabled={otroDigitalExiste}
+                          checked={editDocModalidadContrato === 'digital'}
+                          onChange={() => {
+                            setEditDocModalidadContrato('digital');
+                            setEditDocUrlDrive('');
+                            setErrorEdicionDoc(null);
+                          }}
+                          className="mt-0.5"
+                        />
+                        <div>
+                          <span className="font-bold text-[#18235C] block">Contrato Digital</span>
+                          <span className="text-[10px] text-slate-600">
+                            {otroDigitalExiste ? 'Ya existe otro contrato digital.' : 'Contrato vigente del sistema.'}
+                          </span>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                          editDocModalidadContrato === 'escaneado'
+                            ? 'bg-sky-50 border-sky-500 ring-1 ring-sky-500'
+                            : 'bg-white border-slate-300 hover:border-sky-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="editDocModalidadContrato"
+                          value="escaneado"
+                          checked={editDocModalidadContrato === 'escaneado'}
+                          onChange={() => {
+                            setEditDocModalidadContrato('escaneado');
+                            setErrorEdicionDoc(null);
+                          }}
+                          className="mt-0.5"
+                        />
+                        <div>
+                          <span className="font-bold text-sky-900 block">Contrato Escaneado</span>
+                          <span className="text-[10px] text-slate-600">Abre exclusivamente el enlace Drive.</span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Nombre del Archivo / Referencia *</label>
@@ -2184,13 +2439,30 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 </div>
               </div>
 
-              <DriveLinkField
-                label="Enlace al Archivo en Google Drive / Nube"
-                value={editDocUrlDrive}
-                onChange={setEditDocUrlDrive}
-                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
-                helpText="Actualice el enlace institucional de Google Drive si el archivo fue reemplazado en la nube."
-              />
+              {esTipoContratoLaboral(editDocTipo) && editDocModalidadContrato === 'digital' ? (
+                <div className="p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-200 text-[11px] text-indigo-900">
+                  No se requiere enlace externo: este registro apunta al contrato digital vigente del aplicativo.
+                </div>
+              ) : (
+                <DriveLinkField
+                  label={
+                    esTipoContratoLaboral(editDocTipo) && editDocModalidadContrato === 'escaneado'
+                      ? 'Enlace al Contrato Escaneado en Google Drive / Nube *'
+                      : 'Enlace al Archivo en Google Drive / Nube'
+                  }
+                  value={editDocUrlDrive}
+                  onChange={val => {
+                    setEditDocUrlDrive(val);
+                    setErrorEdicionDoc(null);
+                  }}
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                  helpText={
+                    esTipoContratoLaboral(editDocTipo) && editDocModalidadContrato === 'escaneado'
+                      ? 'Obligatorio para contratos escaneados. Al abrir o descargar se mostrará este enlace.'
+                      : 'Actualice el enlace institucional de Google Drive si el archivo fue reemplazado en la nube.'
+                  }
+                />
+              )}
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Observaciones</label>
