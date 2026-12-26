@@ -642,8 +642,8 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
       {/* Encabezado Principal */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#8FA7D6]">
         <div>
-          <h1 className="font-extrabold text-3xl text-[#18235C] tracking-tight flex items-center gap-2.5">
-            <Users className="w-8 h-8 text-[#18235C]" />
+          <h1 className="font-extrabold text-2xl sm:text-3xl text-[#18235C] tracking-tight flex items-center gap-2 sm:gap-2.5">
+            <Users className="w-6 h-6 sm:w-8 sm:h-8 text-[#18235C] shrink-0" />
             <span>Gestión de Empleados</span>
           </h1>
           <p className="text-xs text-[#282829] mt-1 max-w-2xl">

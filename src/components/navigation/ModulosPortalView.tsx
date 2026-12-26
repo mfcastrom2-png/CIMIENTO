@@ -139,10 +139,10 @@ export function ModulosPortalView({
   }, [categories]);
 
   return (
-    <div id="modulos-portal-container" className="w-full min-h-screen bg-[#F8FAFC] py-6 sm:py-8 px-3 sm:px-6 lg:px-8 font-sans">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div id="modulos-portal-container" className="w-full bg-[#F8FAFC] py-3 sm:py-6 px-1 sm:px-4 lg:px-6 rounded-2xl font-sans">
+      <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6">
         {/* Encabezado Corporativo del Portal */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#8FA7D6]/30 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-[#8FA7D6]/30 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-3 py-1 rounded-full bg-[#18235C]/10 text-[#18235C] font-extrabold text-xs border border-[#18235C]/15 flex items-center gap-1.5">

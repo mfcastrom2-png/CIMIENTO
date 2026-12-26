@@ -381,7 +381,7 @@ function AppLayout() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <span className="lg:hidden text-xs font-bold text-white truncate max-w-[130px] sm:max-w-[200px]">
+            <span className="lg:hidden text-xs font-bold text-white truncate max-w-[110px] sm:max-w-[200px]">
               {empresa?.nombreComercial || 'B GROUP GH'}
             </span>
 
@@ -525,7 +525,7 @@ function AppLayout() {
             ) : null}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
             {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('auditoria')) && (
               <button
                 onClick={() => navigate('/auditoria')}
@@ -636,17 +636,17 @@ function AppLayout() {
         </header>
 
         {cloudError && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between text-xs text-amber-900 shrink-0">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
+          <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 shrink-0">
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+              <span className="break-words">
                 <strong>Modo sin conexión:</strong> {cloudError}. Operando con datos locales.
               </span>
             </div>
             <button
               onClick={() => recargarDatosBajoDemanda()}
               disabled={cargandoNube}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg shadow-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="self-start sm:self-auto px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg shadow-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${cargandoNube ? 'animate-spin' : ''}`} />
               <span>Reintentar</span>
@@ -669,7 +669,7 @@ function AppLayout() {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 pb-20 lg:pb-8 bg-[#FFFFFF] min-w-0">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8 bg-[#FFFFFF] min-w-0">
           <div className="max-w-7xl mx-auto min-w-0">
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -1387,81 +1387,83 @@ function AppLayout() {
         </main>
       </div>
 
-      {/* Barra de navegación inferior para dispositivos móviles (compacta, ≤15% sticky cap junto con header) */}
+      {/* Barra de navegación inferior para dispositivos móviles (compacta, con soporte safe-area sin comprimir botones) */}
       <nav
         aria-label="Navegación rápida móvil"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white/95 backdrop-blur-md border-t border-[#8FA7D6]/30 flex items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(24,35,92,0.08)] print:hidden"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#8FA7D6]/30 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(24,35,92,0.08)] print:hidden"
       >
-        <button
-          type="button"
-          onClick={() => navigate('/dashboard')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-            currentPath === 'dashboard' || currentPath === 'portal'
-              ? 'text-[#18235C]'
-              : 'text-slate-500'
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          <span>Inicio</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/solicitudes')}
-          className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-            currentPath === 'solicitudes' ? 'text-[#18235C]' : 'text-slate-500'
-          }`}
-        >
-          <div className="relative">
-            <ClipboardList className="w-5 h-5" />
-            {pendientesCount > 0 && (
-              <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
-                {pendientesCount > 9 ? '9+' : pendientesCount}
-              </span>
-            )}
-          </div>
-          <span>Solicitudes</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/vacaciones')}
-          className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-            currentPath === 'vacaciones' ? 'text-[#18235C]' : 'text-slate-500'
-          }`}
-        >
-          <Palmtree className="w-5 h-5" />
-          <span>Vacaciones</span>
-        </button>
-        {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('nomina')) ? (
+        <div className="flex h-14 items-stretch justify-around px-1">
           <button
             type="button"
-            onClick={() => navigate('/nomina')}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-              currentPath === 'nomina' ? 'text-[#18235C]' : 'text-slate-500'
+            onClick={() => navigate('/dashboard')}
+            className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+              currentPath === 'dashboard' || currentPath === 'portal'
+                ? 'text-[#18235C]'
+                : 'text-slate-500'
             }`}
           >
-            <Receipt className="w-5 h-5" />
-            <span>Nómina</span>
+            <Home className="w-5 h-5 shrink-0" />
+            <span className="truncate max-w-full px-0.5">Inicio</span>
           </button>
-        ) : (
           <button
             type="button"
-            onClick={() => navigate('/empleados')}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-              currentPath === 'empleados' ? 'text-[#18235C]' : 'text-slate-500'
+            onClick={() => navigate('/solicitudes')}
+            className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+              currentPath === 'solicitudes' ? 'text-[#18235C]' : 'text-slate-500'
             }`}
           >
-            <User className="w-5 h-5" />
-            <span>Mi Ficha</span>
+            <div className="relative">
+              <ClipboardList className="w-5 h-5 shrink-0" />
+              {pendientesCount > 0 && (
+                <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {pendientesCount > 9 ? '9+' : pendientesCount}
+                </span>
+              )}
+            </div>
+            <span className="truncate max-w-full px-0.5">Solicitudes</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          className="flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-500 min-h-[44px]"
-        >
-          <Menu className="w-5 h-5" />
-          <span>Menú</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => navigate('/vacaciones')}
+            className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+              currentPath === 'vacaciones' ? 'text-[#18235C]' : 'text-slate-500'
+            }`}
+          >
+            <Palmtree className="w-5 h-5 shrink-0" />
+            <span className="truncate max-w-full px-0.5">Vacaciones</span>
+          </button>
+          {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('nomina')) ? (
+            <button
+              type="button"
+              onClick={() => navigate('/nomina')}
+              className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+                currentPath === 'nomina' ? 'text-[#18235C]' : 'text-slate-500'
+              }`}
+            >
+              <Receipt className="w-5 h-5 shrink-0" />
+              <span className="truncate max-w-full px-0.5">Nómina</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate('/empleados')}
+              className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+                currentPath === 'empleados' ? 'text-[#18235C]' : 'text-slate-500'
+              }`}
+            >
+              <User className="w-5 h-5 shrink-0" />
+              <span className="truncate max-w-full px-0.5">Mi Ficha</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(true)}
+            className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-500 min-h-[44px]"
+          >
+            <Menu className="w-5 h-5 shrink-0" />
+            <span className="truncate max-w-full px-0.5">Menú</span>
+          </button>
+        </div>
       </nav>
 
       {currentEvaluacionDetalle && (
@@ -1507,8 +1509,8 @@ function AppLayout() {
 
       {/* Modal Cambiar Mi Contraseña */}
       {modalCambiarClaveOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-[#8FA7D6] shadow-2xl max-w-md w-full overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18235C]/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#8FA7D6] shadow-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto my-auto">
             <div className="bg-[#18235C] text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Key className="w-4 h-4 text-[#00FF00]" />

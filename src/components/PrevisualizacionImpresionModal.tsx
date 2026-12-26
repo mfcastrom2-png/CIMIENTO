@@ -48,7 +48,9 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
 }) => {
   const [secciones, setSecciones] = useState<SeccionImprimible[]>(seccionesDisponibles);
   const [orientacion, setOrientacion] = useState<'portrait' | 'landscape'>('portrait');
-  const [zoom, setZoom] = useState<number>(100);
+  const [zoom, setZoom] = useState<number>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 50 : 100
+  );
   const [exportando, setExportando] = useState(false);
   const [previewHtml, setPreviewHtml] = useState<string>('');
 
@@ -126,18 +128,18 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
       aria-modal="true"
       aria-labelledby="modal-preview-title"
     >
-      <div className="bg-slate-100 rounded-2xl border border-[#8FA7D6]/50 shadow-2xl max-w-6xl w-full h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="bg-slate-100 rounded-2xl border border-[#8FA7D6]/50 shadow-2xl max-w-6xl w-full h-[94dvh] lg:h-[92dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Header */}
-        <div className="bg-[#18235C] text-white px-5 py-3.5 flex items-center justify-between shrink-0 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#00FF00]/15 text-[#00FF00] border border-[#00FF00]/30 flex items-center justify-center shrink-0">
-              <Printer className="w-5 h-5" />
+        <div className="bg-[#18235C] text-white px-3.5 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#00FF00]/15 text-[#00FF00] border border-[#00FF00]/30 flex items-center justify-center shrink-0">
+              <Printer className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 id="modal-preview-title" className="text-base font-bold tracking-tight">
-                Previsualización y Configuración de Impresión
+            <div className="min-w-0">
+              <h2 id="modal-preview-title" className="text-sm sm:text-base font-bold tracking-tight truncate">
+                Previsualización de Impresión
               </h2>
-              <p className="text-xs text-slate-300">
+              <p className="text-[11px] sm:text-xs text-slate-300 truncate">
                 {tituloDocumento} {subtitulo ? `· ${subtitulo}` : ''}
               </p>
             </div>
@@ -145,17 +147,18 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
 
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Cerrar modal de previsualización"
+            aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body: Split into Left Control Panel & Right Live Preview Sheet */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-hidden">
+        {/* Modal Body: Stack scrollable on mobile, side-by-side split on desktop */}
+        <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 gap-0 overflow-y-auto lg:overflow-hidden min-h-0">
           {/* Panel Izquierdo: Configuración de Secciones y Ajustes (4 Columnas) */}
-          <div className="lg:col-span-4 bg-white border-r border-[#8FA7D6]/30 flex flex-col h-full overflow-hidden">
+          <div className="lg:col-span-4 bg-white border-b lg:border-b-0 lg:border-r border-[#8FA7D6]/30 flex flex-col lg:h-full lg:overflow-hidden shrink-0">
             {/* Header del panel */}
             <div className="p-4 border-b border-[#8FA7D6]/20 bg-slate-50/70">
               <div className="flex items-center justify-between mb-1">
@@ -173,7 +176,7 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
             </div>
 
             {/* Lista interactiva de secciones con scroll */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+            <div className="max-h-56 lg:max-h-none lg:flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2.5">
               {secciones.map(sec => {
                 const isSelected = sec.seleccionado;
                 return (
@@ -315,26 +318,26 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
           </div>
 
           {/* Panel Derecho: Vista Previa en Vivo de la Hoja de Impresión (8 Columnas) */}
-          <div className="lg:col-span-8 bg-slate-200/90 p-4 sm:p-8 flex flex-col h-full overflow-hidden">
-            <div className="flex items-center justify-between text-xs text-slate-600 mb-3 px-2">
+          <div className="lg:col-span-8 bg-slate-200/90 p-3 sm:p-6 lg:p-8 flex flex-col min-h-[420px] lg:min-h-0 lg:h-full lg:overflow-hidden shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 mb-2.5 px-1">
               <span className="flex items-center gap-1.5 font-semibold text-[#18235C]">
-                <Eye className="w-4 h-4 text-[#18235C]" />
-                Hoja de Impresión Final (Simulación Formato Carta)
+                <Eye className="w-4 h-4 text-[#18235C] shrink-0" />
+                <span>Hoja de Impresión (Formato Carta)</span>
               </span>
               <span className="text-[11px] text-slate-500">
-                Las secciones desmarcadas se ocultan automáticamente del flujo
+                Desliza para recorrer la hoja completa
               </span>
             </div>
 
-            {/* Lienzo con scroll y escalado de zoom */}
-            <div className="flex-1 overflow-auto rounded-xl p-2 flex justify-center items-start">
+            {/* Lienzo con scroll y escalado de zoom (justify-start en móvil evita recorte izquierdo) */}
+            <div className="flex-1 overflow-auto rounded-xl p-1 sm:p-2 flex justify-start lg:justify-center items-start">
               <div
                 style={{
                   transform: `scale(${zoom / 100})`,
-                  transformOrigin: 'top center',
+                  transformOrigin: 'top left',
                   transition: 'transform 0.15s ease-out'
                 }}
-                className={`bg-white rounded-lg shadow-xl border border-slate-300 p-8 sm:p-12 transition-all my-2 ${
+                className={`bg-white rounded-lg shadow-xl border border-slate-300 p-6 sm:p-10 transition-all my-1 lg:origin-top shrink-0 ${
                   orientacion === 'portrait' ? 'w-[794px] min-h-[1123px]' : 'w-[1123px] min-h-[794px]'
                 }`}
               >

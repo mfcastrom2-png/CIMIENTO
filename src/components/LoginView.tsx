@@ -204,7 +204,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const lema = empresa?.identidadVisual?.lemaInstitucional || 'Ingeniería y Conectividad con Excelencia Humana';
 
   return (
-    <div className="min-h-screen bg-[#0A0F26] text-slate-100 flex flex-col justify-between selection:bg-[#38BDF8]/30 selection:text-white relative overflow-hidden font-sans">
+    <div className="min-h-screen bg-[#0A0F26] text-slate-100 flex flex-col justify-between selection:bg-[#38BDF8]/30 selection:text-white relative overflow-x-hidden font-sans">
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#1E2958_1px,transparent_1px),linear-gradient(to_bottom,#1E2958_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(circle_at_center,black,transparent_90%)] opacity-20" />
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-[#18235C] rounded-full blur-3xl opacity-60" />
@@ -246,7 +246,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-center flex-wrap gap-2 sm:gap-2.5">
             {onIrACandidato && (
               <button
                 type="button"
@@ -504,7 +504,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs pt-1">
+                <div className="flex items-center justify-between flex-wrap gap-2 text-xs pt-1">
                   <button
                     type="button"
                     onClick={handleReset}
@@ -556,11 +556,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <div>
             <span className="font-semibold text-slate-300">{razonSocial}</span> · Sector Telecomunicaciones
           </div>
-          <div className="flex items-center gap-4 text-[11px]">
+          <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 text-[11px]">
             <span>Resolución 0312 de 2019 (SG-SST)</span>
-            <span>·</span>
+            <span className="hidden sm:inline">·</span>
             <span>Código Sustantivo del Trabajo (CST)</span>
-            <span>·</span>
+            <span className="hidden sm:inline">·</span>
             <span>Ley 527 de 1999</span>
           </div>
         </div>

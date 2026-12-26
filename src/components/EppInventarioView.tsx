@@ -398,20 +398,20 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex items-center justify-between border-b border-[#8FA7D6]/30">
-        <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[#8FA7D6]/30 pb-1">
+        <div className="flex gap-1 sm:gap-2 overflow-x-auto max-w-full">
           <button
             id="tab-epp-inventario"
             onClick={() => setActiveSubTab('inventario')}
-            className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-colors border-b-2 ${
+            className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
               activeSubTab === 'inventario'
                 ? 'border-[#18235C] text-[#18235C]'
                 : 'border-transparent text-[#282829]/70 hover:text-[#18235C]'
             }`}
           >
-            <Warehouse className="w-4 h-4" />
-            <span>Catálogo e Inventario de EPPs</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 border border-[#8FA7D6]/30 text-[#18235C] font-semibold">
+            <Warehouse className="w-4 h-4 shrink-0" />
+            <span>Catálogo e Inventario</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 border border-[#8FA7D6]/30 text-[#18235C] font-semibold tabular-nums">
               {inventarioEpp.length}
             </span>
           </button>
@@ -419,16 +419,16 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
           <button
             id="tab-epp-solicitudes"
             onClick={() => setActiveSubTab('solicitudes')}
-            className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-colors border-b-2 ${
+            className={`pb-2.5 px-3 text-xs font-semibold flex items-center gap-1.5 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
               activeSubTab === 'solicitudes'
                 ? 'border-[#18235C] text-[#18235C]'
                 : 'border-transparent text-[#282829]/70 hover:text-[#18235C]'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>Solicitudes & Historial de Entregas</span>
+            <Clock className="w-4 h-4 shrink-0" />
+            <span>Solicitudes & Entregas</span>
             {pendientesCount > 0 && (
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-bold">
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-bold tabular-nums">
                 {pendientesCount}
               </span>
             )}
@@ -436,25 +436,25 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         </div>
 
         {/* Search Input & Quick Action */}
-        <div className="pb-2 flex items-center gap-2">
+        <div className="pb-1.5 flex items-center gap-2 w-full sm:w-auto">
           {esAdminOSst && activeSubTab === 'inventario' && (
             <button
               onClick={() => setModalIngresoOpen(true)}
-              className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs"
+              className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs shrink-0"
               title="Registrar nuevo elemento o entrada al inventario"
             >
               <PackagePlus className="w-3.5 h-3.5 text-[#00FF00]" />
               <span className="hidden sm:inline">Nuevo Ingreso</span>
             </button>
           )}
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-initial">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[#282829]" />
             <input
               type="text"
               placeholder="Buscar EPP o colaborador..."
               value={busqueda}
               onChange={e => setBusqueda(e.target.value)}
-              className="pl-8 pr-3 py-1.5 bg-white border border-[#8FA7D6] rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C] w-44 sm:w-56"
+              className="pl-8 pr-3 py-1.5 bg-white border border-[#8FA7D6] rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C] w-full sm:w-56"
             />
           </div>
         </div>
@@ -824,8 +824,8 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
     
       {/* Modal de confirmación para depuración de EPPs (Exclusivo Superadministrador) */}
       {esSuperAdmin && modalDepurarEppOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18235C]/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-rose-300 max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#18235C]/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-rose-300 max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
                 <Trash2 className="w-5 h-5" />

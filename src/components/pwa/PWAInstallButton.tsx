@@ -101,7 +101,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           // Versión MINIMIZADA: botón compacto tipo píldora en la esquina que no obstruye la lectura
           <aside
             aria-label="Instalación de aplicación móvil PWA minimizada"
-            className={`fixed bottom-3 right-3 sm:bottom-4 sm:right-6 z-40 flex items-center gap-1.5 bg-[#18235C]/95 hover:bg-[#18235C] text-white px-2.5 py-1.5 rounded-full shadow-xl border border-indigo-300/30 backdrop-blur-md transition-all duration-200 select-none ${className}`}
+            className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] right-3 lg:bottom-4 lg:right-6 z-40 flex items-center gap-1.5 bg-[#18235C]/95 hover:bg-[#18235C] text-white px-2.5 py-1.5 rounded-full shadow-xl border border-indigo-300/30 backdrop-blur-md transition-all duration-200 select-none ${className}`}
           >
             <button
               type="button"
@@ -148,7 +148,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           // Versión EXPANDIDA: banner con información completa y controles de minimizar y eliminar
           <aside
             aria-label="Aviso de instalación de aplicación móvil B Group GH"
-            className={`fixed bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-96 z-40 bg-[#18235C] text-white p-3.5 rounded-2xl shadow-2xl border border-indigo-400/40 backdrop-blur-md flex flex-col gap-2.5 animate-fadeIn ${className}`}
+            className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-auto sm:right-6 sm:w-96 lg:bottom-4 z-40 bg-[#18235C] text-white p-3.5 rounded-2xl shadow-2xl border border-indigo-400/40 backdrop-blur-md flex flex-col gap-2.5 animate-fadeIn ${className}`}
           >
             {/* Barra superior con título y controles de minimizar / eliminar */}
             <div className="flex items-center justify-between gap-2">

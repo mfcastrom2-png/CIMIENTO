@@ -42,7 +42,7 @@ export const ModuloSelectorView: React.FC<ModuloSelectorViewProps> = ({
   const nombreEmpresa = empresa?.nombreComercial || 'B GROUP INGENIERIA S.A.S.';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0A0F26] via-[#101740] to-[#18235C] text-white flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-hidden select-none">
+    <div className="min-h-screen bg-gradient-to-br from-[#0A0F26] via-[#101740] to-[#18235C] text-white flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden select-none">
       
       {/* Fondo decorativo con nodos de telecomunicaciones */}
       <div className="absolute inset-0 pointer-events-none opacity-20">
@@ -122,7 +122,7 @@ export const ModuloSelectorView: React.FC<ModuloSelectorViewProps> = ({
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#38BDF8] via-[#60A5FA] to-[#34D399]" />
             
             <div>
-              <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
                 <LogoCimientoHumano size={64} className="group-hover:scale-110 transition-transform drop-shadow-lg" />
                 <span className="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#38BDF8]/20 text-[#38BDF8] border border-[#38BDF8]/40">
                   Gestión Humana & SST
@@ -171,7 +171,7 @@ export const ModuloSelectorView: React.FC<ModuloSelectorViewProps> = ({
               <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#10B981]" />
 
               <div>
-                <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
                   <LogoCimientoComercial size={64} className="group-hover:scale-110 transition-transform drop-shadow-lg" />
                   <span className="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40">
                     Comercial & Recaudo

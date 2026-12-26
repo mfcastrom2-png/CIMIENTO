@@ -410,7 +410,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-r from-[#101740]/80 via-transparent to-transparent" />
               </div>
 
-              <div className="relative z-10 p-6 sm:p-8 lg:p-10 max-w-3xl space-y-3">
+              <div className="relative z-10 p-5 pt-16 sm:p-8 lg:p-10 max-w-3xl space-y-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#00FF00] text-[#18235C] shadow-sm">
                     {currentSlide.categoria}

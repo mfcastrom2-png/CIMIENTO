@@ -710,13 +710,13 @@ export const ContratosClientesView: React.FC<ContratosClientesViewProps> = ({
               Repositorio Institucional de Contratos de Usuarios en Google Drive:
             </span>
             {editandoDrive ? (
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mt-1 w-full">
                 <input
                   type="text"
                   value={nuevaCarpetaDrive}
                   onChange={e => setNuevaCarpetaDrive(e.target.value)}
                   placeholder="ID o Enlace de Carpeta Drive..."
-                  className="px-2.5 py-1 bg-white border border-blue-300 rounded-lg text-xs font-mono w-72"
+                  className="px-2.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs font-mono w-full sm:w-72"
                 />
                 <button
                   type="button"

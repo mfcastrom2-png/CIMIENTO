@@ -2984,10 +2984,10 @@ export function IndicadoresSstView({
               {/* Sugerencia automática desde Módulo de Incapacidades */}
               {esIndicadorAusentismoEnModal && datosAusentismoPeriodoEnModal && (
                 <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="font-bold text-[#18235C] flex items-center gap-1.5 text-xs">
-                      <Stethoscope className="w-4 h-4 text-indigo-700" />
-                      Datos en vivo del Módulo de Incapacidades ({medPeriodo}):
+                      <Stethoscope className="w-4 h-4 text-indigo-700 shrink-0" />
+                      <span>Datos en vivo del Módulo de Incapacidades ({medPeriodo}):</span>
                     </span>
                     <button
                       type="button"
@@ -3000,12 +3000,12 @@ export function IndicadoresSstView({
                           `Ausentismo médico Res. 0312: ${datosAusentismoPeriodoEnModal.totalDiasIncapacidad} días (${datosAusentismoPeriodoEnModal.diasIncapacidadComun}d común, ${datosAusentismoPeriodoEnModal.diasIncapacidadLaboral}d laboral) sobre ${datosAusentismoPeriodoEnModal.diasTrabajoProgramados} días programados. Colaboradores: ${datosAusentismoPeriodoEnModal.colaboradoresAfectados.join(', ') || 'Sin ausencias'}.`
                         );
                       }}
-                      className="px-2.5 py-1 bg-[#18235C] hover:bg-[#101740] text-white rounded text-[10px] font-bold cursor-pointer transition-colors"
+                      className="px-2.5 py-1 bg-[#18235C] hover:bg-[#101740] text-white rounded text-[10px] font-bold cursor-pointer transition-colors shrink-0"
                     >
                       Autocompletar Valores
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-800 tabular-nums">
                     <div><strong>Días Incapacidad:</strong> {datosAusentismoPeriodoEnModal.totalDiasIncapacidad} d</div>
                     <div><strong>Días Programados:</strong> {datosAusentismoPeriodoEnModal.diasTrabajoProgramados} d</div>
                     <div><strong>Tasa Estimada:</strong> {datosAusentismoPeriodoEnModal.tasaAusentismoPct}%</div>
@@ -3292,7 +3292,7 @@ export function IndicadoresSstView({
               </div>
 
               {/* Cuadro de Firmas Formal */}
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t text-center text-[10px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-4 pt-4 border-t text-center text-[10px]">
                 <div className="space-y-4">
                   <div className="border-b border-slate-400 h-8"></div>
                   <div>
@@ -3317,7 +3317,7 @@ export function IndicadoresSstView({
               </div>
             </div>
 
-            <div className="flex justify-between pt-3 border-t print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t print:hidden">
               <button
                 type="button"
                 onClick={() => window.print()}

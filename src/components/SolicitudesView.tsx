@@ -479,7 +479,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
         </div>
 
         {/* Acciones e Indicadores */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto sm:shrink-0">
           {onNavigate && (
             <button
               type="button"
@@ -563,30 +563,30 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
       {/* Selector de Pestañas en Vista Colaborador */}
       {isEmployeeMode && (
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setTabPortal('centro')}
-            className={`px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
+            className={`px-3.5 sm:px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-2 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
               tabPortal === 'centro'
                 ? 'bg-[#18235C] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <Calendar className="w-4 h-4 text-[#00FF00]" />
+            <Calendar className="w-4 h-4 text-[#00FF00] shrink-0" />
             <span>Centro de Estados ({solicitudesFiltradas.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setTabPortal('buzon')}
-            className={`px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-2 cursor-pointer transition-all ${
+            className={`px-3.5 sm:px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-2 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
               tabPortal === 'buzon'
                 ? 'bg-[#18235C] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <Inbox className="w-4 h-4 text-[#00FF00]" />
+            <Inbox className="w-4 h-4 text-[#00FF00] shrink-0" />
             <span>Buzón Interno & Certificados ({solicitudesBuzon.length})</span>
           </button>
         </div>
@@ -1111,8 +1111,8 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
       {/* MODAL 1: RADICAR NUEVA SOLICITUD (FORMULARIO DINÁMICO CST) */}
       {modalRadicarOpen && (
-        <div className="fixed inset-0 z-50 bg-[#18235C]/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-[#8FA7D6] space-y-4 my-auto">
+        <div className="fixed inset-0 z-50 bg-[#18235C]/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-[#8FA7D6] space-y-4 my-auto max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 text-[#18235C]">
                 <Calendar className="w-5 h-5 text-emerald-700" />
@@ -1419,8 +1419,8 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
       {/* MODAL 2: DECISIÓN Y MODERACIÓN DE RRHH (OBSERVACIÓN OBLIGATORIA) */}
       {decisionModal && (
-        <div className="fixed inset-0 z-50 bg-[#18235C]/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#8FA7D6] space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#18235C]/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-[#8FA7D6] space-y-4 my-auto max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center gap-3 text-[#18235C]">
               <MessageSquare className="w-6 h-6 text-emerald-700 shrink-0" />
               <div>

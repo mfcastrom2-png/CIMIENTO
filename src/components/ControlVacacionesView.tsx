@@ -1179,14 +1179,14 @@ export function ControlVacacionesView({
             </div>
 
             {/* 4 Métricas Principales del Colaborador */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 mt-4">
               {/* Días Causados Acumulados */}
-              <div className="p-4 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-xl border border-[#8FA7D6]/30 shadow-xs">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Días Causados Acumulados
-                  <Palmtree className="w-4 h-4 text-[#18235C]" />
+              <div className="p-3.5 sm:p-4 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-xl border border-[#8FA7D6]/30 shadow-xs min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Días Causados Acumulados</span>
+                  <Palmtree className="w-4 h-4 text-[#18235C] shrink-0" />
                 </div>
-                <div className="text-2xl font-black text-[#18235C] mt-1">
+                <div className="text-2xl font-black text-[#18235C] mt-1 tabular-nums">
                   {miControl?.diasVacacionesCausados ?? 0} <span className="text-xs font-medium text-[#282829]/60">días hábiles</span>
                 </div>
                 <div className="text-[10px] text-[#282829]/60 mt-1">
@@ -1195,26 +1195,26 @@ export function ControlVacacionesView({
               </div>
 
               {/* Días Disfrutados */}
-              <div className="p-4 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-xl border border-[#8FA7D6]/30 shadow-xs">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Días Disfrutados
-                  <Sun className="w-4 h-4 text-amber-500" />
+              <div className="p-3.5 sm:p-4 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-xl border border-[#8FA7D6]/30 shadow-xs min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Días Disfrutados</span>
+                  <Sun className="w-4 h-4 text-amber-500 shrink-0" />
                 </div>
-                <div className="text-2xl font-black text-[#18235C] mt-1">
+                <div className="text-2xl font-black text-[#18235C] mt-1 tabular-nums">
                   {miControl?.diasDisfrutadosAcumulados ?? 0} <span className="text-xs font-medium text-[#282829]/60">días gozados</span>
                 </div>
-                <div className="text-[10px] text-[#282829]/60 mt-1">
+                <div className="text-[10px] text-[#282829]/60 mt-1 truncate">
                   Último periodo: {miControl?.ultimoPeriodoDisfrutado || 'Ninguno'}
                 </div>
               </div>
 
               {/* Saldo Pendiente Disponible */}
-              <div className="p-4 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent rounded-xl border border-emerald-300 shadow-xs">
-                <div className="text-[10px] font-semibold text-emerald-900 uppercase tracking-wider flex items-center justify-between">
-                  Saldo Disponible para Goce
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <div className="p-3.5 sm:p-4 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent rounded-xl border border-emerald-300 shadow-xs min-w-0">
+                <div className="text-[10px] font-semibold text-emerald-900 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Saldo Disponible para Goce</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 </div>
-                <div className="text-2xl font-black text-emerald-800 mt-1">
+                <div className="text-2xl font-black text-emerald-800 mt-1 tabular-nums">
                   {miControl?.diasPendientesDisfrute ?? 0} <span className="text-xs font-medium text-emerald-700">días hábiles</span>
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-1 flex-wrap">
@@ -1224,12 +1224,12 @@ export function ControlVacacionesView({
               </div>
 
               {/* Días en Trámite / Solicitud */}
-              <div className="p-4 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-xl border border-amber-300 shadow-xs">
-                <div className="text-[10px] font-semibold text-amber-900 uppercase tracking-wider flex items-center justify-between">
-                  Días en Trámite
-                  <Clock className="w-4 h-4 text-amber-600" />
+              <div className="p-3.5 sm:p-4 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-xl border border-amber-300 shadow-xs min-w-0">
+                <div className="text-[10px] font-semibold text-amber-900 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Días en Trámite</span>
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                 </div>
-                <div className="text-2xl font-black text-amber-800 mt-1">
+                <div className="text-2xl font-black text-amber-800 mt-1 tabular-nums">
                   {misSolicitudes.filter(s => s.estado === 'Pendiente').reduce((acc, s) => acc + s.diasHabiles, 0)} <span className="text-xs font-medium text-amber-700">días</span>
                 </div>
                 <div className="text-[10px] text-amber-700 mt-1">
@@ -1724,34 +1724,34 @@ export function ControlVacacionesView({
                 <div className="text-[10px] text-[#282829]/60">Por disfrutar en la plantilla</div>
               </div>
 
-              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Alertas de Acumulación
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30 min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Alertas de Acumulación</span>
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 </div>
-                <div className={`text-xl font-bold mt-0.5 ${resumenVacaciones.alertasCriticas > 0 ? 'text-rose-700' : 'text-[#18235C]'}`}>
+                <div className={`text-xl font-bold mt-0.5 tabular-nums ${resumenVacaciones.alertasCriticas > 0 ? 'text-rose-700' : 'text-[#18235C]'}`}>
                   {resumenVacaciones.alertasCriticas} <span className="text-xs font-normal text-[#282829]/60">casos críticos</span>
                 </div>
                 <div className="text-[10px] text-[#282829]/60">Riesgo legal Art. 190 CST</div>
               </div>
 
-              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Solicitudes Pendientes
-                  <Clock className="w-3.5 h-3.5 text-amber-500" />
+              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30 min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Solicitudes Pendientes</span>
+                  <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 </div>
-                <div className="text-xl font-bold text-[#18235C] mt-0.5">
+                <div className="text-xl font-bold text-[#18235C] mt-0.5 tabular-nums">
                   {resumenVacaciones.pendientesAprobacion}
                 </div>
                 <div className="text-[10px] text-[#282829]/60">Por autorizar por GH</div>
               </div>
 
-              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Provisión en Libros
-                  <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30 min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Provisión en Libros</span>
+                  <DollarSign className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 </div>
-                <div className="text-base sm:text-lg font-bold text-[#18235C] mt-0.5">
+                <div className="text-base sm:text-lg font-bold text-[#18235C] mt-0.5 tabular-nums break-words">
                   {formatCOP(resumenVacaciones.totalProvision)}
                 </div>
                 <div className="text-[10px] text-[#282829]/60">Pasivo laboral consolidado</div>
@@ -2585,27 +2585,27 @@ export function ControlVacacionesView({
 
       {/* MODAL REGISTRAR NUEVA SOLICITUD */}
       {modalNuevaSolicitudOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-lg w-full overflow-hidden shadow-2xl space-y-0 max-h-[90vh] flex flex-col">
-            <div className="bg-[#18235C] text-white p-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Palmtree className="w-5 h-5 text-[#00FF00]" />
-                <div>
-                  <h3 className="font-bold text-base text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-lg w-full overflow-hidden shadow-2xl space-y-0 max-h-[92dvh] flex flex-col">
+            <div className="bg-[#18235C] text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Palmtree className="w-5 h-5 text-[#00FF00] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base text-white truncate">
                     {viewMode === 'empleado' ? 'Radicar Solicitud de Vacaciones' : 'Programar Solicitud de Vacaciones'}
                   </h3>
-                  <div className="text-[11px] text-[#8FA7D6]">B GROUP INGENIERIA S.A.S.</div>
+                  <div className="text-[11px] text-[#8FA7D6] truncate">B GROUP INGENIERIA S.A.S.</div>
                 </div>
               </div>
               <button
                 onClick={() => setModalNuevaSolicitudOpen(false)}
-                className="text-white/70 hover:text-white transition-colors"
+                className="text-white/70 hover:text-white transition-colors p-1 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCrearSolicitud} className="p-6 space-y-4 text-xs overflow-y-auto">
+            <form onSubmit={handleCrearSolicitud} className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto">
               <div>
                 <label className="block font-semibold text-[#18235C] mb-1">
                   Colaborador Solicitante *
@@ -2799,26 +2799,26 @@ export function ControlVacacionesView({
 
       {/* MODAL PLANILLA ANUAL IMPRIMIBLE */}
       {modalPlanillaOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-3xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto print:p-0 print:shadow-none">
-            <div className="flex items-center justify-between border-b border-[#8FA7D6]/30 pb-3">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#18235C]" />
-                <h3 className="font-bold text-base text-[#18235C]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-3xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto print:p-0 print:shadow-none">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[#8FA7D6]/30 pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileSpreadsheet className="w-5 h-5 text-[#18235C] shrink-0" />
+                <h3 className="font-bold text-sm sm:text-base text-[#18235C] leading-tight">
                   Planilla Oficial de Control Anual de Vacaciones (Art. 187 CST)
                 </h3>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => window.print()}
-                  className="px-3 py-1 bg-[#18235C] text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow-xs"
+                  className="px-3 py-1.5 bg-[#18235C] text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow-xs"
                 >
                   <Printer className="w-3.5 h-3.5 text-[#00FF00]" />
                   Imprimir Planilla
                 </button>
                 <button
                   onClick={() => setModalPlanillaOpen(false)}
-                  className="text-[#282829]/70 hover:text-[#18235C]"
+                  className="p-1 text-[#282829]/70 hover:text-[#18235C]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2895,16 +2895,16 @@ export function ControlVacacionesView({
         const superaCausados = preview.diasDisfrutadosAcumulados > controlAEditar.diasVacacionesCausados;
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-            <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-lg w-full overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
-              <div className="bg-[#18235C] text-white p-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Edit3 className="w-5 h-5 text-[#00FF00]" />
-                  <div>
-                    <h3 className="font-bold text-base text-white">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+            <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-lg w-full overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+              <div className="bg-[#18235C] text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Edit3 className="w-5 h-5 text-[#00FF00] shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm sm:text-base text-white truncate">
                       Editar Saldos y Periodos Disfrutados
                     </h3>
-                    <div className="text-[11px] text-[#8FA7D6]">
+                    <div className="text-[11px] text-[#8FA7D6] truncate">
                       {controlAEditar.empleadoNombre} • CC: {controlAEditar.documento}
                     </div>
                   </div>
@@ -2912,13 +2912,13 @@ export function ControlVacacionesView({
                 <button
                   type="button"
                   onClick={() => setControlAEditar(null)}
-                  className="text-white/70 hover:text-white transition-colors cursor-pointer"
+                  className="text-white/70 hover:text-white transition-colors cursor-pointer p-1 shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form onSubmit={handleGuardarEditarSaldo} className="p-6 space-y-4 text-xs overflow-y-auto">
+              <form onSubmit={handleGuardarEditarSaldo} className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto">
                 {errorEditarSaldo && (
                   <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
@@ -3061,16 +3061,16 @@ export function ControlVacacionesView({
 
       {/* MODAL EDITAR PERIODO DISFRUTADO O PROGRAMADO (TAB 2 - ADMIN / GESTOR TH) */}
       {solicitudAEditar && puedeGestionarVacaciones && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-xl w-full overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
-            <div className="bg-[#18235C] text-white p-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-[#00FF00]" />
-                <div>
-                  <h3 className="font-bold text-base text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-xl w-full overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+            <div className="bg-[#18235C] text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <CalendarCheck className="w-5 h-5 text-[#00FF00] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base text-white truncate">
                     Editar Periodo de Vacaciones
                   </h3>
-                  <div className="text-[11px] text-[#8FA7D6]">
+                  <div className="text-[11px] text-[#8FA7D6] truncate">
                     {solicitudAEditar.empleadoNombre} • Radicado: {solicitudAEditar.id}
                   </div>
                 </div>
@@ -3081,13 +3081,13 @@ export function ControlVacacionesView({
                   setSolicitudAEditar(null);
                   setConfirmarEliminarPeriodo(false);
                 }}
-                className="text-white/70 hover:text-white transition-colors cursor-pointer"
+                className="text-white/70 hover:text-white transition-colors cursor-pointer p-1 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleGuardarEditarPeriodo} className="p-6 space-y-4 text-xs overflow-y-auto">
+            <form onSubmit={handleGuardarEditarPeriodo} className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto">
               {errorEditarPeriodo && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />

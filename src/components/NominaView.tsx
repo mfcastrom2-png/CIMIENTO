@@ -910,14 +910,14 @@ export function NominaView({
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-[#8FA7D6]">
-              <Calendar className="w-4 h-4 text-[#18235C]" />
-              <div className="text-xs">
+            <div className="flex items-center gap-2 bg-white px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#8FA7D6] min-w-0 flex-1 sm:flex-initial max-w-full">
+              <Calendar className="w-4 h-4 text-[#18235C] shrink-0" />
+              <div className="text-xs min-w-0 flex-1">
                 <span className="text-[10px] text-[#282829]/70 font-semibold block">Período de Nómina:</span>
                 <select
                   value={selectedPeriodoCodigo}
                   onChange={e => setSelectedPeriodoCodigo(e.target.value)}
-                  className="bg-transparent font-black text-[#18235C] focus:outline-none cursor-pointer pr-2"
+                  className="bg-transparent font-black text-[#18235C] focus:outline-none cursor-pointer pr-1 w-full max-w-full truncate"
                 >
                   {periodos.map(p => (
                     <option key={p.codigoPeriodo} value={p.codigoPeriodo}>
@@ -1059,12 +1059,12 @@ export function NominaView({
             </div>
           </div>
 
-          <div className="p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs">
-            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between">
-              Seguridad Social & Parafiscales
-              <Building2 className="w-4 h-4 text-[#18235C]" />
+          <div className="p-3.5 sm:p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs min-w-0">
+            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between gap-2">
+              <span className="truncate">Seguridad Social & Parafiscales</span>
+              <Building2 className="w-4 h-4 text-[#18235C] shrink-0" />
             </div>
-            <div className="text-lg font-black text-[#18235C]">
+            <div className="text-lg font-black text-[#18235C] tabular-nums break-words">
               {formatMonedaCOP(totales.totalSeguridadSocialEmpresa + totales.totalParafiscalesEmpresa)}
             </div>
             <div className="text-[10px] text-[#282829]/70 mt-0.5 font-medium">
@@ -1072,12 +1072,12 @@ export function NominaView({
             </div>
           </div>
 
-          <div className="p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs">
-            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between">
-              Provisiones Prestaciones
-              <TrendingUp className="w-4 h-4 text-[#18235C]" />
+          <div className="p-3.5 sm:p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs min-w-0">
+            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between gap-2">
+              <span className="truncate">Provisiones Prestaciones</span>
+              <TrendingUp className="w-4 h-4 text-[#18235C] shrink-0" />
             </div>
-            <div className="text-lg font-black text-[#18235C]">
+            <div className="text-lg font-black text-[#18235C] tabular-nums break-words">
               {formatMonedaCOP(totales.totalProvisionesPrestaciones)}
             </div>
             <div className="text-[10px] text-[#282829]/70 mt-0.5 font-medium">
@@ -1085,12 +1085,12 @@ export function NominaView({
             </div>
           </div>
 
-          <div className="p-4 bg-[#18235C] rounded-xl border border-[#101740] shadow-sm text-white">
-            <div className="text-[11px] font-bold text-[#8FA7D6] uppercase tracking-wider mb-1 flex items-center justify-between">
-              Costo Gran Total Empresa
-              <Scale className="w-4 h-4 text-[#00FF00]" />
+          <div className="p-3.5 sm:p-4 bg-[#18235C] rounded-xl border border-[#101740] shadow-sm text-white min-w-0">
+            <div className="text-[11px] font-bold text-[#8FA7D6] uppercase tracking-wider mb-1 flex items-center justify-between gap-2">
+              <span className="truncate">Costo Gran Total Empresa</span>
+              <Scale className="w-4 h-4 text-[#00FF00] shrink-0" />
             </div>
-            <div className="text-lg font-black text-[#00FF00]">
+            <div className="text-lg font-black text-[#00FF00] tabular-nums break-words">
               {formatMonedaCOP(totales.costoGranTotalEmpresa)}
             </div>
             <div className="text-[10px] text-white/80 mt-0.5 font-medium">
@@ -1477,8 +1477,8 @@ export function NominaView({
 
           {/* Modal / Panel de Novedades de Empleado */}
           {!esSoloLectura && empleadoEditandoNovedad && (
-            <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-              <div className="bg-[#FFFFFF] rounded-2xl border border-[#8FA7D6] max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-[#FFFFFF] rounded-2xl border border-[#8FA7D6] max-w-2xl w-full shadow-2xl max-h-[92dvh] overflow-hidden flex flex-col">
                 {(() => {
                   const emp = empleados.find(e => e.id === empleadoEditandoNovedad);
                   const cargo = cargos.find(c => c.id === emp?.cargoId);
@@ -1972,13 +1972,13 @@ export function NominaView({
 
       {/* MODAL 2: EDICIÓN DE PARÁMETROS LEGALES */}
       {!esSoloLectura && modalParametrosAbierto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border-2 border-[#8FA7D6] w-full max-w-xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 bg-[#18235C] text-white flex justify-between items-center">
-              <div>
-                <h3 className="font-bold text-base flex items-center gap-2">
-                  <Settings className="w-5 h-5 text-[#00FF00]" />
-                  Ajuste de Parámetros Legales Laborales
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border-2 border-[#8FA7D6] w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 sm:p-5 bg-[#18235C] text-white flex justify-between items-center shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <Settings className="w-5 h-5 text-[#00FF00] shrink-0" />
+                  <span className="truncate">Ajuste de Parámetros Legales Laborales</span>
                 </h3>
                 <p className="text-xs text-[#8FA7D6] mt-0.5">
                   Actualice los valores base de nómina y recargos
@@ -1986,7 +1986,7 @@ export function NominaView({
               </div>
               <button
                 onClick={() => setModalParametrosAbierto(false)}
-                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
+                className="text-white/70 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1999,7 +1999,7 @@ export function NominaView({
                 guardarParametrosConfigurados(formParametros);
                 setModalParametrosAbierto(false);
               }}
-              className="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto"
+              className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
