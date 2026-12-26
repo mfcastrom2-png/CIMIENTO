@@ -59,6 +59,20 @@ service cloud.firestore {
       return hasRole(['asesor_externo']);
     }
 
+    function canManageEpp() {
+      return !isExternalAdvisor()
+        && (
+          isSSTorAdmin()
+          || (
+            signedIn()
+            && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+            && 'permisos' in currentUser().data
+            && currentUser().data.permisos is list
+            && 'epps-entrega' in currentUser().data.permisos
+          )
+        );
+    }
+
     // 0. Conectividad y verificación de estado
     match /test/connection {
       allow read: if signedIn();
@@ -198,15 +212,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 5. Inventario de EPP (Consulta para todos los colaboradores, gestión SST / Admin)
+    // 5. Inventario de EPP (Consulta para todos los colaboradores, gestión SST / Admin / Operador EPP delegado)
     match /inventario_epp/{eppId} {
       allow read: if signedIn();
-      allow write: if isSSTorAdmin();
+      allow create, update: if canManageEpp();
+      allow delete: if isSSTorAdmin();
     }
 
     // 6. Solicitudes y Entregas de EPP (SEC-A06)
     match /solicitudes_epp/{solicitudId} {
-      allow read: if isSSTorAdmin()
+      allow read: if canManageEpp()
         || isExternalAdvisor()
         || (
           signedIn()
@@ -222,7 +237,7 @@ service cloud.firestore {
       allow create: if !isExternalAdvisor()
         && signedIn()
         && (
-          isSSTorAdmin()
+          canManageEpp()
           || (isEmailVerified() && request.resource.data.empleadoEmail == request.auth.token.email)
           || (
             exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
@@ -230,7 +245,7 @@ service cloud.firestore {
             && request.resource.data.empleadoId == currentUser().data.empleadoId
           )
         );
-      allow update: if isSSTorAdmin();
+      allow update: if canManageEpp();
       allow delete: if isAdmin();
     }
 

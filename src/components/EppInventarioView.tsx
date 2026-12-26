@@ -6,6 +6,7 @@ import {
   Role,
   RolSistema,
   SolicitudEntregaEPP,
+  UsuarioSistema,
   ConfiguracionEmpresa
 } from '../types';
 import {
@@ -35,10 +36,15 @@ import { EntregarEppModal } from './EntregarEppModal';
 import { ActaEntregaEppModal } from './ActaEntregaEppModal';
 import { IngresarEppModal } from './IngresarEppModal';
 import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
+import {
+  esOperadorDelegadoEpp,
+  puedeGestionarEntregaEpp
+} from '../utils/eppAuthUtils';
 
 interface EppInventarioViewProps {
   userRole: Role;
   rolSistema?: RolSistema;
+  currentUser?: UsuarioSistema | null;
   currentEmpleadoId?: string;
   empleados: Empleado[];
   inventarioEpp?: ItemInventarioEPP[];
@@ -51,6 +57,7 @@ interface EppInventarioViewProps {
 export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   userRole,
   rolSistema,
+  currentUser,
   currentEmpleadoId = 'e6',
   empleados,
   inventarioEpp = [],
@@ -105,8 +112,32 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
 
   const currentEmpleado = empleados.find(e => e.id === currentEmpleadoId) || empleados[0];
 
-  const esAdminOSst = !esSoloLectura && (userRole === 'admin' || rolSistema === 'superadmin' || rolSistema === 'admin_gh' || rolSistema === 'responsable_sst');
-  const esSuperAdmin = !esSoloLectura && rolSistema === 'superadmin';
+  const esAdminOSst = puedeGestionarEntregaEpp(currentUser, rolSistema, userRole);
+  const esDelegadoEpp = !esSoloLectura && esOperadorDelegadoEpp(currentUser);
+  const esSuperAdmin = !esSoloLectura && (currentUser?.rol || rolSistema) === 'superadmin';
+
+  // Lista combinada de colaboradores para registro operativo de entregas (sin exponer PII sensible)
+  const colaboradoresParaEpp = useMemo(() => {
+    const map = new Map<string, { id: string; nombre: string; documento?: string; cargoNombre?: string }>();
+    empleados.forEach(e => {
+      map.set(e.id, {
+        id: e.id,
+        nombre: e.nombre,
+        documento: e.documento || e.codigo,
+        cargoNombre: e.laboral?.cargoNombre || 'Colaborador / Operaciones'
+      });
+    });
+    solicitudesEpp.forEach(s => {
+      if (s.empleadoId && s.empleadoNombre && !map.has(s.empleadoId)) {
+        map.set(s.empleadoId, {
+          id: s.empleadoId,
+          nombre: s.empleadoNombre,
+          cargoNombre: s.cargoNombre || 'Colaborador / Operaciones'
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [empleados, solicitudesEpp]);
 
   // KPIs
   const { totalReferencias, totalUnidadesStock, stockBajoCount, totalEntregados, pendientesCount } = useMemo(() => {
@@ -268,6 +299,12 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
             <span className="text-xs text-[#282829]/70">
               Res. 2400/1979 • Dec. 1072/2015 Art. 2.2.4.6.24
             </span>
+            {esDelegadoEpp && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-300 flex items-center gap-1">
+                <UserCheck className="w-3 h-3 text-amber-700" />
+                Operador EPP Autorizado
+              </span>
+            )}
           </div>
           <h2 className="text-xl font-bold text-[#18235C]">
             Inventario, Dotación & Control de EPPs
@@ -695,6 +732,8 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         <SolicitarEppModal
           empleado={currentEmpleado}
           inventarioEpp={inventarioEpp}
+          empleadosDisponibles={colaboradoresParaEpp}
+          puedeAsignarOtro={esAdminOSst}
           onClose={() => setModalSolicitarOpen(false)}
           onCrearSolicitud={handleCrearSolicitud}
         />
@@ -705,6 +744,11 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         <EntregarEppModal
           solicitud={solicitudParaEntrega}
           inventarioEpp={inventarioEpp}
+          responsableDefault={
+            currentUser?.nombre
+              ? `${currentUser.nombre} (${esDelegadoEpp ? 'Operador EPP' : 'Almacén / SST'})`
+              : undefined
+          }
           onClose={() => setSolicitudParaEntrega(null)}
           onConfirmarEntrega={handleConfirmarEntrega}
         />

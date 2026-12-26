@@ -43,7 +43,12 @@ import {
 import { normalizarDocumentoLogin } from '../utils/accesoColaboradorUtils';
 import { esPerfilSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 import {
+  PERMISO_GESTION_ENTREGA_EPP,
+  normalizarPermisosConEpp
+} from '../utils/eppAuthUtils';
+import {
   AlertCircle,
+  HardHat,
   Check,
   CheckCircle2,
   Clock,
@@ -449,9 +454,11 @@ export function UsuariosView({
         dobleFactorHabilitado: Boolean(nuevoUsuario.dobleFactorHabilitado),
         empleadoId: nuevoUsuario.empleadoId || empleadoCoincidente?.id,
         requiereCambioPassword: true,
-        permisos: (nuevoUsuario.permisos && nuevoUsuario.permisos.length > 0)
-          ? nuevoUsuario.permisos
-          : obtenerPermisosPorDefecto((nuevoUsuario.rol as RolSistema) || 'empleado')
+        permisos: normalizarPermisosConEpp(
+          (nuevoUsuario.permisos && nuevoUsuario.permisos.length > 0)
+            ? nuevoUsuario.permisos
+            : obtenerPermisosPorDefecto((nuevoUsuario.rol as RolSistema) || 'empleado')
+        )
       };
 
       // 5. Guardar en Firestore de forma atómica
@@ -577,9 +584,11 @@ export function UsuariosView({
       return;
     }
 
-    const permisosFinales = (Array.isArray(usuarioEditando.permisos) && usuarioEditando.permisos.length > 0)
-      ? usuarioEditando.permisos
-      : obtenerPermisosPorDefecto(rolNormalizado);
+    const permisosFinales = normalizarPermisosConEpp(
+      (Array.isArray(usuarioEditando.permisos) && usuarioEditando.permisos.length > 0)
+        ? usuarioEditando.permisos
+        : obtenerPermisosPorDefecto(rolNormalizado)
+    );
 
     const usuarioParaGuardar: UsuarioSistema = {
       ...usuarioEditando,
@@ -1347,14 +1356,26 @@ export function UsuariosView({
 
                       <td className="p-3.5">
                         <div className="flex items-center gap-1 flex-wrap max-w-xs">
-                          {u.permisos.slice(0, 4).map(p => (
-                            <span key={p} className="text-[10px] bg-white border border-[#8FA7D6] px-1.5 py-0.5 rounded text-[#282829] font-medium">
-                              {p}
+                          {(u.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP) && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded text-amber-900 font-bold"
+                              title="Usuario autorizado para realizar gestiones operativas y entrega de EPPs"
+                            >
+                              <HardHat className="w-2.5 h-2.5 text-amber-700" />
+                              Entrega EPP
                             </span>
-                          ))}
-                          {u.permisos.length > 4 && (
+                          )}
+                          {(u.permisos || [])
+                            .filter(p => p !== PERMISO_GESTION_ENTREGA_EPP)
+                            .slice(0, 4)
+                            .map(p => (
+                              <span key={p} className="text-[10px] bg-white border border-[#8FA7D6] px-1.5 py-0.5 rounded text-[#282829] font-medium">
+                                {p}
+                              </span>
+                            ))}
+                          {(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP).length > 4 && (
                             <span className="text-[10px] bg-[#18235C] text-white px-1.5 py-0.5 rounded font-bold">
-                              +{u.permisos.length - 4} más
+                              +{(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP).length - 4} más
                             </span>
                           )}
                         </div>
@@ -1914,6 +1935,38 @@ export function UsuariosView({
                 </div>
               </div>
 
+              {/* Permiso operativo delegable: Gestión y Entrega de EPPs */}
+              {nuevoUsuario.rol !== 'asesor_externo' && (
+                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={(nuevoUsuario.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP)}
+                      onChange={e => {
+                        const actual = nuevoUsuario.permisos || [];
+                        const updated = e.target.checked
+                          ? normalizarPermisosConEpp([...actual, PERMISO_GESTION_ENTREGA_EPP])
+                          : actual.filter(p => p !== PERMISO_GESTION_ENTREGA_EPP);
+                        setNuevoUsuario({ ...nuevoUsuario, permisos: updated });
+                      }}
+                      className="rounded text-[#18235C] focus:ring-0 mt-0.5"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1.5 font-bold text-[#18235C] text-xs">
+                        <HardHat className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Gestor Operativo de Entrega de EPPs</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-amber-300 text-amber-800">
+                          Delegable
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
+                        Autoriza a este usuario a ingresar stock al almacén, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
+                      </p>
+                    </div>
+                  </label>
+                </div>
+              )}
+
               <div className="flex items-center gap-2 pt-2">
                 <input
                   type="checkbox"
@@ -2183,6 +2236,40 @@ export function UsuariosView({
                   })}
                 </div>
               </div>
+
+              {/* Permiso operativo delegable: Gestión y Entrega de EPPs */}
+              {usuarioEditando.rol !== 'asesor_externo' && (
+                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={(usuarioEditando.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP)}
+                      onChange={e => {
+                        const actual = usuarioEditando.permisos || [];
+                        const updated = e.target.checked
+                          ? normalizarPermisosConEpp([...actual, PERMISO_GESTION_ENTREGA_EPP])
+                          : actual.filter(p => p !== PERMISO_GESTION_ENTREGA_EPP);
+                        setUsuarioEditando({ ...usuarioEditando, permisos: updated });
+                      }}
+                      className="rounded text-[#18235C] focus:ring-0 mt-0.5"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1.5 font-bold text-[#18235C] text-xs">
+                        <HardHat className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Gestor Operativo de Entrega de EPPs</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-amber-300 text-amber-800">
+                          {(usuarioEditando.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP)
+                            ? 'Asignado'
+                            : 'No asignado'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
+                        Autoriza a este usuario a ingresar stock al almacén, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
+                      </p>
+                    </div>
+                  </label>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <input

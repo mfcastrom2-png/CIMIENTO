@@ -49,6 +49,7 @@ import {
 } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { esPerfilSoloLectura, lanzarErrorSoloLectura } from '../utils/soloLecturaUtils';
+import { tienePermisoDelegadoEntregaEpp } from '../utils/eppAuthUtils';
 import {
   collection,
   doc,
@@ -251,6 +252,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const esAdminFull = currentUser.rol === 'superadmin' || currentUser.rol === 'admin_gh';
       const esConsultaGlobal = esAdminFull || currentUser.rol === 'asesor_externo';
       const esSST = currentUser.rol === 'responsable_sst';
+      const esDelegadoEpp = !esConsultaGlobal && !esSST && tienePermisoDelegadoEntregaEpp(currentUser);
       const empId = currentUser.empleadoId;
       const emailLower = (currentUser.email || fbUser.email || '').trim().toLowerCase();
       const tieneEmailVerificado = Boolean(
@@ -329,12 +331,14 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
               evalData = evSnap.docs.map(d => ({ ...(d.data() as EvaluacionDesempeno), id: d.id }));
             } catch {}
 
-            try {
-              const eppSolSnap = await getDocs(
-                query(collection(db, 'solicitudes_epp'), where('empleadoId', '==', empIdResuelto), limit(25))
-              );
-              solEppData = eppSolSnap.docs.map(d => ({ ...(d.data() as SolicitudEntregaEPP), id: d.id }));
-            } catch {}
+            if (!esDelegadoEpp) {
+              try {
+                const eppSolSnap = await getDocs(
+                  query(collection(db, 'solicitudes_epp'), where('empleadoId', '==', empIdResuelto), limit(25))
+                );
+                solEppData = eppSolSnap.docs.map(d => ({ ...(d.data() as SolicitudEntregaEPP), id: d.id }));
+              } catch {}
+            }
           }
         }
 
@@ -345,6 +349,10 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ]);
           evalData = evAll;
           solEppData = solEppAll;
+        } else if (esDelegadoEpp) {
+          try {
+            solEppData = await obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp');
+          } catch {}
         }
 
         usrData = [currentUser];

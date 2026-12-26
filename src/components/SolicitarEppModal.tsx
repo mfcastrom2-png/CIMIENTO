@@ -10,9 +10,18 @@ import {
   Info
 } from 'lucide-react';
 
+interface ColaboradorBasicoEpp {
+  id: string;
+  nombre: string;
+  documento?: string;
+  cargoNombre?: string;
+}
+
 interface SolicitarEppModalProps {
   empleado: Empleado;
   inventarioEpp: ItemInventarioEPP[];
+  empleadosDisponibles?: ColaboradorBasicoEpp[];
+  puedeAsignarOtro?: boolean;
   onClose: () => void;
   onCrearSolicitud: (nueva: SolicitudEntregaEPP) => void;
 }
@@ -20,10 +29,16 @@ interface SolicitarEppModalProps {
 export const SolicitarEppModal: React.FC<SolicitarEppModalProps> = ({
   empleado,
   inventarioEpp,
+  empleadosDisponibles = [],
+  puedeAsignarOtro = false,
   onClose,
   onCrearSolicitud
 }) => {
   const [selectedEppId, setSelectedEppId] = useState<string>(inventarioEpp[0]?.id || '');
+  const [selectedColaboradorId, setSelectedColaboradorId] = useState<string>(empleado?.id || '');
+  const [usarManual, setUsarManual] = useState(false);
+  const [nombreManual, setNombreManual] = useState('');
+  const [cargoManual, setCargoManual] = useState('');
   const [motivo, setMotivo] = useState<SolicitudEntregaEPP['motivo']>('Dotación Periódica Obligatoria');
   const [talla, setTalla] = useState<string>('');
   const [cantidad, setCantidad] = useState<number>(1);
@@ -31,6 +46,27 @@ export const SolicitarEppModal: React.FC<SolicitarEppModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const selectedEpp = inventarioEpp.find(item => item.id === selectedEppId);
+  const opcionesColaboradores: ColaboradorBasicoEpp[] = (() => {
+    const map = new Map<string, ColaboradorBasicoEpp>();
+    if (empleado?.id) {
+      map.set(empleado.id, {
+        id: empleado.id,
+        nombre: empleado.nombre,
+        documento: empleado.documento || empleado.codigo,
+        cargoNombre: empleado.laboral?.cargoNombre || 'Colaborador / Operaciones'
+      });
+    }
+    empleadosDisponibles.forEach(c => {
+      if (c?.id && c?.nombre && !map.has(c.id)) {
+        map.set(c.id, c);
+      }
+    });
+    return Array.from(map.values());
+  })();
+
+  const colaboradorSeleccionado =
+    opcionesColaboradores.find(c => c.id === selectedColaboradorId) ||
+    opcionesColaboradores[0];
 
   // Set default size when EPP changes
   const handleEppChange = (eppId: string) => {
@@ -50,11 +86,26 @@ export const SolicitarEppModal: React.FC<SolicitarEppModalProps> = ({
       return;
     }
 
+    const nombreDestino = usarManual
+      ? nombreManual.trim()
+      : (colaboradorSeleccionado?.nombre || empleado.nombre);
+    if (!nombreDestino) {
+      setError('Por favor indique el nombre del colaborador beneficiario.');
+      return;
+    }
+
+    const idDestino = usarManual
+      ? `ext-${Date.now()}`
+      : (colaboradorSeleccionado?.id || empleado.id);
+    const cargoDestino = usarManual
+      ? (cargoManual.trim() || 'Colaborador / Operaciones')
+      : (colaboradorSeleccionado?.cargoNombre || 'Colaborador / Operaciones');
+
     const nuevaSolicitud: SolicitudEntregaEPP = {
       id: `sol-epp-${Date.now()}`,
-      empleadoId: empleado.id,
-      empleadoNombre: empleado.nombre,
-      cargoNombre: 'Colaborador / Operaciones',
+      empleadoId: idDestino,
+      empleadoNombre: nombreDestino,
+      cargoNombre: cargoDestino,
       eppId: selectedEpp.id,
       eppCodigo: selectedEpp.codigo,
       eppNombre: selectedEpp.nombre,
@@ -63,7 +114,7 @@ export const SolicitarEppModal: React.FC<SolicitarEppModalProps> = ({
       cantidad: cantidad > 0 ? cantidad : 1,
       fechaSolicitud: new Date().toISOString().slice(0, 10),
       motivo,
-      observacionesEmpleado: observaciones.trim() || 'Solicitud tramitada vía portal del colaborador.',
+      observacionesEmpleado: observaciones.trim() || 'Solicitud tramitada vía módulo de EPPs.',
       estado: 'Pendiente',
       firmaConformidadTrabajador: false
     };
@@ -104,6 +155,54 @@ export const SolicitarEppModal: React.FC<SolicitarEppModalProps> = ({
             <div className="p-3 bg-[#F3E3DE] border border-[#A8503E]/30 rounded-lg text-[#A8503E] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {/* Beneficiario (selector habilitado para gestores de EPP) */}
+          {puedeAsignarOtro && (
+            <div className="p-3 bg-slate-50 border border-[#8FA7D6]/60 rounded-lg space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block font-semibold text-[#18235C]">
+                  Colaborador Beneficiario *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setUsarManual(prev => !prev)}
+                  className="text-[10px] font-bold text-[#18235C] underline cursor-pointer"
+                >
+                  {usarManual ? 'Elegir de la lista' : 'Ingresar otro colaborador'}
+                </button>
+              </div>
+              {!usarManual ? (
+                <select
+                  value={selectedColaboradorId}
+                  onChange={e => setSelectedColaboradorId(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-[#8FA7D6] rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-2 focus:ring-[#18235C]"
+                >
+                  {opcionesColaboradores.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}{c.documento ? ` — CC: ${c.documento}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nombre completo del colaborador *"
+                    value={nombreManual}
+                    onChange={e => setNombreManual(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-[#8FA7D6] rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-2 focus:ring-[#18235C]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Cargo / Área (opcional)"
+                    value={cargoManual}
+                    onChange={e => setCargoManual(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-[#8FA7D6] rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-2 focus:ring-[#18235C]"
+                  />
+                </div>
+              )}
             </div>
           )}
 

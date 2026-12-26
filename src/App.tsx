@@ -71,7 +71,12 @@ import {
   Briefcase,
   Key,
   CheckCircle2,
-  Eye
+  Eye,
+  Menu,
+  Palmtree,
+  Receipt,
+  ClipboardList,
+  Home
 } from 'lucide-react';
 
 function AppLayout() {
@@ -127,6 +132,7 @@ function AppLayout() {
 
   const [activeEvaluacionDetalleId, setActiveEvaluacionDetalleId] = useState<string | null>(null);
   const [gestionDatosModalOpen, setGestionDatosModalOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [moduloActivo, setModuloActivo] = useState<'selector' | 'humano' | 'comercial'>(() => {
     const guardado = sessionStorage.getItem('cimiento_modulo_activo');
@@ -344,7 +350,7 @@ function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen bg-[#FFFFFF] text-[#282829] overflow-hidden font-sans">
+    <div className="flex h-[100dvh] w-full bg-[#FFFFFF] text-[#282829] overflow-hidden font-sans">
       <Sidebar
         currentRole={userRole}
         currentView={currentPath}
@@ -353,23 +359,40 @@ function AppLayout() {
         currentUser={currentUser}
         onLogout={logout}
         empresa={empresa}
+        isOpen={mobileSidebarOpen}
+        onClose={() => setMobileSidebarOpen(false)}
         onCambiarModulo={() => {
+          setMobileSidebarOpen(false);
           sessionStorage.removeItem('cimiento_modulo_activo');
           setModuloActivo('selector');
         }}
       />
 
-      <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#FFFFFF]">
-        <header className="h-14 bg-[#18235C] border-b border-[#101740] px-4 sm:px-6 flex items-center justify-between shrink-0 z-10 text-white shadow-xs">
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30">
+      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FFFFFF]">
+        <header className="h-14 bg-[#18235C] border-b border-[#101740] px-2.5 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20 text-white shadow-xs min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              id="btn-menu-movil"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden min-w-[40px] min-h-[40px] rounded-lg bg-[#101740] hover:bg-[#8FA7D6]/20 border border-[#8FA7D6]/30 text-white flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Abrir menú de navegación"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <span className="lg:hidden text-xs font-bold text-white truncate max-w-[130px] sm:max-w-[200px]">
+              {empresa?.nombreComercial || 'B GROUP GH'}
+            </span>
+
+            <span className="hidden xl:inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30 whitespace-nowrap shrink-0">
               {new Date().toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
 
             <button
               type="button"
               onClick={() => navigate('/portal')}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
               title="Abrir portal de módulos"
             >
               <Layers className="w-3.5 h-3.5 text-[#00FF00]" />
@@ -383,7 +406,7 @@ function AppLayout() {
                   sessionStorage.setItem('cimiento_modulo_activo', 'comercial');
                   setModuloActivo('comercial');
                 }}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#F59E0B]/20 to-[#D97706]/20 hover:from-[#F59E0B]/30 hover:to-[#D97706]/30 border border-[#F59E0B]/40 text-[#FDE68A] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#F59E0B]/20 to-[#D97706]/20 hover:from-[#F59E0B]/30 hover:to-[#D97706]/30 border border-[#F59E0B]/40 text-[#FDE68A] text-xs font-bold transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
                 title="Acceder al módulo de Cimiento Comercial"
               >
                 <LogoCimientoComercial size={16} />
@@ -395,13 +418,13 @@ function AppLayout() {
               <button
                 type="button"
                 onClick={() => (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? navigate('/empresa') : null}
-                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101740] border border-emerald-500/30 text-xs transition-colors shadow-2xs ${
+                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101740] border border-emerald-500/30 text-xs transition-colors shadow-2xs shrink-0 ${
                   (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? 'hover:bg-[#18235C] cursor-pointer text-emerald-300' : 'cursor-default text-emerald-300'
                 }`}
                 title={empresa.razonSocial || 'Empresa Activa'}
               >
                 <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="font-bold text-white max-w-[180px] truncate">{empresa.nombreComercial}</span>
+                <span className="font-bold text-white max-w-[160px] truncate">{empresa.nombreComercial}</span>
                 {empresa.nit && (
                   <span className="text-[10px] text-emerald-400 font-mono">
                     NIT {empresa.nit}{empresa.digitoVerificacion ? `-${empresa.digitoVerificacion}` : ''}
@@ -414,7 +437,7 @@ function AppLayout() {
               type="button"
               onClick={() => recargarDatosBajoDemanda()}
               disabled={cargandoNube}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 shrink-0"
               title="Consultar lote actualizado de Firestore bajo demanda"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${cargandoNube ? 'animate-spin text-white' : 'text-[#8FA7D6]'}`} />
@@ -426,21 +449,21 @@ function AppLayout() {
                 type="button"
                 id="btn-gestion-datos-nube"
                 onClick={() => setGestionDatosModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/40 text-xs font-semibold transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/40 text-xs font-semibold transition-colors cursor-pointer shrink-0"
                 title="Administrar base de datos en la nube (Exclusivo Superadministrador)"
               >
                 <Cloud className="w-3.5 h-3.5 text-[#8FA7D6]" />
-                <span className="hidden md:inline text-[#8FA7D6]">Base en Nube:</span>
+                <span className="hidden xl:inline text-[#8FA7D6]">Base en Nube:</span>
                 <span className="font-bold text-white">Firestore</span>
                 <span className="w-2 h-2 rounded-full bg-[#00FF00] shadow-[0_0_8px_#00FF00] animate-pulse" />
               </button>
             ) : (
               <div
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740]/80 text-white border border-[#8FA7D6]/20 text-xs font-medium shadow-2xs"
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740]/80 text-white border border-[#8FA7D6]/20 text-xs font-medium shadow-2xs shrink-0"
                 title="Conexión en Nube Activa"
               >
                 <Cloud className="w-3.5 h-3.5 text-[#8FA7D6]" />
-                <span className="hidden md:inline text-[#8FA7D6]">Nube:</span>
+                <span className="hidden xl:inline text-[#8FA7D6]">Nube:</span>
                 <span className="font-semibold text-white">Conectada</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#00FF00]" />
               </div>
@@ -502,11 +525,11 @@ function AppLayout() {
             ) : null}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('auditoria')) && (
               <button
                 onClick={() => navigate('/auditoria')}
-                className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors shadow-2xs ${
+                className={`hidden sm:flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors shadow-2xs ${
                   currentPath === 'auditoria'
                     ? 'bg-amber-400 text-[#18235C] border-amber-300 font-bold'
                     : 'bg-[#101740] text-amber-300 hover:bg-[#18235C] border-amber-400/30'
@@ -514,14 +537,14 @@ function AppLayout() {
                 title="Libro Mayor de Auditoría Inmutable (CST / DIAN / UGPP)"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline font-medium">Auditoría</span>
+                <span className="hidden md:inline font-medium">Auditoría</span>
               </button>
             )}
 
             {isSuperAdmin && (
               <button
                 onClick={() => setGestionDatosModalOpen(true)}
-                className="hidden sm:flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-[#8FA7D6] hover:bg-white text-[#18235C] font-bold transition-colors shadow-2xs"
+                className="hidden xl:flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-[#8FA7D6] hover:bg-white text-[#18235C] font-bold transition-colors shadow-2xs"
                 title="Administración y Depuración de Bases de Datos"
               >
                 <Database className="w-3.5 h-3.5 text-[#18235C]" />
@@ -532,19 +555,32 @@ function AppLayout() {
             {pendientesCount > 0 && (
               <button
                 onClick={() => navigate('/solicitudes')}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-[#00FF00] text-[#18235C] font-bold transition-colors hover:opacity-90 shadow-2xs"
+                className="flex items-center gap-1 text-xs px-2 sm:px-2.5 py-1.5 rounded-md bg-[#00FF00] text-[#18235C] font-bold transition-colors hover:opacity-90 shadow-2xs shrink-0"
+                title={`${pendientesCount} solicitud(es) por aprobar`}
               >
                 <Bell className="w-3.5 h-3.5 text-[#18235C]" />
-                <span>{pendientesCount} por aprobar</span>
+                <span>{pendientesCount}</span>
+                <span className="hidden sm:inline">por aprobar</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => recargarDatosBajoDemanda()}
+              disabled={cargandoNube}
+              className="sm:hidden p-2 rounded-lg bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] border border-[#8FA7D6]/30 transition-colors cursor-pointer disabled:opacity-60"
+              aria-label="Actualizar datos"
+            >
+              <RefreshCw className={`w-4 h-4 ${cargandoNube ? 'animate-spin text-white' : 'text-[#8FA7D6]'}`} />
+            </button>
 
             {/* Botón Centro de Notificaciones PWA (Nómina y Manual de Funciones) */}
             <button
               type="button"
               onClick={() => setPwaNotifModalOpen(true)}
-              className="relative p-1.5 rounded-lg bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/30 transition-colors cursor-pointer"
+              className="relative p-2 sm:p-1.5 rounded-lg bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/30 transition-colors cursor-pointer"
               title="Centro de Notificaciones PWA (Desprendibles de nómina y manuales de funciones)"
+              aria-label="Notificaciones"
             >
               <Bell className="w-4 h-4 text-[#F59E0B]" />
               {conteoNoLeidasPwa > 0 && (
@@ -555,17 +591,19 @@ function AppLayout() {
             </button>
 
             {/* Botón PWA para instalar la App en Móvil / PC */}
-            <PWAInstallButton variant="header" />
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="header" />
+            </div>
 
-            <div className="flex items-center gap-2 pl-3 border-l border-[#8FA7D6]/30">
-              <div className="w-8 h-8 rounded-lg bg-[#8FA7D6] text-[#18235C] flex items-center justify-center font-bold text-xs shadow-2xs border border-[#8FA7D6]">
+            <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-3 border-l border-[#8FA7D6]/30">
+              <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#8FA7D6] text-[#18235C] items-center justify-center font-bold text-xs shadow-2xs border border-[#8FA7D6]">
                 {currentUser.nombre ? currentUser.nombre.slice(0, 2).toUpperCase() : 'GH'}
               </div>
-              <div className="hidden sm:block text-left">
-                <div className="text-xs font-semibold text-white leading-tight truncate max-w-[150px]">
+              <div className="hidden md:block text-left">
+                <div className="text-xs font-semibold text-white leading-tight truncate max-w-[140px]">
                   {currentUser.nombre}
                 </div>
-                <div className="text-[10px] text-[#8FA7D6] font-mono leading-tight truncate max-w-[150px]">
+                <div className="text-[10px] text-[#8FA7D6] font-mono leading-tight truncate max-w-[140px]">
                   {currentUser.email}
                 </div>
               </div>
@@ -579,15 +617,17 @@ function AppLayout() {
                   setClaveConfirmarInput('');
                   setModalCambiarClaveOpen(true);
                 }}
-                className="p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
+                className="p-2 sm:p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
                 title="Cambiar mi contraseña de acceso"
+                aria-label="Cambiar contraseña"
               >
                 <Key className="w-4 h-4 text-[#00FF00]" />
               </button>
               <button
                 onClick={logout}
-                className="p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors ml-0.5 cursor-pointer"
+                className="p-2 sm:p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
                 title="Cerrar sesión"
+                aria-label="Cerrar sesión"
               >
                 <LogOut className="w-4 h-4 text-rose-300 hover:text-rose-200" />
               </button>
@@ -629,8 +669,8 @@ function AppLayout() {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#FFFFFF]">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 pb-20 lg:pb-8 bg-[#FFFFFF] min-w-0">
+          <div className="max-w-7xl mx-auto min-w-0">
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route
@@ -983,6 +1023,7 @@ function AppLayout() {
                   <EppInventarioView
                     userRole={userRole}
                     rolSistema={currentUser?.rol}
+                    currentUser={currentUser}
                     currentEmpleadoId={currentUser?.empleadoId || currentUser?.id || empleados[0]?.id || 'e1'}
                     empleados={empleados}
                     inventarioEpp={inventarioEpp}
@@ -1001,7 +1042,12 @@ function AppLayout() {
                     cargos={cargos}
                     userRole={userRole}
                     currentEmpleadoId={currentUser?.empleadoId || currentUser?.id || empleados[0]?.id || 'e1'}
+                    currentUser={currentUser}
+                    isSuperAdmin={isSuperAdmin}
                     empresa={empresa}
+                    solicitudes={solicitudes}
+                    onAddSolicitud={handleAddSolicitud}
+                    onUpdateEstadoSolicitud={handleUpdateEstadoSolicitud}
                     onNavigate={(view) => navigate('/' + view)}
                   />
                 }
@@ -1062,7 +1108,9 @@ function AppLayout() {
                     currentUser={currentUser}
                     isSuperAdmin={isSuperAdmin}
                     empresa={empresa}
+                    solicitudesGenerales={solicitudes}
                     onAddSolicitudGeneral={handleAddSolicitud}
+                    onUpdateEstadoSolicitudGeneral={handleUpdateEstadoSolicitud}
                   />
                 }
               />
@@ -1338,6 +1386,83 @@ function AppLayout() {
           </div>
         </main>
       </div>
+
+      {/* Barra de navegación inferior para dispositivos móviles (compacta, ≤15% sticky cap junto con header) */}
+      <nav
+        aria-label="Navegación rápida móvil"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white/95 backdrop-blur-md border-t border-[#8FA7D6]/30 flex items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(24,35,92,0.08)] print:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => navigate('/dashboard')}
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+            currentPath === 'dashboard' || currentPath === 'portal'
+              ? 'text-[#18235C]'
+              : 'text-slate-500'
+          }`}
+        >
+          <Home className="w-5 h-5" />
+          <span>Inicio</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/solicitudes')}
+          className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+            currentPath === 'solicitudes' ? 'text-[#18235C]' : 'text-slate-500'
+          }`}
+        >
+          <div className="relative">
+            <ClipboardList className="w-5 h-5" />
+            {pendientesCount > 0 && (
+              <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+                {pendientesCount > 9 ? '9+' : pendientesCount}
+              </span>
+            )}
+          </div>
+          <span>Solicitudes</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/vacaciones')}
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+            currentPath === 'vacaciones' ? 'text-[#18235C]' : 'text-slate-500'
+          }`}
+        >
+          <Palmtree className="w-5 h-5" />
+          <span>Vacaciones</span>
+        </button>
+        {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('nomina')) ? (
+          <button
+            type="button"
+            onClick={() => navigate('/nomina')}
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+              currentPath === 'nomina' ? 'text-[#18235C]' : 'text-slate-500'
+            }`}
+          >
+            <Receipt className="w-5 h-5" />
+            <span>Nómina</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => navigate('/empleados')}
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
+              currentPath === 'empleados' ? 'text-[#18235C]' : 'text-slate-500'
+            }`}
+          >
+            <User className="w-5 h-5" />
+            <span>Mi Ficha</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          className="flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-500 min-h-[44px]"
+        >
+          <Menu className="w-5 h-5" />
+          <span>Menú</span>
+        </button>
+      </nav>
 
       {currentEvaluacionDetalle && (
         <EvaluacionDetalleModal

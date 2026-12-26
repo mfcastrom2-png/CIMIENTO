@@ -62,7 +62,8 @@
         "email": { "type": "string", "description": "Correo institucional" },
         "nombre": { "type": "string", "description": "Nombre completo" },
         "rol": { "type": "string", "description": "superadmin, admin_gh, lider_area, responsable_sst, asesor_externo, empleado" },
-        "estado": { "type": "string", "description": "activo, inactivo o bloqueado" }
+        "estado": { "type": "string", "description": "activo, inactivo o bloqueado" },
+        "permisos": { "type": "array", "description": "Módulos y permisos operativos delegables asignados (ej. 'epps-entrega' para gestión operativa de entrega de EPPs)" }
       }
     },
     "IndiceAccesoColaborador": {

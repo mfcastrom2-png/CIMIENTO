@@ -31,7 +31,8 @@ import {
   QrCode,
   PenTool,
   ArrowRight,
-  ClipboardList
+  ClipboardList,
+  X
 } from 'lucide-react';
 import { Role, UsuarioSistema, RolSistema, ConfiguracionEmpresa } from '../types';
 import { CorporateLogo } from './CorporateLogo';
@@ -48,6 +49,8 @@ interface SidebarProps {
   onLogout?: () => void;
   empresa?: ConfiguracionEmpresa;
   onCambiarModulo?: () => void;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -60,7 +63,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentUser,
   onLogout,
   empresa,
-  onCambiarModulo
+  onCambiarModulo,
+  isOpen = false,
+  onClose
 }) => {
   const rolReal: RolSistema = currentUser?.rol || 'empleado';
   const esAdminReal = rolReal === 'superadmin' || rolReal === 'admin_gh';
@@ -68,9 +73,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const rol: RolSistema = esAdminReal ? (currentRole === 'empleado' ? 'empleado' : rolReal) : rolReal;
   const permisos = currentUser?.permisos || [];
 
+  const handleNav = (view: string) => {
+    onNavigate(view);
+    onClose?.();
+  };
+
   const tienePermiso = (modulo: string) => {
     if (modulo === 'solicitudes' || modulo === 'incapacidades') return true;
     if (esAsesorExterno) return true;
+    if (modulo === 'epps' && permisos.includes('epps-entrega')) return true;
     if (rolReal === 'empleado') {
       if (modulo === 'evaluaciones') return true;
       if (modulo === 'documentos') return false;
@@ -85,12 +96,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const esEmpleado = rolReal === 'empleado' || rol === 'empleado';
-  const esSST = rolReal === 'responsable_sst';
 
   return (
-    <aside className="w-64 bg-[#18235C] text-white flex flex-col shrink-0 min-h-screen p-5 select-none border-r border-[#101740]">
-      <div className="pb-4 border-b border-[#8FA7D6]/20 mb-4 space-y-2">
-        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center max-h-16 overflow-hidden">
+    <>
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-[#101740]/60 backdrop-blur-xs lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-[100dvh] bg-[#18235C] text-white flex flex-col shrink-0 p-4 sm:p-5 select-none border-r border-[#101740] shadow-2xl transform transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-64 lg:max-w-none lg:h-full lg:shadow-none lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between lg:hidden pb-3 mb-2 border-b border-[#8FA7D6]/20">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#8FA7D6]">Menú de Navegación</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="min-w-[40px] min-h-[40px] rounded-lg bg-[#101740] hover:bg-[#8FA7D6]/20 text-white flex items-center justify-center transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="pb-4 border-b border-[#8FA7D6]/20 mb-4 space-y-2">
+          <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center max-h-16 overflow-hidden">
           <CorporateLogo
             logoUrl={empresa?.identidadVisual?.logoUrl}
             nombreComercial={empresa?.nombreComercial || 'B GROUP INGENIERIA'}
@@ -126,7 +159,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="mb-3">
         <button
           type="button"
-          onClick={() => onNavigate('portal')}
+          onClick={() => handleNav('portal')}
           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
             currentView === 'portal'
               ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -151,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <>
             <button
               id="nav-dashboard"
-              onClick={() => onNavigate('dashboard')}
+              onClick={() => handleNav('dashboard')}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'dashboard'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -164,7 +197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-muro"
-              onClick={() => onNavigate('muro')}
+              onClick={() => handleNav('muro')}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'muro'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -181,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <>
             <button
               id="nav-solicitudes"
-              onClick={() => onNavigate('solicitudes')}
+              onClick={() => handleNav('solicitudes')}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'solicitudes'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -205,7 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-incapacidades"
-              onClick={() => onNavigate('incapacidades')}
+              onClick={() => handleNav('incapacidades')}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'incapacidades' || currentView === 'control-incapacidades'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -236,7 +269,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-solicitudes-empleado"
-              onClick={() => onNavigate('solicitudes')}
+              onClick={() => handleNav('solicitudes')}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'solicitudes'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -261,7 +294,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {tienePermiso('nomina') && (
               <button
                 id="nav-nomina-empleado"
-                onClick={() => onNavigate('nomina')}
+                onClick={() => handleNav('nomina')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                   currentView === 'nomina'
                     ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -279,7 +312,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-expediente-empleado"
-              onClick={() => onNavigate('empleados')}
+              onClick={() => handleNav('empleados')}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'empleados'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -292,7 +325,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-cargos-empleado"
-              onClick={() => onNavigate('cargos')}
+              onClick={() => handleNav('cargos')}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'cargos'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -305,7 +338,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-evaluaciones-empleado"
-              onClick={() => onNavigate('evaluaciones')}
+              onClick={() => handleNav('evaluaciones')}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'evaluaciones'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -318,7 +351,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               id="nav-firma-digital-empleado"
-              onClick={() => onNavigate('firma-digital')}
+              onClick={() => handleNav('firma-digital')}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
                 currentView === 'firma-digital' || currentView === 'firma'
                   ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
@@ -363,6 +396,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
       </div>
-    </aside>
+      </aside>
+    </>
   );
 };

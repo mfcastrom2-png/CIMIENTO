@@ -3,6 +3,7 @@ import {
   Cargo,
   ControlVacacionesEmpleado,
   Empleado,
+  EstadoSolicitud,
   Role,
   Solicitud,
   SolicitudVacacionDetalle,
@@ -23,8 +24,10 @@ import {
   aplicarEdicionControlVacaciones,
   calcularEstadoAlertaVacaciones,
   calcularFechasRetornoVacaciones,
+  calcularValorEstimadoVacaciones,
   puedeEditarPeriodosVacaciones,
-  redondearDiasVacaciones
+  redondearDiasVacaciones,
+  sincronizarSolicitudesVacacionesGenerales
 } from '../utils/vacacionesUtils';
 import {
   AlertCircle,
@@ -73,7 +76,10 @@ interface ControlVacacionesViewProps {
   currentUser?: UsuarioSistema | null;
   isSuperAdmin?: boolean;
   empresa?: ConfiguracionEmpresa;
+  solicitudesGenerales?: Solicitud[];
   onAddSolicitudGeneral?: (solicitud: Solicitud) => void;
+  onUpdateEstadoSolicitudGeneral?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => void;
+  initialTab?: 'matriz' | 'aprobaciones' | 'solicitudes' | 'normativa';
 }
 
 /**
@@ -167,7 +173,10 @@ export function ControlVacacionesView({
   currentUser,
   isSuperAdmin,
   empresa,
-  onAddSolicitudGeneral
+  solicitudesGenerales = [],
+  onAddSolicitudGeneral,
+  onUpdateEstadoSolicitudGeneral,
+  initialTab = 'matriz'
 }: ControlVacacionesViewProps) {
   const [controles, setControles] = useState<ControlVacacionesEmpleado[]>(() => {
     if (typeof window !== 'undefined') {
@@ -310,12 +319,34 @@ export function ControlVacacionesView({
     }
   }, [controles, solicitudes, esSoloLectura]);
 
-  const [activeTab, setActiveTab] = useState<'matriz' | 'solicitudes' | 'normativa'>('matriz');
+  // Sincronizar solicitudes de tipo Vacaciones provenientes de Firestore (otros dispositivos / Solicitudes & Permisos)
+  useEffect(() => {
+    if (!solicitudesGenerales || solicitudesGenerales.length === 0) return;
+    setSolicitudes(prev => {
+      const merged = sincronizarSolicitudesVacacionesGenerales(prev, solicitudesGenerales, empleados);
+      if (merged.length !== prev.length) return merged;
+      const cambioEstado = merged.some((m, i) => m.estado !== prev[i]?.estado || m.motivoRechazo !== prev[i]?.motivoRechazo);
+      return cambioEstado ? merged : prev;
+    });
+  }, [solicitudesGenerales, empleados]);
+
+  const [activeTab, setActiveTab] = useState<'matriz' | 'aprobaciones' | 'solicitudes' | 'normativa'>(initialTab);
+  const [filtroAprobacion, setFiltroAprobacion] = useState<'Pendiente' | 'Aprobada' | 'Rechazada' | 'TODAS'>('Pendiente');
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroAlerta, setFiltroAlerta] = useState<string>('TODOS');
   const [filtroEstadoSolicitud, setFiltroEstadoSolicitud] = useState<string>('TODOS');
+
+  // Modal formal de decisión (aprobar / rechazar) para Administrador de Nómina / GH
+  const [modalDecision, setModalDecision] = useState<{
+    solicitud: SolicitudVacacionDetalle;
+    accion: 'Aprobada' | 'Rechazada';
+  } | null>(null);
+  const [decisionComentario, setDecisionComentario] = useState('');
+  const [decisionLiquidarNomina, setDecisionLiquidarNomina] = useState(false);
+  const [decisionValorPagado, setDecisionValorPagado] = useState('');
+  const [errorDecision, setErrorDecision] = useState<string | null>(null);
 
   // Modales
   const [modalNuevaSolicitudOpen, setModalNuevaSolicitudOpen] = useState(false);
@@ -439,17 +470,76 @@ export function ControlVacacionesView({
     });
   }, [solicitudes, searchTerm, filtroEstadoSolicitud]);
 
-  // Acción: Aprobar Solicitud
-  const handleAprobarSolicitud = (solicitudId: string) => {
+  // Datos enriquecidos para la bandeja de aprobación de nómina
+  const resumenAprobacion = useMemo(() => {
+    const pendientes = solicitudes.filter(s => s.estado === 'Pendiente');
+    const aprobadasSinLiquidar = solicitudes.filter(s => s.estado === 'Aprobada' && !s.liquidadoEnNomina);
+    const totalDiasPendientes = pendientes.reduce((acc, s) => acc + (s.diasHabiles || 0), 0);
+    const totalValorEstimadoPendiente = pendientes.reduce((acc, s) => {
+      const emp = empleados.find(e => e.id === s.empleadoId);
+      const sal = parseSalarioNumerico(emp?.contrato?.salario);
+      return acc + calcularValorEstimadoVacaciones(sal, s.diasHabiles || 0);
+    }, 0);
+    return {
+      pendientesCount: pendientes.length,
+      totalDiasPendientes: Math.round(totalDiasPendientes * 100) / 100,
+      totalValorEstimadoPendiente,
+      aprobadasSinLiquidarCount: aprobadasSinLiquidar.length
+    };
+  }, [solicitudes, empleados]);
+
+  const solicitudesBandeja = useMemo(() => {
+    return solicitudes.filter(s => {
+      const q = searchTerm.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        s.empleadoNombre.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(q) ||
+        (s.periodoCorrespondiente || '').toLowerCase().includes(q);
+      const matchEstado = filtroAprobacion === 'TODAS' || s.estado === filtroAprobacion;
+      return matchSearch && matchEstado;
+    });
+  }, [solicitudes, searchTerm, filtroAprobacion]);
+
+  const abrirModalDecision = (sol: SolicitudVacacionDetalle, accion: 'Aprobada' | 'Rechazada') => {
     if (!puedeGestionarVacaciones) return;
+    const emp = empleados.find(e => e.id === sol.empleadoId);
+    const salarioNum = parseSalarioNumerico(emp?.contrato?.salario);
+    const valorEst = sol.valorPagadoCOP || calcularValorEstimadoVacaciones(salarioNum, sol.diasHabiles);
+    setModalDecision({ solicitud: sol, accion });
+    setDecisionComentario(
+      accion === 'Aprobada'
+        ? ''
+        : ''
+    );
+    setDecisionLiquidarNomina(Boolean(sol.liquidadoEnNomina));
+    setDecisionValorPagado(String(valorEst));
+    setErrorDecision(null);
+  };
+
+  // Acción: Aprobar Solicitud (ejecutable desde la bandeja o el modal)
+  const ejecutarAprobacionSolicitud = (
+    solicitudId: string,
+    opciones?: { comentario?: string; liquidadoEnNomina?: boolean; valorPagadoCOP?: number }
+  ) => {
+    if (!puedeGestionarVacaciones) return;
+    const sol = solicitudes.find(s => s.id === solicitudId);
+    if (!sol) return;
+    const fechaHoy = new Date().toISOString().split('T')[0];
+    const aprobadorNombre = currentUser?.nombre || 'Administrador de Nómina / GH';
+    const comentarioFinal = opciones?.comentario?.trim() || 'Solicitud de vacaciones aprobada para programación y pago en nómina.';
+
     setSolicitudes(prev =>
       prev.map(s => {
         if (s.id === solicitudId) {
           return {
             ...s,
             estado: 'Aprobada',
-            aprobadoPor: currentUser?.nombre || 'Dirección de Gestión Humana',
-            fechaAprobacion: new Date().toISOString().split('T')[0]
+            aprobadoPor: aprobadorNombre,
+            fechaAprobacion: fechaHoy,
+            liquidadoEnNomina: opciones?.liquidadoEnNomina ?? s.liquidadoEnNomina,
+            valorPagadoCOP: opciones?.valorPagadoCOP ?? s.valorPagadoCOP,
+            motivoRechazo: undefined
           };
         }
         return s;
@@ -457,54 +547,90 @@ export function ControlVacacionesView({
     );
 
     // Actualizar control del empleado
-    const sol = solicitudes.find(s => s.id === solicitudId);
-    if (sol) {
-      setControles(prev =>
-        prev.map(c => {
-          if (c.empleadoId === sol.empleadoId) {
-            const empObj = empleados.find(e => e.id === c.empleadoId);
-            const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-            return aplicarCambioSolicitudEnControl(
-              c,
-              sol,
-              {
-                estado: 'Aprobada',
-                diasHabiles: sol.diasHabiles,
-                periodoCorrespondiente: sol.periodoCorrespondiente
-              },
-              salarioNum
-            );
-          }
-          return c;
-        })
-      );
-    }
-
-    showToast('Solicitud de vacaciones aprobada satisfactoriamente.');
-  };
-
-  // Acción: Rechazar Solicitud
-  const handleRechazarSolicitud = (solicitudId: string) => {
-    if (!puedeGestionarVacaciones) return;
-    const motivo = prompt('Por favor ingrese el motivo del aplazamiento o rechazo:', 'Necesidades operativas del servicio / Traslape de cuadrilla');
-    if (!motivo) return;
-
-    setSolicitudes(prev =>
-      prev.map(s => {
-        if (s.id === solicitudId) {
-          return {
-            ...s,
-            estado: 'Rechazada',
-            motivoRechazo: motivo
-          };
+    setControles(prev =>
+      prev.map(c => {
+        if (c.empleadoId === sol.empleadoId) {
+          const empObj = empleados.find(e => e.id === c.empleadoId);
+          const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+          return aplicarCambioSolicitudEnControl(
+            c,
+            sol,
+            {
+              estado: 'Aprobada',
+              diasHabiles: sol.diasHabiles,
+              periodoCorrespondiente: sol.periodoCorrespondiente
+            },
+            salarioNum
+          );
         }
-        return s;
+        return c;
       })
     );
 
-    // Liberar días en solicitud
+    // Sincronizar decisión con Firestore si la solicitud existe en la colección general
+    if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === solicitudId)) {
+      Promise.resolve(onUpdateEstadoSolicitudGeneral(solicitudId, 'Aprobada', comentarioFinal)).catch(() => {});
+    }
+
+    showToast(`Vacaciones de ${sol.empleadoNombre} aprobadas satisfactoriamente.`);
+  };
+
+  const handleAprobarSolicitud = (solicitudId: string) => {
     const sol = solicitudes.find(s => s.id === solicitudId);
-    if (sol) {
+    if (!sol) return;
+    abrirModalDecision(sol, 'Aprobada');
+  };
+
+  // Acción: Abrir modal para Rechazar / Aplazar Solicitud (sin window.prompt)
+  const handleRechazarSolicitud = (solicitudId: string) => {
+    const sol = solicitudes.find(s => s.id === solicitudId);
+    if (!sol) return;
+    abrirModalDecision(sol, 'Rechazada');
+  };
+
+  const handleToggleLiquidadaNomina = (sol: SolicitudVacacionDetalle) => {
+    if (!puedeGestionarVacaciones) return;
+    const empObj = empleados.find(e => e.id === sol.empleadoId);
+    const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+    const nuevoValor = !sol.liquidadoEnNomina;
+    const valorEst = sol.valorPagadoCOP || calcularValorEstimadoVacaciones(salarioNum, sol.diasHabiles);
+
+    setSolicitudes(prev =>
+      prev.map(s =>
+        s.id === sol.id
+          ? { ...s, liquidadoEnNomina: nuevoValor, valorPagadoCOP: nuevoValor ? valorEst : s.valorPagadoCOP }
+          : s
+      )
+    );
+    showToast(
+      nuevoValor
+        ? `Vacaciones de ${sol.empleadoNombre} marcadas como liquidadas en nómina.`
+        : `Se desmarcó la liquidación en nómina para ${sol.empleadoNombre}.`
+    );
+  };
+
+  const handleConfirmarDecisionModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalDecision || !puedeGestionarVacaciones) return;
+    const { solicitud: sol, accion } = modalDecision;
+
+    if (accion === 'Rechazada') {
+      const motivo = decisionComentario.trim();
+      if (motivo.length < 4) {
+        setErrorDecision('Indique un motivo claro para el rechazo o aplazamiento.');
+        return;
+      }
+      setSolicitudes(prev =>
+        prev.map(s =>
+          s.id === sol.id
+            ? {
+                ...s,
+                estado: 'Rechazada',
+                motivoRechazo: motivo
+              }
+            : s
+        )
+      );
       setControles(prev =>
         prev.map(c => {
           if (c.empleadoId === sol.empleadoId) {
@@ -524,9 +650,21 @@ export function ControlVacacionesView({
           return c;
         })
       );
+      if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === sol.id)) {
+        Promise.resolve(onUpdateEstadoSolicitudGeneral(sol.id, 'Rechazada', motivo)).catch(() => {});
+      }
+      setModalDecision(null);
+      showToast(`Solicitud de ${sol.empleadoNombre} marcada como rechazada / aplazada.`);
+      return;
     }
 
-    showToast('Solicitud actualizada como rechazada / aplazada.');
+    const valorNum = Number(String(decisionValorPagado).replace(/[^0-9]/g, ''));
+    ejecutarAprobacionSolicitud(sol.id, {
+      comentario: decisionComentario,
+      liquidadoEnNomina: decisionLiquidarNomina,
+      valorPagadoCOP: Number.isFinite(valorNum) && valorNum > 0 ? valorNum : undefined
+    });
+    setModalDecision(null);
   };
 
   // Acción: Abrir modal para editar saldo / periodos disfrutados de un colaborador (Tab 1)
@@ -902,27 +1040,27 @@ export function ControlVacacionesView({
               <Sparkles className="w-4 h-4 text-amber-500" />
               Modo de Gestión:
             </span>
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-[#8FA7D6]/30">
+            <div className="flex flex-wrap rounded-lg bg-slate-100 p-0.5 border border-[#8FA7D6]/30 w-full sm:w-auto">
               <button
                 onClick={() => setViewMode('admin')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+                className={`flex-1 sm:flex-none px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all text-center ${
                   viewMode === 'admin'
                     ? 'bg-[#18235C] text-white shadow-xs'
                     : 'text-[#282829]/70 hover:text-[#18235C]'
                 }`}
               >
-                Cuadro General GH (Matriz de Saldos)
+                Cuadro General GH
               </button>
               <button
                 onClick={() => setViewMode('empleado')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 ${
+                className={`flex-1 sm:flex-none px-3 py-2 sm:py-1.5 text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 ${
                   viewMode === 'empleado'
                     ? 'bg-[#18235C] text-white shadow-xs'
                     : 'text-[#282829]/70 hover:text-[#18235C]'
                 }`}
               >
-                <User className="w-3.5 h-3.5" />
-                Vista "Mis Vacaciones" (Portal Colaborador)
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span>Mis Vacaciones</span>
               </button>
             </div>
           </div>
@@ -1222,83 +1360,131 @@ export function ControlVacacionesView({
                     )}
                   </div>
                 ) : (
-                  <div className="overflow-auto max-h-[65vh]">
-                    <table className="w-full text-left border-separate border-spacing-0 text-xs">
-                      <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
-                        <tr className="bg-[#18235C] text-white font-semibold uppercase tracking-wider text-[10px]">
-                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Radicado & Periodo</th>
-                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Fechas del Descanso</th>
-                          <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Hábiles</th>
-                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Compañero de Cobertura</th>
-                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Estado de la Solicitud</th>
-                          <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Detalle</th>
-                        </tr>
-                      </thead>
-                      <tbody className="[&_tr:not(:last-child)>td]:border-b [&_tr:not(:last-child)>td]:border-[#8FA7D6]/20">
-                        {misSolicitudes.map(sol => (
-                          <tr key={sol.id} className="hover:bg-[#8FA7D6]/10 transition-colors">
-                            <td className="p-3.5">
-                              <div className="font-bold text-[#18235C]">{sol.id}</div>
-                              <div className="text-[11px] text-[#282829]/70 font-medium">
-                                Periodo: {sol.periodoCorrespondiente}
+                  <>
+                    {/* Vista tarjetas en móvil */}
+                    <div className="md:hidden divide-y divide-[#8FA7D6]/20">
+                      {misSolicitudes.map(sol => (
+                        <div key={`emp-mob-${sol.id}`} className="p-4 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#18235C] truncate">{sol.id}</div>
+                              <div className="text-[11px] text-[#282829]/70">
+                                Periodo {sol.periodoCorrespondiente} · {sol.fechaSolicitud}
                               </div>
-                              <div className="text-[10px] text-[#282829]/50">
-                                Radicada el: {sol.fechaSolicitud}
-                              </div>
-                            </td>
+                            </div>
+                            <span className="font-bold text-[#18235C] shrink-0 tabular-nums">
+                              {sol.diasHabiles} d háb.
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-[#8FA7D6]/20">
+                            <div>
+                              <span className="text-[#282829]/60 block">Salida</span>
+                              <span className="font-semibold text-[#18235C] tabular-nums">{sol.fechaInicio}</span>
+                            </div>
+                            <div>
+                              <span className="text-[#282829]/60 block">Reintegro</span>
+                              <span className="font-semibold text-emerald-700 tabular-nums">{sol.fechaReintegro}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            {getEstadoSolicitudBadge(sol.estado)}
+                            <button
+                              type="button"
+                              onClick={() => setSolicitudSeleccionada(sol)}
+                              className="px-3 min-h-[38px] text-[#18235C] hover:bg-[#8FA7D6]/20 rounded-lg border border-[#8FA7D6]/40 text-xs font-semibold flex items-center gap-1.5"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Ver detalle</span>
+                            </button>
+                          </div>
+                          {sol.motivoRechazo && (
+                            <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">
+                              Observación: {sol.motivoRechazo}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
 
-                            <td className="p-3.5">
-                              <div className="font-medium text-[#282829]">
-                                Salida: <strong>{sol.fechaInicio}</strong> → Fin: {sol.fechaFin}
-                              </div>
-                              <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                                Reintegro a labores: {sol.fechaReintegro}
-                              </div>
-                            </td>
-
-                            <td className="p-3.5 text-center">
-                              <span className="px-2.5 py-1 rounded-md bg-[#18235C]/10 border border-[#18235C]/20 font-bold text-xs text-[#18235C]">
-                                {sol.diasHabiles} días hábiles
-                              </span>
-                              <div className="text-[10px] text-[#282829]/50 mt-1">
-                                {sol.diasCalendario} d. calendario
-                              </div>
-                            </td>
-
-                            <td className="p-3.5 text-[#282829]/70">
-                              <div className="font-medium text-[#282829]">
-                                {sol.reemplazoCargo || 'Sin cobertura requerida'}
-                              </div>
-                            </td>
-
-                            <td className="p-3.5">
-                              {getEstadoSolicitudBadge(sol.estado)}
-                              {sol.aprobadoPor && (
-                                <div className="text-[10px] text-[#282829]/50 mt-1">
-                                  Aprobó: {sol.aprobadoPor} ({sol.fechaAprobacion || ''})
-                                </div>
-                              )}
-                              {sol.motivoRechazo && (
-                                <div className="text-[10px] text-rose-700 mt-1 italic">
-                                  Observación GH: {sol.motivoRechazo}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="p-3.5 text-center">
-                              <button
-                                onClick={() => setSolicitudSeleccionada(sol)}
-                                className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded border border-[#8FA7D6]/40 transition-colors"
-                                title="Ver comprobante de solicitud"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                    {/* Vista tabla en escritorio */}
+                    <div className="hidden md:block overflow-auto max-h-[65vh]">
+                      <table className="w-full text-left border-separate border-spacing-0 text-xs">
+                        <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
+                          <tr className="bg-[#18235C] text-white font-semibold uppercase tracking-wider text-[10px]">
+                            <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Radicado & Periodo</th>
+                            <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Fechas del Descanso</th>
+                            <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Hábiles</th>
+                            <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Compañero de Cobertura</th>
+                            <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Estado de la Solicitud</th>
+                            <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Detalle</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="[&_tr:not(:last-child)>td]:border-b [&_tr:not(:last-child)>td]:border-[#8FA7D6]/20">
+                          {misSolicitudes.map(sol => (
+                            <tr key={sol.id} className="hover:bg-[#8FA7D6]/10 transition-colors">
+                              <td className="p-3.5">
+                                <div className="font-bold text-[#18235C]">{sol.id}</div>
+                                <div className="text-[11px] text-[#282829]/70 font-medium">
+                                  Periodo: {sol.periodoCorrespondiente}
+                                </div>
+                                <div className="text-[10px] text-[#282829]/50">
+                                  Radicada el: {sol.fechaSolicitud}
+                                </div>
+                              </td>
+
+                              <td className="p-3.5">
+                                <div className="font-medium text-[#282829]">
+                                  Salida: <strong>{sol.fechaInicio}</strong> → Fin: {sol.fechaFin}
+                                </div>
+                                <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                                  Reintegro a labores: {sol.fechaReintegro}
+                                </div>
+                              </td>
+
+                              <td className="p-3.5 text-center">
+                                <span className="px-2.5 py-1 rounded-md bg-[#18235C]/10 border border-[#18235C]/20 font-bold text-xs text-[#18235C] tabular-nums">
+                                  {sol.diasHabiles} días hábiles
+                                </span>
+                                <div className="text-[10px] text-[#282829]/50 mt-1">
+                                  {sol.diasCalendario} d. calendario
+                                </div>
+                              </td>
+
+                              <td className="p-3.5 text-[#282829]/70">
+                                <div className="font-medium text-[#282829]">
+                                  {sol.reemplazoCargo || 'Sin cobertura requerida'}
+                                </div>
+                              </td>
+
+                              <td className="p-3.5">
+                                {getEstadoSolicitudBadge(sol.estado)}
+                                {sol.aprobadoPor && (
+                                  <div className="text-[10px] text-[#282829]/50 mt-1">
+                                    Aprobó: {sol.aprobadoPor} ({sol.fechaAprobacion || ''})
+                                  </div>
+                                )}
+                                {sol.motivoRechazo && (
+                                  <div className="text-[10px] text-rose-700 mt-1 italic">
+                                    Observación GH: {sol.motivoRechazo}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="p-3.5 text-center">
+                                <button
+                                  onClick={() => setSolicitudSeleccionada(sol)}
+                                  className="p-1.5 text-[#18235C] hover:bg-[#8FA7D6]/20 rounded border border-[#8FA7D6]/40 transition-colors"
+                                  title="Ver comprobante de solicitud"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -1526,13 +1712,13 @@ export function ControlVacacionesView({
             </div>
 
             {/* Métricas Consolidadas */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-5 pt-4 border-t border-[#8FA7D6]/20">
-              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30">
-                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between">
-                  Días Pendientes Totales
-                  <Palmtree className="w-3.5 h-3.5 text-[#18235C]" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 mt-5 pt-4 border-t border-[#8FA7D6]/20">
+              <div className="p-3.5 bg-gradient-to-br from-[#18235C]/5 to-transparent rounded-lg border border-[#8FA7D6]/30 min-w-0">
+                <div className="text-[10px] font-semibold text-[#282829]/70 uppercase tracking-wider flex items-center justify-between gap-2">
+                  <span>Días Pendientes Totales</span>
+                  <Palmtree className="w-3.5 h-3.5 text-[#18235C] shrink-0" />
                 </div>
-                <div className="text-xl font-bold text-[#18235C] mt-0.5">
+                <div className="text-xl font-bold text-[#18235C] mt-0.5 tabular-nums">
                   {resumenVacaciones.totalPendientes} <span className="text-xs font-normal text-[#282829]/60">días hábiles</span>
                 </div>
                 <div className="text-[10px] text-[#282829]/60">Por disfrutar en la plantilla</div>
@@ -1573,50 +1759,306 @@ export function ControlVacacionesView({
             </div>
 
             {/* Pestañas de Navegación */}
-            <div className="flex border-b border-[#8FA7D6]/20 mt-6 gap-6 text-xs font-semibold overflow-x-auto">
+            <div className="flex border-b border-[#8FA7D6]/20 mt-6 gap-4 sm:gap-6 text-xs font-semibold overflow-x-auto pb-0.5">
+              <button
+                id="tab-vacaciones-aprobaciones"
+                onClick={() => setActiveTab('aprobaciones')}
+                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'aprobaciones'
+                    ? 'border-[#18235C] text-[#18235C] font-bold'
+                    : 'border-transparent text-[#282829]/60 hover:text-[#18235C]'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Aprobación de Nómina</span>
+                {resumenAprobacion.pendientesCount > 0 && (
+                  <span className="px-1.5 py-0.5 bg-amber-500 text-white rounded-full text-[10px] font-bold tabular-nums">
+                    {resumenAprobacion.pendientesCount}
+                  </span>
+                )}
+              </button>
               <button
                 id="tab-vacaciones-matriz"
                 onClick={() => setActiveTab('matriz')}
-                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'matriz'
                     ? 'border-[#18235C] text-[#18235C] font-bold'
                     : 'border-transparent text-[#282829]/60 hover:text-[#18235C]'
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                Matriz de Saldos por Colaborador ({filteredControles.length})
+                <span>Matriz de Saldos ({filteredControles.length})</span>
               </button>
               <button
                 id="tab-vacaciones-solicitudes"
                 onClick={() => setActiveTab('solicitudes')}
-                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'solicitudes'
                     ? 'border-[#18235C] text-[#18235C] font-bold'
                     : 'border-transparent text-[#282829]/60 hover:text-[#18235C]'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
-                Historial de Solicitudes y Aprobaciones ({solicitudes.length})
-                {resumenVacaciones.pendientesAprobacion > 0 && (
-                  <span className="px-1.5 py-0.2 bg-amber-500 text-white rounded-full text-[10px]">
-                    {resumenVacaciones.pendientesAprobacion}
-                  </span>
-                )}
+                <span>Historial ({solicitudes.length})</span>
               </button>
               <button
                 id="tab-vacaciones-normativa"
                 onClick={() => setActiveTab('normativa')}
-                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+                className={`pb-2.5 transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'normativa'
                     ? 'border-[#18235C] text-[#18235C] font-bold'
                     : 'border-transparent text-[#282829]/60 hover:text-[#18235C]'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                Guía Legal & Normativa CST
+                <span>Guía Legal CST</span>
               </button>
             </div>
           </div>
+
+      {/* TAB 0: BANDEJA DE APROBACIÓN PARA ADMINISTRADOR DE NÓMINA */}
+      {activeTab === 'aprobaciones' && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-[#8FA7D6]/30 shadow-xs space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-[#18235C]">
+                  Bandeja de Aprobación de Vacaciones · Administración de Nómina
+                </h3>
+                <p className="text-xs text-[#282829]/70 mt-0.5">
+                  Revisa saldo disponible, proyección de pago (Art. 192 CST) y autoriza o aplaza cada solicitud. Las decisiones se reflejan al instante en el saldo y estado del colaborador.
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-xs tabular-nums flex-wrap shrink-0">
+                <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                  {resumenAprobacion.pendientesCount} pendiente(s) · {resumenAprobacion.totalDiasPendientes} d
+                </div>
+                <div className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[#18235C] font-semibold">
+                  Est. pago: {formatCOP(resumenAprobacion.totalValorEstimadoPendiente)}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between pt-2 border-t border-[#8FA7D6]/15">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-[#282829]/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="search-aprobacion-vacaciones"
+                  type="text"
+                  placeholder="Buscar por colaborador, periodo o radicado..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-[#8FA7D6]/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#18235C]/20"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+                {(['Pendiente', 'Aprobada', 'Rechazada', 'TODAS'] as const).map(estado => (
+                  <button
+                    key={estado}
+                    type="button"
+                    onClick={() => setFiltroAprobacion(estado)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      filtroAprobacion === estado
+                        ? 'bg-white text-[#18235C] shadow-xs'
+                        : 'text-[#282829]/70 hover:text-[#18235C]'
+                    }`}
+                  >
+                    {estado === 'Pendiente'
+                      ? `Pendientes (${resumenAprobacion.pendientesCount})`
+                      : estado === 'Aprobada'
+                      ? 'Aprobadas'
+                      : estado === 'Rechazada'
+                      ? 'Rechazadas'
+                      : 'Todas'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {!puedeGestionarVacaciones && !esSoloLectura && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                La aprobación o rechazo de solicitudes de vacaciones está reservada para el Administrador de Nómina, Gestión Humana y Superadministrador.
+              </span>
+            </div>
+          )}
+
+          {solicitudesBandeja.length === 0 ? (
+            <div className="bg-white rounded-xl border border-[#8FA7D6]/30 p-8 sm:p-12 text-center space-y-2 shadow-xs">
+              <CalendarCheck className="w-9 h-9 text-[#8FA7D6] mx-auto" />
+              <p className="text-sm font-bold text-[#18235C]">
+                {filtroAprobacion === 'Pendiente'
+                  ? 'No hay solicitudes de vacaciones pendientes por aprobar'
+                  : 'No se encontraron solicitudes con el filtro seleccionado'}
+              </p>
+              <p className="text-xs text-[#282829]/65 max-w-md mx-auto">
+                Cuando un colaborador radique una solicitud de descanso desde su portal o desde Solicitudes & Permisos, aparecerá aquí lista para revisión y autorización de nómina.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {solicitudesBandeja.map(sol => {
+                const emp = empleados.find(e => e.id === sol.empleadoId);
+                const ctrl = controles.find(c => c.empleadoId === sol.empleadoId);
+                const salarioNum = parseSalarioNumerico(emp?.contrato?.salario);
+                const valorEstimado = sol.valorPagadoCOP || calcularValorEstimadoVacaciones(salarioNum, sol.diasHabiles);
+                const saldoActual = ctrl?.diasPendientesDisfrute ?? 0;
+                const saldoProyectado = sol.estado === 'Pendiente'
+                  ? redondearDiasVacaciones(saldoActual - sol.diasHabiles)
+                  : saldoActual;
+                const esAnticipada = sol.estado === 'Pendiente' && sol.diasHabiles > saldoActual;
+
+                return (
+                  <article
+                    key={`aprob-${sol.id}`}
+                    className="bg-white rounded-xl border border-[#8FA7D6]/35 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h4 className="text-sm sm:text-base font-bold text-[#18235C] truncate">
+                            {sol.empleadoNombre}
+                          </h4>
+                          <p className="text-xs text-[#282829]/65 truncate">
+                            {ctrl?.cargoNombre || 'Colaborador'} · CC {emp?.documento || ctrl?.documento || 'N/A'}
+                          </p>
+                          <p className="text-[11px] text-[#282829]/55 mt-0.5 tabular-nums">
+                            {sol.id} · Periodo {sol.periodoCorrespondiente} · Radicada {sol.fechaSolicitud}
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          {getEstadoSolicitudBadge(sol.estado)}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs bg-slate-50 rounded-lg p-3 border border-slate-200/80">
+                        <div>
+                          <span className="text-[11px] text-[#282829]/60 block">Salida y fin</span>
+                          <span className="font-semibold text-[#18235C] tabular-nums block">
+                            {sol.fechaInicio}
+                          </span>
+                          <span className="text-[11px] text-[#282829]/60 tabular-nums">
+                            hasta {sol.fechaFin}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-[#282829]/60 block">Reintegro</span>
+                          <span className="font-semibold text-emerald-700 tabular-nums block">
+                            {sol.fechaReintegro}
+                          </span>
+                          <span className="text-[11px] text-[#282829]/60 tabular-nums">
+                            {sol.diasHabiles} d háb. / {sol.diasCalendario} cal.
+                          </span>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200">
+                          <span className="text-[11px] text-[#282829]/60 block">Valor est. (Art. 192)</span>
+                          <span className="font-bold text-[#18235C] text-sm tabular-nums block">
+                            {formatCOP(valorEstimado)}
+                          </span>
+                          <span className="text-[11px] text-[#282829]/60">
+                            {sol.liquidadoEnNomina ? 'Liquidada en nómina' : 'Pendiente por liquidar'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#282829]/75">
+                        <span className="tabular-nums">
+                          Saldo disponible: <strong className="text-[#18235C]">{saldoActual} d</strong>
+                          {sol.estado === 'Pendiente' && (
+                            <>
+                              {' '}→ tras aprobar: <strong className={esAnticipada ? 'text-amber-700' : 'text-emerald-700'}>{saldoProyectado} d</strong>
+                              {esAnticipada ? ' (anticipadas)' : ''}
+                            </>
+                          )}
+                        </span>
+                        {sol.reemplazoCargo && (
+                          <span className="text-[11px] text-[#282829]/65 truncate max-w-full">
+                            Cobertura: {sol.reemplazoCargo}
+                          </span>
+                        )}
+                      </div>
+
+                      {sol.aprobadoPor && sol.estado === 'Aprobada' && (
+                        <p className="text-[11px] text-emerald-800">
+                          Aprobada por {sol.aprobadoPor} {sol.fechaAprobacion ? `· ${sol.fechaAprobacion}` : ''}
+                        </p>
+                      )}
+                      {sol.motivoRechazo && sol.estado === 'Rechazada' && (
+                        <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                          Motivo: {sol.motivoRechazo}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t border-slate-100">
+                      {puedeGestionarVacaciones && sol.estado === 'Pendiente' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => abrirModalDecision(sol, 'Aprobada')}
+                            className="flex-1 min-h-[42px] px-4 py-2 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Check className="w-4 h-4 text-[#00FF00]" />
+                            <span>Aprobar Vacaciones</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => abrirModalDecision(sol, 'Rechazada')}
+                            className="flex-1 sm:flex-none min-h-[42px] px-4 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                            <span>Rechazar / Aplazar</span>
+                          </button>
+                        </>
+                      )}
+
+                      {puedeGestionarVacaciones && (sol.estado === 'Aprobada' || sol.estado === 'Disfrutada') && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLiquidadaNomina(sol)}
+                          className={`flex-1 min-h-[40px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            sol.liquidadoEnNomina
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                              : 'bg-slate-50 text-[#18235C] border-[#8FA7D6]/40 hover:bg-[#8FA7D6]/15'
+                          }`}
+                        >
+                          <DollarSign className="w-3.5 h-3.5" />
+                          <span>{sol.liquidadoEnNomina ? 'Liquidada en Nómina' : 'Marcar Liquidada en Nómina'}</span>
+                        </button>
+                      )}
+
+                      <div className="flex items-center gap-2 sm:ml-auto">
+                        {puedeGestionarVacaciones && (
+                          <button
+                            type="button"
+                            onClick={() => handleAbrirEditarPeriodo(sol)}
+                            className="flex-1 sm:flex-none min-h-[40px] px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSolicitudSeleccionada(sol)}
+                          className="min-h-[40px] px-3 py-2 rounded-lg border border-[#8FA7D6]/40 text-[#18235C] hover:bg-[#8FA7D6]/15 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          aria-label="Ver detalle"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span className="sm:hidden">Detalle</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: MATRIZ DE SALDOS POR COLABORADOR */}
       {activeTab === 'matriz' && (
@@ -1652,8 +2094,75 @@ export function ControlVacacionesView({
             </div>
           </div>
 
-          {/* Tabla de la Matriz de Control */}
-          <div className="bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
+          {/* Tarjetas móviles para Matriz de Saldos */}
+          <div className="md:hidden space-y-3">
+            {filteredControles.map(c => (
+              <div key={`mob-ctrl-${c.empleadoId}`} className="bg-white rounded-xl border border-[#8FA7D6]/30 p-4 shadow-xs space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#18235C] text-sm truncate">{c.empleadoNombre}</div>
+                    <div className="text-[11px] text-[#282829]/70 truncate">{c.cargoNombre} · CC {c.documento}</div>
+                    <div className="text-[11px] text-[#282829]/55 tabular-nums">Ingreso: {c.fechaIngreso}</div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-md bg-[#18235C]/10 text-[#18235C] font-bold text-xs border border-[#18235C]/20 shrink-0 tabular-nums">
+                    {c.diasPendientesDisfrute} d pend.
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2.5 border border-[#8FA7D6]/20 tabular-nums">
+                  <div>
+                    <span className="text-[10px] text-[#282829]/60 block">Causados</span>
+                    <span className="font-bold text-[#282829]">{c.diasVacacionesCausados} d</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#282829]/60 block">Disfrutados</span>
+                    <span className="font-bold text-[#18235C]">{c.diasDisfrutadosAcumulados} d</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#282829]/60 block">En solicitud</span>
+                    <span className="font-bold text-amber-700">{c.diasEnSolicitud} d</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  {getAlertaBadge(c.estadoAlerta)}
+                  <span className="text-xs font-bold text-[#18235C] tabular-nums">
+                    Provisión: {formatCOP(c.provisionAcumuladaCOP)}
+                  </span>
+                </div>
+                {!esSoloLectura && (
+                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                    {puedeGestionarVacaciones && (
+                      <button
+                        type="button"
+                        onClick={() => handleAbrirEditarSaldo(c)}
+                        className="flex-1 min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg bg-amber-50 text-amber-900 border border-amber-300 flex items-center justify-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Editar saldo</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleAbrirModalSolicitud(c.empleadoId)}
+                      className="flex-1 min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg bg-[#18235C] text-white flex items-center justify-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Programar</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {filteredControles.length === 0 && (
+              <div className="bg-white rounded-xl border border-[#8FA7D6]/30 p-8 text-center text-xs text-[#282829]/65">
+                {empleados.length === 0
+                  ? 'No hay colaboradores registrados.'
+                  : 'No se encontraron registros con los filtros actuales.'}
+              </div>
+            )}
+          </div>
+
+          {/* Tabla de la Matriz de Control (Escritorio con encabezado fijo) */}
+          <div className="hidden md:block bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
             <div className="overflow-auto max-h-[68vh]">
               <table className="w-full text-left border-separate border-spacing-0 text-xs">
                 <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
@@ -1678,16 +2187,16 @@ export function ControlVacacionesView({
                         <div className="text-[10px] text-[#282829]/50">CC: {c.documento}</div>
                       </td>
 
-                      <td className="p-3.5 text-[#282829]">
+                      <td className="p-3.5 text-[#282829] tabular-nums">
                         <div className="font-medium text-[#282829]">{c.fechaIngreso}</div>
                         <div className="text-[10px] text-[#282829]/50">{c.diasLaboradosTotal} días lab.</div>
                       </td>
 
-                      <td className="p-3.5 text-center font-medium text-[#282829]">
+                      <td className="p-3.5 text-center font-medium text-[#282829] tabular-nums">
                         {c.diasVacacionesCausados} d
                       </td>
 
-                      <td className="p-3.5 text-center font-semibold text-[#18235C]">
+                      <td className="p-3.5 text-center font-semibold text-[#18235C] tabular-nums">
                         <div>{c.diasDisfrutadosAcumulados} d</div>
                         {c.ultimoPeriodoDisfrutado && c.ultimoPeriodoDisfrutado !== 'Ninguno' && (
                           <div className="text-[10px] font-normal text-[#282829]/60 mt-0.5">
@@ -1696,7 +2205,7 @@ export function ControlVacacionesView({
                         )}
                       </td>
 
-                      <td className="p-3.5 text-center">
+                      <td className="p-3.5 text-center tabular-nums">
                         {c.diasEnSolicitud > 0 ? (
                           <span className="px-2 py-0.5 bg-amber-100 text-amber-800 font-bold rounded">
                             {c.diasEnSolicitud} d
@@ -1706,7 +2215,7 @@ export function ControlVacacionesView({
                         )}
                       </td>
 
-                      <td className="p-3.5 text-center">
+                      <td className="p-3.5 text-center tabular-nums">
                         <span className="px-2.5 py-1 rounded-md bg-[#18235C]/10 text-[#18235C] font-bold text-xs border border-[#18235C]/20">
                           {c.diasPendientesDisfrute} días
                         </span>
@@ -1716,7 +2225,7 @@ export function ControlVacacionesView({
                         {getAlertaBadge(c.estadoAlerta)}
                       </td>
 
-                      <td className="p-3.5 text-right font-medium text-[#18235C]">
+                      <td className="p-3.5 text-right font-medium text-[#18235C] tabular-nums">
                         {formatCOP(c.provisionAcumuladaCOP)}
                       </td>
 
@@ -1811,7 +2320,90 @@ export function ControlVacacionesView({
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
+          {/* Tarjetas móviles para Historial de Solicitudes */}
+          <div className="md:hidden space-y-3">
+            {filteredSolicitudes.map(sol => (
+              <div key={`mob-sol-${sol.id}`} className="bg-white rounded-xl border border-[#8FA7D6]/30 p-4 shadow-xs space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#18235C] text-sm truncate">{sol.empleadoNombre}</div>
+                    <div className="text-[11px] text-[#282829]/60 tabular-nums">
+                      {sol.id} · Periodo {sol.periodoCorrespondiente}
+                    </div>
+                  </div>
+                  <span className="font-bold text-[#18235C] shrink-0 tabular-nums">{sol.diasHabiles} d</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 rounded-lg p-2.5 border border-[#8FA7D6]/20 tabular-nums">
+                  <div>
+                    <span className="text-[#282829]/60 block">Salida</span>
+                    <span className="font-semibold text-[#18235C]">{sol.fechaInicio}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#282829]/60 block">Reintegro</span>
+                    <span className="font-semibold text-emerald-700">{sol.fechaReintegro}</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  {getEstadoSolicitudBadge(sol.estado)}
+                  {sol.aprobadoPor && (
+                    <span className="text-[11px] text-[#282829]/60 truncate">Por: {sol.aprobadoPor}</span>
+                  )}
+                </div>
+                {sol.motivoRechazo && (
+                  <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">
+                    Motivo: {sol.motivoRechazo}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                  {puedeGestionarVacaciones && sol.estado === 'Pendiente' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleAprobarSolicitud(sol.id)}
+                        className="flex-1 min-h-[40px] px-3 bg-[#18235C] text-white rounded-lg font-semibold text-xs flex items-center justify-center gap-1"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#00FF00]" />
+                        <span>Aprobar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRechazarSolicitud(sol.id)}
+                        className="flex-1 min-h-[40px] px-3 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg font-semibold text-xs flex items-center justify-center gap-1"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Rechazar</span>
+                      </button>
+                    </>
+                  )}
+                  {puedeGestionarVacaciones && (
+                    <button
+                      type="button"
+                      onClick={() => handleAbrirEditarPeriodo(sol)}
+                      className="flex-1 min-h-[40px] px-3 bg-amber-50 text-amber-900 border border-amber-300 rounded-lg font-semibold text-xs flex items-center justify-center gap-1"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSolicitudSeleccionada(sol)}
+                    className="min-h-[40px] px-3 text-[#18235C] border border-[#8FA7D6]/40 rounded-lg font-semibold text-xs flex items-center justify-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Ver</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+            {filteredSolicitudes.length === 0 && (
+              <div className="bg-white rounded-xl border border-[#8FA7D6]/30 p-8 text-center text-xs text-[#282829]/65">
+                No hay solicitudes de vacaciones registradas.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
             <div className="overflow-auto max-h-[68vh]">
               <table className="w-full text-left border-separate border-spacing-0 text-xs">
                 <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
@@ -2769,6 +3361,170 @@ export function ControlVacacionesView({
           </div>
         </div>
       )}
+
+      {/* MODAL DECISIÓN DE APROBACIÓN / RECHAZO DE VACACIONES (ADMINISTRADOR DE NÓMINA) */}
+      {modalDecision && (() => {
+        const sol = modalDecision.solicitud;
+        const esAprobar = modalDecision.accion === 'Aprobada';
+        const emp = empleados.find(e => e.id === sol.empleadoId);
+        const ctrl = controles.find(c => c.empleadoId === sol.empleadoId);
+        const salarioNum = parseSalarioNumerico(emp?.contrato?.salario);
+        const saldoActual = ctrl?.diasPendientesDisfrute ?? 0;
+        const saldoTrasAprobar = redondearDiasVacaciones(saldoActual - sol.diasHabiles);
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4">
+            <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#8FA7D6] w-full sm:max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
+              <div className={`px-5 py-4 text-white flex items-center justify-between ${esAprobar ? 'bg-[#18235C]' : 'bg-rose-700'}`}>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm sm:text-base truncate">
+                    {esAprobar ? 'Aprobar Solicitud de Vacaciones' : 'Rechazar o Aplazar Vacaciones'}
+                  </h3>
+                  <p className="text-[11px] text-white/80 truncate">
+                    {sol.empleadoNombre} · Periodo {sol.periodoCorrespondiente}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalDecision(null)}
+                  className="min-w-[36px] min-h-[36px] rounded-lg hover:bg-white/15 flex items-center justify-center text-white"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmarDecisionModal} className="p-4 sm:p-5 space-y-4 overflow-y-auto text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 tabular-nums">
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Fechas</span>
+                    <span className="font-bold text-[#18235C] block">{sol.fechaInicio}</span>
+                    <span className="text-[10px] text-slate-500">al {sol.fechaFin}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Días solicitados</span>
+                    <span className="font-bold text-[#18235C] block">{sol.diasHabiles} días háb.</span>
+                    <span className="text-[10px] text-emerald-700">Reintegro {sol.fechaReintegro}</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200">
+                    <span className="text-[10px] text-slate-500 block">Saldo actual → final</span>
+                    <span className="font-bold text-[#18235C] block">
+                      {saldoActual} d → {esAprobar ? `${saldoTrasAprobar} d` : `${saldoActual} d`}
+                    </span>
+                  </div>
+                </div>
+
+                {esAprobar && sol.diasHabiles > saldoActual && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      Atención: el colaborador solicita <strong>{sol.diasHabiles} días</strong> pero solo tiene <strong>{saldoActual} días</strong> causados. Al aprobar quedará con saldo 0 (vacaciones anticipadas, Art. 187 CST).
+                    </span>
+                  </div>
+                )}
+
+                {esAprobar && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block font-semibold text-[#18235C] mb-1">
+                        Valor estimado de remuneración en nómina (Art. 192 CST)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={decisionValorPagado}
+                        onChange={e => setDecisionValorPagado(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-[#8FA7D6]/50 font-bold text-[#18235C] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#18235C]/20"
+                      />
+                      <span className="text-[11px] text-slate-500 mt-0.5 block tabular-nums">
+                        Referencia con salario base ({formatCOP(salarioNum)} / 30 × {sol.diasHabiles} d): {formatCOP(calcularValorEstimadoVacaciones(salarioNum, sol.diasHabiles))}
+                      </span>
+                    </div>
+
+                    <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#8FA7D6]/40 bg-slate-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={decisionLiquidarNomina}
+                        onChange={e => setDecisionLiquidarNomina(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded accent-[#18235C]"
+                      />
+                      <span>
+                        <strong className="text-[#18235C] block">Marcar como liquidada / incluida en nómina</strong>
+                        <span className="text-[11px] text-slate-600">
+                          Úsalo si el pago de estas vacaciones ya fue cargado al periodo de nómina vigente.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    {esAprobar ? 'Observaciones para el colaborador / nómina (opcional)' : 'Motivo del rechazo o aplazamiento *'}
+                  </label>
+                  {!esAprobar && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {[
+                        'Traslape operativo de cuadrilla',
+                        'Cierre contable / nómina del periodo',
+                        'Reprogramar con 15 días de anticipación'
+                      ].map(preset => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setDecisionComentario(preset);
+                            setErrorDecision(null);
+                          }}
+                          className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium cursor-pointer"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <textarea
+                    rows={3}
+                    value={decisionComentario}
+                    onChange={e => {
+                      setDecisionComentario(e.target.value);
+                      setErrorDecision(null);
+                    }}
+                    placeholder={
+                      esAprobar
+                        ? 'Ej. Aprobado y programado para pago en la nómina del mes.'
+                        : 'Explique brevemente el motivo y una fecha sugerida...'
+                    }
+                    className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-[#8FA7D6]/50 focus:outline-none focus:ring-2 focus:ring-[#18235C]/20"
+                  />
+                  {errorDecision && (
+                    <p className="text-[11px] font-semibold text-rose-700 mt-1">{errorDecision}</p>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setModalDecision(null)}
+                    className="min-h-[42px] px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className={`min-h-[42px] px-5 py-2 rounded-lg text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                      esAprobar ? 'bg-[#18235C] hover:bg-[#101740]' : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
+                  >
+                    {esAprobar ? <Check className="w-4 h-4 text-[#00FF00]" /> : <X className="w-4 h-4" />}
+                    <span>{esAprobar ? 'Confirmar Aprobación' : 'Confirmar Rechazo / Aplazamiento'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

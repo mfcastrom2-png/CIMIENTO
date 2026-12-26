@@ -14,6 +14,7 @@ import {
 interface EntregarEppModalProps {
   solicitud: SolicitudEntregaEPP;
   inventarioEpp: ItemInventarioEPP[];
+  responsableDefault?: string;
   onClose: () => void;
   onConfirmarEntrega: (
     solicitudId: string,
@@ -31,13 +32,16 @@ interface EntregarEppModalProps {
 export const EntregarEppModal: React.FC<EntregarEppModalProps> = ({
   solicitud,
   inventarioEpp,
+  responsableDefault,
   onClose,
   onConfirmarEntrega
 }) => {
   const itemInventario = inventarioEpp.find(i => i.id === solicitud.eppId || i.codigo === solicitud.eppCodigo);
 
   const [fechaEntrega, setFechaEntrega] = useState(new Date().toISOString().slice(0, 10));
-  const [responsableEntrega, setResponsableEntrega] = useState('Julián Castro (Vigía SST / Almacén)');
+  const [responsableEntrega, setResponsableEntrega] = useState(
+    responsableDefault?.trim() || 'Responsable Entrega EPP / Almacén'
+  );
   const [loteOSerie, setLoteOSerie] = useState(`LT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
   const [actaNumero, setActaNumero] = useState(`ACT-EPP-${new Date().getFullYear()}-${String(Math.floor(10 + Math.random() * 90)).padStart(3, '0')}`);
   const [observacionesEntrega, setObservacionesEntrega] = useState(

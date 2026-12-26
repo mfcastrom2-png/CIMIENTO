@@ -187,3 +187,156 @@ export const aplicarCambioSolicitudEnControl = (
     salarioMensual
   });
 };
+
+/**
+ * Calcula el valor estimado de remuneración de vacaciones según Art. 192 CST
+ * (último salario ordinario mensual / 30 * días hábiles solicitados).
+ */
+export const calcularValorEstimadoVacaciones = (
+  salarioMensual: number,
+  diasHabiles: number
+): number => {
+  if (!Number.isFinite(salarioMensual) || salarioMensual <= 0) return 0;
+  if (!Number.isFinite(diasHabiles) || diasHabiles <= 0) return 0;
+  return Math.round((salarioMensual / 30) * diasHabiles);
+};
+
+/**
+ * Estima días hábiles (omitiendo domingos) entre dos fechas YYYY-MM-DD.
+ */
+export const calcularDiasHabilesEntreFechas = (
+  inicioStr: string,
+  finStr: string
+): number => {
+  if (!inicioStr || !finStr) return 1;
+  const pIni = inicioStr.split('-');
+  const pFin = finStr.split('-');
+  if (pIni.length !== 3 || pFin.length !== 3) return 1;
+  const inicio = new Date(Number(pIni[0]), Number(pIni[1]) - 1, Number(pIni[2]));
+  const fin = new Date(Number(pFin[0]), Number(pFin[1]) - 1, Number(pFin[2]));
+  if (isNaN(inicio.getTime()) || isNaN(fin.getTime()) || fin < inicio) return 1;
+
+  let count = 0;
+  const cursor = new Date(inicio);
+  let guard = 0;
+  while (cursor <= fin && guard < 365) {
+    if (cursor.getDay() !== 0) count++;
+    cursor.setDate(cursor.getDate() + 1);
+    guard++;
+  }
+  return Math.max(1, count);
+};
+
+/**
+ * Extrae metadatos (días hábiles y periodo) del texto de motivo generado al radicar vacaciones.
+ */
+export const extraerMetaVacacionesDesdeMotivo = (
+  motivo?: string
+): { diasHabiles?: number; periodo?: string } => {
+  if (!motivo) return {};
+  const matchDias = motivo.match(/\((\d+(?:\.\d+)?)\s*d[ií]as?\s*h[aá]biles?\)/i);
+  const matchPeriodo = motivo.match(/Periodo\s+(\d{4}\s*-\s*\d{4})/i);
+  return {
+    diasHabiles: matchDias ? Number(matchDias[1]) : undefined,
+    periodo: matchPeriodo ? matchPeriodo[1].replace(/\s*-\s*/, ' - ') : undefined
+  };
+};
+
+/**
+ * Mapea el estado de una solicitud general (Firestore) al estado operativo de vacaciones.
+ */
+export const mapearEstadoGeneralAVacaciones = (
+  estado: string
+): SolicitudVacacionDetalle['estado'] => {
+  if (estado === 'Aprobada') return 'Aprobada';
+  if (estado === 'Rechazada') return 'Rechazada';
+  if (estado === 'Disfrutada') return 'Disfrutada';
+  return 'Pendiente';
+};
+
+/**
+ * Combina solicitudes locales de vacaciones con solicitudes de tipo "Vacaciones"
+ * provenientes de Firestore (otros dispositivos o módulo Solicitudes & Permisos).
+ */
+export const sincronizarSolicitudesVacacionesGenerales = (
+  locales: SolicitudVacacionDetalle[],
+  generales: Array<{
+    id: string;
+    empleadoId: string;
+    empleadoNombre?: string;
+    tipo: string;
+    inicio: string;
+    fin: string;
+    motivo?: string;
+    estado: string;
+    fechaCreacion?: string;
+    fechaDecision?: string | null;
+    comentario?: string;
+    decisorId?: string | null;
+  }> = [],
+  empleados: Array<{ id: string; nombre: string }> = []
+): SolicitudVacacionDetalle[] => {
+  const empMap = new Map(empleados.map(e => [e.id, e.nombre]));
+  const vacGenerales = generales.filter(s => s.tipo === 'Vacaciones');
+  if (vacGenerales.length === 0) return locales;
+
+  const generalesMap = new Map(vacGenerales.map(s => [s.id, s]));
+
+  // 1. Actualizar estado en locales si la solicitud general fue aprobada/rechazada desde otro módulo
+  const localesActualizadas = locales.map(loc => {
+    const gen = generalesMap.get(loc.id);
+    if (!gen) return loc;
+    const estadoGen = mapearEstadoGeneralAVacaciones(gen.estado);
+    if (loc.estado === 'Disfrutada') return loc;
+    if (loc.estado === estadoGen) return loc;
+    return {
+      ...loc,
+      estado: estadoGen,
+      fechaAprobacion: gen.fechaDecision || loc.fechaAprobacion,
+      motivoRechazo: estadoGen === 'Rechazada' ? (gen.comentario || loc.motivoRechazo) : loc.motivoRechazo
+    };
+  });
+
+  const idsExistentes = new Set(localesActualizadas.map(l => l.id));
+
+  // 2. Incorporar solicitudes de vacaciones creadas en Firestore que no existan localmente
+  const nuevasDesdeFirestore: SolicitudVacacionDetalle[] = vacGenerales
+    .filter(gen => !idsExistentes.has(gen.id))
+    .map(gen => {
+      const meta = extraerMetaVacacionesDesdeMotivo(gen.motivo);
+      const diasHabiles = meta.diasHabiles || calcularDiasHabilesEntreFechas(gen.inicio, gen.fin);
+      const pIni = (gen.inicio || '').split('-');
+      const pFin = (gen.fin || '').split('-');
+      let diasCalendario = diasHabiles;
+      if (pIni.length === 3 && pFin.length === 3) {
+        const dtIni = new Date(Number(pIni[0]), Number(pIni[1]) - 1, Number(pIni[2]));
+        const dtFin = new Date(Number(pFin[0]), Number(pFin[1]) - 1, Number(pFin[2]));
+        if (!isNaN(dtIni.getTime()) && !isNaN(dtFin.getTime()) && dtFin >= dtIni) {
+          diasCalendario = Math.max(1, Math.round((dtFin.getTime() - dtIni.getTime()) / (1000 * 60 * 60 * 24)));
+        }
+      }
+      const estado = mapearEstadoGeneralAVacaciones(gen.estado);
+      const anioIni = pIni[0] ? Number(pIni[0]) : 2026;
+      return {
+        id: gen.id,
+        empleadoId: gen.empleadoId,
+        empleadoNombre: gen.empleadoNombre || empMap.get(gen.empleadoId) || 'Colaborador',
+        fechaSolicitud: gen.fechaCreacion || gen.inicio || new Date().toISOString().split('T')[0],
+        fechaInicio: gen.inicio,
+        fechaFin: gen.fin,
+        fechaReintegro: gen.fin,
+        diasHabiles,
+        diasCalendario,
+        periodoCorrespondiente: meta.periodo || `${anioIni - 1} - ${anioIni}`,
+        estado,
+        reemplazoCargo: '',
+        aprobadoPor: estado === 'Aprobada' ? (gen.decisorId || 'Administrador de Nómina / GH') : undefined,
+        fechaAprobacion: estado === 'Aprobada' ? (gen.fechaDecision || undefined) : undefined,
+        liquidadoEnNomina: false,
+        motivoRechazo: estado === 'Rechazada' ? gen.comentario : undefined
+      };
+    });
+
+  return [...nuevasDesdeFirestore, ...localesActualizadas];
+};
+

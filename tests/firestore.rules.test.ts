@@ -291,5 +291,34 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(rulesContent).toContain("newDocs[0].tipoDocumento == 'Contrato Laboral'");
     });
   });
+
+  describe('7. Permiso Delegado Operativo de Entrega de EPPs (epps-entrega)', () => {
+    it('Debe definir canManageEpp() validando epps-entrega y bloqueando asesor_externo', () => {
+      expect(rulesContent).toContain('function canManageEpp()');
+      expect(rulesContent).toContain('return !isExternalAdvisor()');
+      expect(rulesContent).toContain("'epps-entrega' in currentUser().data.permisos");
+    });
+
+    it('Debe permitir create/update de inventario_epp a canManageEpp() manteniendo delete en isSSTorAdmin()', () => {
+      const invStart = rulesContent.indexOf('match /inventario_epp/{eppId}');
+      const invEnd = rulesContent.indexOf('match /solicitudes_epp/{solicitudId}', invStart);
+      const invBlock = rulesContent.slice(invStart, invEnd);
+
+      expect(invBlock).toContain('allow create, update: if canManageEpp();');
+      expect(invBlock).toContain('allow delete: if isSSTorAdmin();');
+    });
+
+    it('Debe permitir read/create/update operativo de solicitudes_epp a canManageEpp() manteniendo delete en isAdmin()', () => {
+      const solStart = rulesContent.indexOf('match /solicitudes_epp/{solicitudId}');
+      const solEnd = rulesContent.indexOf('match /solicitudes/{solicitudId}');
+      const solBlock = rulesContent.slice(solStart, solEnd);
+
+      expect(solBlock).toContain('allow read: if canManageEpp()');
+      expect(solBlock).toContain('canManageEpp()');
+      expect(solBlock).toContain('allow update: if canManageEpp();');
+      expect(solBlock).toContain('allow delete: if isAdmin();');
+    });
+  });
 });
+
 

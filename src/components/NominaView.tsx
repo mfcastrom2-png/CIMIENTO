@@ -2,12 +2,15 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Cargo,
   Empleado,
+  EstadoSolicitud,
   LiquidacionEmpleadoNomina,
   NovedadNominaEmpleado,
   ParametrosLegalesNomina,
   PeriodoNomina,
   Role,
   SimulacionLiquidacionDefinitiva,
+  Solicitud,
+  UsuarioSistema,
   ConfiguracionEmpresa
 } from '../types';
 import { initialEmpresa } from '../data/initialData';
@@ -84,7 +87,12 @@ interface NominaViewProps {
   cargos: Cargo[];
   userRole: Role;
   currentEmpleadoId?: string;
+  currentUser?: UsuarioSistema | null;
+  isSuperAdmin?: boolean;
   empresa?: ConfiguracionEmpresa;
+  solicitudes?: Solicitud[];
+  onAddSolicitud?: (solicitud: Solicitud) => void;
+  onUpdateEstadoSolicitud?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => void;
   onNavigate?: (view: string) => void;
 }
 
@@ -93,11 +101,43 @@ export function NominaView({
   cargos,
   userRole,
   currentEmpleadoId,
+  currentUser,
+  isSuperAdmin = false,
   empresa = initialEmpresa,
+  solicitudes = [],
+  onAddSolicitud,
+  onUpdateEstadoSolicitud,
   onNavigate
 }: NominaViewProps) {
   const esSoloLectura = isModoSoloLecturaActivo();
   const [activeTab, setActiveTab] = useState<'periodo' | 'provisiones' | 'novedades' | 'vacaciones' | 'desprendible' | 'liquidacion' | 'parametros'>('periodo');
+
+  const vacacionesPendientesCount = useMemo(() => {
+    const idsFirestore = new Set<string>();
+    let total = 0;
+    solicitudes.forEach(s => {
+      if (s.tipo === 'Vacaciones' && (s.estado === 'Pendiente' || s.estado === 'Radicada' || s.estado === 'En Revisión')) {
+        idsFirestore.add(s.id);
+        total += 1;
+      }
+    });
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('bgroup_vacaciones_solicitudes');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((v: any) => {
+              if (v && v.estado === 'Pendiente' && !idsFirestore.has(v.id)) {
+                total += 1;
+              }
+            });
+          }
+        }
+      } catch {}
+    }
+    return total;
+  }, [solicitudes, activeTab]);
 
   // Parámetros legales configurados (con persistencia local y base 2026)
   const [parametrosLegales, setParametrosLegales] = useState<ParametrosLegalesNomina>(() => {
@@ -1005,13 +1045,13 @@ export function NominaView({
         )}
 
         {/* Métricas consolidadas en tarjetas limpias */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5 pt-4 border-t border-[#8FA7D6]">
-          <div className="p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs">
-            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between">
-              Total Neto a Pagar
-              <Coins className="w-4 h-4 text-[#18235C]" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 mt-5 pt-4 border-t border-[#8FA7D6]">
+          <div className="p-3.5 sm:p-4 bg-[#FFFFFF] rounded-xl border border-[#8FA7D6] shadow-2xs min-w-0">
+            <div className="text-[11px] font-bold text-[#282829] uppercase tracking-wider mb-1 flex items-center justify-between gap-2">
+              <span className="truncate">Total Neto a Pagar</span>
+              <Coins className="w-4 h-4 text-[#18235C] shrink-0" />
             </div>
-            <div className="text-lg font-black text-[#18235C]">
+            <div className="text-lg font-black text-[#18235C] tabular-nums break-words">
               {formatMonedaCOP(totales.totalNetoPagar)}
             </div>
             <div className="text-[10px] text-[#282829]/70 mt-0.5 font-medium">
@@ -1110,9 +1150,15 @@ export function NominaView({
           >
             <Palmtree className="w-3.5 h-3.5" />
             Control de Vacaciones
-            <span className="px-1.5 py-0.2 bg-[#8FA7D6]/20 text-[#18235C] rounded-full text-[10px] font-bold">
-              CST 186
-            </span>
+            {vacacionesPendientesCount > 0 ? (
+              <span className="px-1.5 py-0.5 bg-amber-500 text-white rounded-full text-[10px] font-bold">
+                {vacacionesPendientesCount} por aprobar
+              </span>
+            ) : (
+              <span className="px-1.5 py-0.5 bg-[#8FA7D6]/20 text-[#18235C] rounded-full text-[10px] font-bold">
+                CST 186
+              </span>
+            )}
           </button>
           <button
             onClick={() => setActiveTab('desprendible')}
@@ -1640,13 +1686,20 @@ export function NominaView({
         />
       )}
 
-      {/* CUADRO DE CONTROL DE SOLICITUDES DE VACACIONES */}
+      {/* CUADRO DE CONTROL Y APROBACIÓN DE SOLICITUDES DE VACACIONES */}
       {activeTab === 'vacaciones' && (
         <ControlVacacionesView
           empleados={empleadosDisponibles}
           cargos={cargos}
           userRole={userRole}
           currentEmpleadoId={currentEmpleadoId}
+          currentUser={currentUser}
+          isSuperAdmin={isSuperAdmin}
+          empresa={empresa}
+          solicitudesGenerales={solicitudes}
+          onAddSolicitudGeneral={onAddSolicitud}
+          onUpdateEstadoSolicitudGeneral={onUpdateEstadoSolicitud}
+          initialTab="aprobaciones"
         />
       )}
 
