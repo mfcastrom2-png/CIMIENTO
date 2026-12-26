@@ -17,6 +17,16 @@ import { PARAMETROS_COLOMBIA_2026 } from '../services/payrollEngine';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
+  ESTADOS_PERIODO_VACACIONES,
+  PERIODOS_VACACIONES_SUGERIDOS,
+  aplicarCambioSolicitudEnControl,
+  aplicarEdicionControlVacaciones,
+  calcularEstadoAlertaVacaciones,
+  calcularFechasRetornoVacaciones,
+  puedeEditarPeriodosVacaciones,
+  redondearDiasVacaciones
+} from '../utils/vacacionesUtils';
+import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
@@ -29,6 +39,7 @@ import {
   Clock,
   DollarSign,
   Download,
+  Edit3,
   Eye,
   FileCheck,
   FileSpreadsheet,
@@ -39,12 +50,14 @@ import {
   Palmtree,
   Plus,
   Printer,
+  Save,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Sun,
+  Trash2,
   User,
   UserCheck,
   Users,
@@ -119,16 +132,10 @@ export const calcularRegistroVacaciones = (
 
   // Fórmula legal Art. 186 CST: (Días laborados * 15) / 360
   const diasCausados = Math.round(((diasLaborados * 15) / 360) * 100) / 100;
-  const diasDisfrutados = Math.min(diasCausados, Math.max(0, diasDisfrutadosHistoricos));
-  const diasPendientes = Math.max(0, Math.round((diasCausados - diasDisfrutados) * 100) / 100);
-  const periodosAcumulados = Math.round((diasPendientes / 15) * 100) / 100;
-
-  let estadoAlerta: ControlVacacionesEmpleado['estadoAlerta'] = 'Al día';
-  if (diasPendientes >= 30) {
-    estadoAlerta = 'Crítico (≥ 2 periodos)';
-  } else if (diasPendientes >= 15) {
-    estadoAlerta = '1 periodo';
-  }
+  const diasDisfrutados = redondearDiasVacaciones(diasDisfrutadosHistoricos);
+  const diasPendientes = redondearDiasVacaciones(diasCausados - diasDisfrutados);
+  const periodosAcumulados = redondearDiasVacaciones(diasPendientes / 15);
+  const estadoAlerta = calcularEstadoAlertaVacaciones(diasPendientes);
 
   const salario = parseSalarioNumerico(empleado.contrato?.salario);
   const salarioDiario = salario / 30;
@@ -202,8 +209,9 @@ export function ControlVacacionesView({
     return INITIAL_SOLICITUDES_VACACIONES;
   });
 
-  // Detección del modo Colaborador y Solo Lectura
+  // Detección del modo Colaborador, Solo Lectura y permisos de edición (Administrador y Gestor TH)
   const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
+  const puedeGestionarVacaciones = puedeEditarPeriodosVacaciones(currentUser, isSuperAdmin, esSoloLectura);
   const isEmployeeMode = !esSoloLectura && (userRole === 'empleado' || currentUser?.rol === 'empleado');
 
   // Buscar el empleado actual en base a currentUser / currentEmpleadoId
@@ -314,6 +322,46 @@ export function ControlVacacionesView({
   const [modalPlanillaOpen, setModalPlanillaOpen] = useState(false);
   const [solicitudSeleccionada, setSolicitudSeleccionada] = useState<SolicitudVacacionDetalle | null>(null);
 
+  // Modal editar saldo / periodos disfrutados (Tab 1: Matriz)
+  const [controlAEditar, setControlAEditar] = useState<ControlVacacionesEmpleado | null>(null);
+  const [formEditarSaldo, setFormEditarSaldo] = useState({
+    diasDisfrutadosAcumulados: 0,
+    diasEnSolicitud: 0,
+    ultimoPeriodoDisfrutado: 'Ninguno',
+    motivoAjuste: ''
+  });
+  const [errorEditarSaldo, setErrorEditarSaldo] = useState<string | null>(null);
+
+  // Modal editar periodo / solicitud (Tab 2: Historial)
+  const [solicitudAEditar, setSolicitudAEditar] = useState<SolicitudVacacionDetalle | null>(null);
+  const [confirmarEliminarPeriodo, setConfirmarEliminarPeriodo] = useState(false);
+  const [errorEditarPeriodo, setErrorEditarPeriodo] = useState<string | null>(null);
+  const [formEditarPeriodo, setFormEditarPeriodo] = useState<{
+    periodoCorrespondiente: string;
+    fechaInicio: string;
+    fechaFin: string;
+    fechaReintegro: string;
+    diasHabiles: number;
+    diasCalendario: number;
+    estado: SolicitudVacacionDetalle['estado'];
+    reemplazoCargo: string;
+    liquidadoEnNomina: boolean;
+    valorPagadoCOP: string;
+    motivoRechazo: string;
+  }>({
+    periodoCorrespondiente: '2025 - 2026',
+    fechaInicio: '',
+    fechaFin: '',
+    fechaReintegro: '',
+    diasHabiles: 15,
+    diasCalendario: 15,
+    estado: 'Aprobada',
+    reemplazoCargo: '',
+    liquidadoEnNomina: false,
+    valorPagadoCOP: '',
+    motivoRechazo: ''
+  });
+
   // Formulario nueva solicitud
   const [formSolicitud, setFormSolicitud] = useState({
     empleadoId: empleados[0]?.id || '',
@@ -393,14 +441,14 @@ export function ControlVacacionesView({
 
   // Acción: Aprobar Solicitud
   const handleAprobarSolicitud = (solicitudId: string) => {
-    if (esSoloLectura) return;
+    if (!puedeGestionarVacaciones) return;
     setSolicitudes(prev =>
       prev.map(s => {
         if (s.id === solicitudId) {
           return {
             ...s,
             estado: 'Aprobada',
-            aprobadoPor: 'Dirección de Gestión Humana',
+            aprobadoPor: currentUser?.nombre || 'Dirección de Gestión Humana',
             fechaAprobacion: new Date().toISOString().split('T')[0]
           };
         }
@@ -414,21 +462,18 @@ export function ControlVacacionesView({
       setControles(prev =>
         prev.map(c => {
           if (c.empleadoId === sol.empleadoId) {
-            const nuevosPendientes = Math.max(0, c.diasPendientesDisfrute - sol.diasHabiles);
-            const nuevosDisfrutados = c.diasDisfrutadosAcumulados + sol.diasHabiles;
             const empObj = empleados.find(e => e.id === c.empleadoId);
             const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-            const nuevaProvision = Math.round((salarioNum / 30) * nuevosPendientes);
-
-            return {
-              ...c,
-              diasPendientesDisfrute: Math.round(nuevosPendientes * 100) / 100,
-              diasDisfrutadosAcumulados: Math.round(nuevosDisfrutados * 100) / 100,
-              diasEnSolicitud: 0,
-              periodosAcumulados: Math.round((nuevosPendientes / 15) * 100) / 100,
-              provisionAcumuladaCOP: nuevaProvision,
-              estadoAlerta: nuevosPendientes >= 30 ? 'Crítico (≥ 2 periodos)' : nuevosPendientes >= 15 ? '1 periodo' : 'Al día'
-            };
+            return aplicarCambioSolicitudEnControl(
+              c,
+              sol,
+              {
+                estado: 'Aprobada',
+                diasHabiles: sol.diasHabiles,
+                periodoCorrespondiente: sol.periodoCorrespondiente
+              },
+              salarioNum
+            );
           }
           return c;
         })
@@ -440,7 +485,7 @@ export function ControlVacacionesView({
 
   // Acción: Rechazar Solicitud
   const handleRechazarSolicitud = (solicitudId: string) => {
-    if (esSoloLectura) return;
+    if (!puedeGestionarVacaciones) return;
     const motivo = prompt('Por favor ingrese el motivo del aplazamiento o rechazo:', 'Necesidades operativas del servicio / Traslape de cuadrilla');
     if (!motivo) return;
 
@@ -463,7 +508,18 @@ export function ControlVacacionesView({
       setControles(prev =>
         prev.map(c => {
           if (c.empleadoId === sol.empleadoId) {
-            return { ...c, diasEnSolicitud: 0 };
+            const empObj = empleados.find(e => e.id === c.empleadoId);
+            const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+            return aplicarCambioSolicitudEnControl(
+              c,
+              sol,
+              {
+                estado: 'Rechazada',
+                diasHabiles: sol.diasHabiles,
+                periodoCorrespondiente: sol.periodoCorrespondiente
+              },
+              salarioNum
+            );
           }
           return c;
         })
@@ -471,6 +527,169 @@ export function ControlVacacionesView({
     }
 
     showToast('Solicitud actualizada como rechazada / aplazada.');
+  };
+
+  // Acción: Abrir modal para editar saldo / periodos disfrutados de un colaborador (Tab 1)
+  const handleAbrirEditarSaldo = (ctrl: ControlVacacionesEmpleado) => {
+    if (!puedeGestionarVacaciones) return;
+    setControlAEditar(ctrl);
+    setFormEditarSaldo({
+      diasDisfrutadosAcumulados: ctrl.diasDisfrutadosAcumulados,
+      diasEnSolicitud: ctrl.diasEnSolicitud || 0,
+      ultimoPeriodoDisfrutado: ctrl.ultimoPeriodoDisfrutado || 'Ninguno',
+      motivoAjuste: ''
+    });
+    setErrorEditarSaldo(null);
+  };
+
+  const handleGuardarEditarSaldo = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!puedeGestionarVacaciones || !controlAEditar) return;
+
+    const disfrutados = Number(formEditarSaldo.diasDisfrutadosAcumulados);
+    const enSolicitud = Number(formEditarSaldo.diasEnSolicitud);
+
+    if (!Number.isFinite(disfrutados) || disfrutados < 0) {
+      setErrorEditarSaldo('Los días disfrutados deben ser un número igual o mayor a 0.');
+      return;
+    }
+    if (!Number.isFinite(enSolicitud) || enSolicitud < 0) {
+      setErrorEditarSaldo('Los días programados / en solicitud deben ser un número igual o mayor a 0.');
+      return;
+    }
+
+    const empObj = empleados.find(emp => emp.id === controlAEditar.empleadoId);
+    const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+
+    setControles(prev =>
+      prev.map(c => {
+        if (c.empleadoId !== controlAEditar.empleadoId) return c;
+        return aplicarEdicionControlVacaciones(c, {
+          diasDisfrutadosAcumulados: disfrutados,
+          diasEnSolicitud: enSolicitud,
+          ultimoPeriodoDisfrutado: formEditarSaldo.ultimoPeriodoDisfrutado,
+          salarioMensual: salarioNum
+        });
+      })
+    );
+
+    const nombre = controlAEditar.empleadoNombre;
+    setControlAEditar(null);
+    setErrorEditarSaldo(null);
+    showToast(`Saldos y periodos de ${nombre} actualizados correctamente.`);
+  };
+
+  // Acción: Abrir modal para editar un periodo disfrutado o programado (Tab 2)
+  const handleAbrirEditarPeriodo = (sol: SolicitudVacacionDetalle) => {
+    if (!puedeGestionarVacaciones) return;
+    setSolicitudSeleccionada(null);
+    setSolicitudAEditar(sol);
+    setConfirmarEliminarPeriodo(false);
+    setErrorEditarPeriodo(null);
+    setFormEditarPeriodo({
+      periodoCorrespondiente: sol.periodoCorrespondiente || '2025 - 2026',
+      fechaInicio: sol.fechaInicio || '',
+      fechaFin: sol.fechaFin || '',
+      fechaReintegro: sol.fechaReintegro || '',
+      diasHabiles: sol.diasHabiles,
+      diasCalendario: sol.diasCalendario,
+      estado: sol.estado,
+      reemplazoCargo: sol.reemplazoCargo || '',
+      liquidadoEnNomina: Boolean(sol.liquidadoEnNomina),
+      valorPagadoCOP: sol.valorPagadoCOP !== undefined ? String(sol.valorPagadoCOP) : '',
+      motivoRechazo: sol.motivoRechazo || ''
+    });
+  };
+
+  const handleGuardarEditarPeriodo = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!puedeGestionarVacaciones || !solicitudAEditar) return;
+
+    const diasHabiles = Number(formEditarPeriodo.diasHabiles);
+    if (!Number.isFinite(diasHabiles) || diasHabiles <= 0) {
+      setErrorEditarPeriodo('Los días hábiles deben ser mayores a 0.');
+      return;
+    }
+    if (!formEditarPeriodo.fechaInicio) {
+      setErrorEditarPeriodo('Debes indicar la fecha de inicio del periodo.');
+      return;
+    }
+    if (!formEditarPeriodo.periodoCorrespondiente.trim()) {
+      setErrorEditarPeriodo('Debes indicar el periodo causado correspondiente.');
+      return;
+    }
+
+    const calculado = calcularFechasRetornoVacaciones(formEditarPeriodo.fechaInicio, diasHabiles);
+    const fechaFinFinal = formEditarPeriodo.fechaFin || calculado.fechaFin;
+    const fechaReintegroFinal = formEditarPeriodo.fechaReintegro || calculado.fechaReintegro;
+    const diasCalendarioFinal =
+      Number.isFinite(Number(formEditarPeriodo.diasCalendario)) && Number(formEditarPeriodo.diasCalendario) > 0
+        ? Math.round(Number(formEditarPeriodo.diasCalendario))
+        : calculado.diasCalendario;
+
+    const valorPagadoNum = formEditarPeriodo.valorPagadoCOP.trim()
+      ? Number(formEditarPeriodo.valorPagadoCOP.replace(/[^0-9.]/g, ''))
+      : undefined;
+
+    const periodoActualizado: SolicitudVacacionDetalle = {
+      ...solicitudAEditar,
+      periodoCorrespondiente: formEditarPeriodo.periodoCorrespondiente.trim(),
+      fechaInicio: formEditarPeriodo.fechaInicio,
+      fechaFin: fechaFinFinal,
+      fechaReintegro: fechaReintegroFinal,
+      diasHabiles: redondearDiasVacaciones(diasHabiles),
+      diasCalendario: diasCalendarioFinal,
+      estado: formEditarPeriodo.estado,
+      reemplazoCargo: formEditarPeriodo.reemplazoCargo.trim() || undefined,
+      liquidadoEnNomina: formEditarPeriodo.liquidadoEnNomina,
+      valorPagadoCOP: valorPagadoNum && Number.isFinite(valorPagadoNum) ? Math.round(valorPagadoNum) : undefined,
+      motivoRechazo: formEditarPeriodo.estado === 'Rechazada' ? formEditarPeriodo.motivoRechazo.trim() : undefined,
+      aprobadoPor:
+        formEditarPeriodo.estado === 'Aprobada' || formEditarPeriodo.estado === 'Disfrutada'
+          ? (solicitudAEditar.aprobadoPor || currentUser?.nombre || 'Gestión Humana')
+          : solicitudAEditar.aprobadoPor,
+      fechaAprobacion:
+        formEditarPeriodo.estado === 'Aprobada' || formEditarPeriodo.estado === 'Disfrutada'
+          ? (solicitudAEditar.fechaAprobacion || new Date().toISOString().split('T')[0])
+          : solicitudAEditar.fechaAprobacion
+    };
+
+    setSolicitudes(prev =>
+      prev.map(s => (s.id === solicitudAEditar.id ? periodoActualizado : s))
+    );
+
+    setControles(prev =>
+      prev.map(c => {
+        if (c.empleadoId !== solicitudAEditar.empleadoId) return c;
+        const empObj = empleados.find(emp => emp.id === c.empleadoId);
+        const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+        return aplicarCambioSolicitudEnControl(c, solicitudAEditar, periodoActualizado, salarioNum);
+      })
+    );
+
+    setSolicitudAEditar(null);
+    setConfirmarEliminarPeriodo(false);
+    setErrorEditarPeriodo(null);
+    showToast(`Periodo de vacaciones de ${periodoActualizado.empleadoNombre} actualizado correctamente.`);
+  };
+
+  const handleEliminarPeriodo = () => {
+    if (!puedeGestionarVacaciones || !solicitudAEditar) return;
+
+    setSolicitudes(prev => prev.filter(s => s.id !== solicitudAEditar.id));
+    setControles(prev =>
+      prev.map(c => {
+        if (c.empleadoId !== solicitudAEditar.empleadoId) return c;
+        const empObj = empleados.find(emp => emp.id === c.empleadoId);
+        const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+        return aplicarCambioSolicitudEnControl(c, solicitudAEditar, null, salarioNum);
+      })
+    );
+
+    const nombre = solicitudAEditar.empleadoNombre;
+    setSolicitudAEditar(null);
+    setConfirmarEliminarPeriodo(false);
+    showToast(`Periodo de vacaciones de ${nombre} eliminado y saldo recalculado.`);
   };
 
   // Abrir modal con colaborador y días sugeridos
@@ -526,7 +745,7 @@ export function ControlVacacionesView({
       }
     }
 
-    const esAdminDirecto = userRole === 'admin' && viewMode === 'admin';
+    const esAdminDirecto = puedeGestionarVacaciones && viewMode === 'admin';
 
     const nuevaSol: SolicitudVacacionDetalle = {
       id: `vac-sol-${Date.now().toString().slice(-4)}`,
@@ -1003,19 +1222,19 @@ export function ControlVacacionesView({
                     )}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
+                  <div className="overflow-auto max-h-[65vh]">
+                    <table className="w-full text-left border-separate border-spacing-0 text-xs">
+                      <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
                         <tr className="bg-[#18235C] text-white font-semibold uppercase tracking-wider text-[10px]">
-                          <th className="p-3.5">Radicado & Periodo</th>
-                          <th className="p-3.5">Fechas del Descanso</th>
-                          <th className="p-3.5 text-center">Días Hábiles</th>
-                          <th className="p-3.5">Compañero de Cobertura</th>
-                          <th className="p-3.5">Estado de la Solicitud</th>
-                          <th className="p-3.5 text-center">Detalle</th>
+                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Radicado & Periodo</th>
+                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Fechas del Descanso</th>
+                          <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Hábiles</th>
+                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Compañero de Cobertura</th>
+                          <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Estado de la Solicitud</th>
+                          <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Detalle</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#8FA7D6]/20">
+                      <tbody className="[&_tr:not(:last-child)>td]:border-b [&_tr:not(:last-child)>td]:border-[#8FA7D6]/20">
                         {misSolicitudes.map(sol => (
                           <tr key={sol.id} className="hover:bg-[#8FA7D6]/10 transition-colors">
                             <td className="p-3.5">
@@ -1435,22 +1654,22 @@ export function ControlVacacionesView({
 
           {/* Tabla de la Matriz de Control */}
           <div className="bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
+            <div className="overflow-auto max-h-[68vh]">
+              <table className="w-full text-left border-separate border-spacing-0 text-xs">
+                <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
                   <tr className="bg-[#18235C] text-white font-semibold uppercase tracking-wider text-[10px]">
-                    <th className="p-3.5">Colaborador & Cargo</th>
-                    <th className="p-3.5">Fecha Ingreso</th>
-                    <th className="p-3.5 text-center">Días Causados</th>
-                    <th className="p-3.5 text-center">Días Disfrutados</th>
-                    <th className="p-3.5 text-center">En Solicitud</th>
-                    <th className="p-3.5 text-center font-bold">Saldo Pendiente</th>
-                    <th className="p-3.5">Semáforo Legal</th>
-                    <th className="p-3.5 text-right">Provisión en Libros</th>
-                    <th className="p-3.5 text-center">Acciones</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Colaborador & Cargo</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Fecha Ingreso</th>
+                    <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Causados</th>
+                    <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Disfrutados</th>
+                    <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">En Solicitud</th>
+                    <th className="p-3.5 text-center font-bold sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Saldo Pendiente</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Semáforo Legal</th>
+                    <th className="p-3.5 text-right sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Provisión en Libros</th>
+                    <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#8FA7D6]/20">
+                <tbody className="[&_tr:not(:last-child)>td]:border-b [&_tr:not(:last-child)>td]:border-[#8FA7D6]/20">
                   {filteredControles.map(c => (
                     <tr key={c.empleadoId} className="hover:bg-[#8FA7D6]/10 transition-colors">
                       <td className="p-3.5">
@@ -1469,7 +1688,12 @@ export function ControlVacacionesView({
                       </td>
 
                       <td className="p-3.5 text-center font-semibold text-[#18235C]">
-                        {c.diasDisfrutadosAcumulados} d
+                        <div>{c.diasDisfrutadosAcumulados} d</div>
+                        {c.ultimoPeriodoDisfrutado && c.ultimoPeriodoDisfrutado !== 'Ninguno' && (
+                          <div className="text-[10px] font-normal text-[#282829]/60 mt-0.5">
+                            {c.ultimoPeriodoDisfrutado}
+                          </div>
+                        )}
                       </td>
 
                       <td className="p-3.5 text-center">
@@ -1497,25 +1721,39 @@ export function ControlVacacionesView({
                       </td>
 
                       <td className="p-3.5 text-center">
-                        <button
-                          onClick={() => {
-                            setFormSolicitud({
-                              ...formSolicitud,
-                              empleadoId: c.empleadoId
-                            });
-                            setModalNuevaSolicitudOpen(true);
-                          }}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#18235C]/10 text-[#18235C] hover:bg-[#18235C] hover:text-white transition-colors flex items-center gap-1 mx-auto"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Programar</span>
-                        </button>
+                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                          {puedeGestionarVacaciones && (
+                            <button
+                              type="button"
+                              onClick={() => handleAbrirEditarSaldo(c)}
+                              className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100 transition-colors flex items-center gap-1 cursor-pointer"
+                              title="Editar días disfrutados, último periodo y días programados"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Editar</span>
+                            </button>
+                          )}
+                          {!esSoloLectura && (
+                            <button
+                              type="button"
+                              onClick={() => handleAbrirModalSolicitud(c.empleadoId)}
+                              className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#18235C]/10 text-[#18235C] hover:bg-[#18235C] hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
+                              title="Programar nuevo periodo de vacaciones"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>Programar</span>
+                            </button>
+                          )}
+                          {esSoloLectura && (
+                            <span className="text-[10px] text-[#282829]/45 italic">Solo lectura</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {filteredControles.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="p-8 text-center text-[#282829]/60">
+                      <td colSpan={9} className="p-8 text-center text-[#282829]/60">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <Palmtree className="w-8 h-8 text-[#8FA7D6]" />
                           <p className="font-semibold text-sm text-[#18235C]">
@@ -1574,20 +1812,20 @@ export function ControlVacacionesView({
           </div>
 
           <div className="bg-white rounded-xl border border-[#8FA7D6]/30 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
+            <div className="overflow-auto max-h-[68vh]">
+              <table className="w-full text-left border-separate border-spacing-0 text-xs">
+                <thead className="sticky top-0 z-20 bg-[#18235C] shadow-xs">
                   <tr className="bg-[#18235C] text-white font-semibold uppercase tracking-wider text-[10px]">
-                    <th className="p-3.5">Radicado & Colaborador</th>
-                    <th className="p-3.5">Periodo Causado</th>
-                    <th className="p-3.5">Fechas Salida y Retorno</th>
-                    <th className="p-3.5 text-center">Días Hábiles</th>
-                    <th className="p-3.5">Reemplazo Asignado</th>
-                    <th className="p-3.5">Estado</th>
-                    <th className="p-3.5 text-right">Acciones</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Radicado & Colaborador</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Periodo Causado</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Fechas Salida y Retorno</th>
+                    <th className="p-3.5 text-center sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Días Hábiles</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Reemplazo Asignado</th>
+                    <th className="p-3.5 sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Estado</th>
+                    <th className="p-3.5 text-right sticky top-0 z-20 bg-[#18235C] border-b border-[#0f173e]">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#8FA7D6]/20">
+                <tbody className="[&_tr:not(:last-child)>td]:border-b [&_tr:not(:last-child)>td]:border-[#8FA7D6]/20">
                   {filteredSolicitudes.map(sol => (
                     <tr key={sol.id} className="hover:bg-[#8FA7D6]/10 transition-colors">
                       <td className="p-3.5">
@@ -1634,33 +1872,48 @@ export function ControlVacacionesView({
                       </td>
 
                       <td className="p-3.5 text-right">
-                        {!esSoloLectura && sol.estado === 'Pendiente' && userRole === 'admin' ? (
-                          <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {puedeGestionarVacaciones && sol.estado === 'Pendiente' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleAprobarSolicitud(sol.id)}
+                                className="px-2.5 py-1 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded font-semibold text-xs transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
+                                title="Aprobar vacaciones"
+                              >
+                                <Check className="w-3 h-3 text-[#00FF00]" />
+                                <span>Aprobar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRechazarSolicitud(sol.id)}
+                                className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded font-semibold text-xs border border-rose-200 transition-colors cursor-pointer"
+                                title="Rechazar o aplazar"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </>
+                          )}
+                          {puedeGestionarVacaciones && (
                             <button
-                              onClick={() => handleAprobarSolicitud(sol.id)}
-                              className="px-2.5 py-1 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded font-semibold text-xs transition-colors flex items-center gap-1 shadow-xs"
-                              title="Aprobar vacaciones"
+                              type="button"
+                              onClick={() => handleAbrirEditarPeriodo(sol)}
+                              className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded font-semibold text-xs border border-amber-300 transition-colors flex items-center gap-1 cursor-pointer"
+                              title="Editar periodo disfrutado o programado"
                             >
-                              <Check className="w-3 h-3 text-[#00FF00]" />
-                              <span>Aprobar</span>
+                              <Edit3 className="w-3 h-3" />
+                              <span>Editar</span>
                             </button>
-                            <button
-                              onClick={() => handleRechazarSolicitud(sol.id)}
-                              className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded font-semibold text-xs border border-rose-200 transition-colors"
-                              title="Rechazar o aplazar"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        ) : (
+                          )}
                           <button
+                            type="button"
                             onClick={() => setSolicitudSeleccionada(sol)}
-                            className="p-1.5 text-[#18235C] hover:text-[#18235C] hover:bg-[#8FA7D6]/20 rounded border border-[#8FA7D6]/40"
+                            className="p-1.5 text-[#18235C] hover:text-[#18235C] hover:bg-[#8FA7D6]/20 rounded border border-[#8FA7D6]/40 cursor-pointer"
                             title="Ver detalle completo"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1838,9 +2091,9 @@ export function ControlVacacionesView({
                   onChange={e => setFormSolicitud({ ...formSolicitud, periodoCorrespondiente: e.target.value })}
                   className="w-full bg-slate-50 border border-[#8FA7D6]/40 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#18235C]"
                 >
-                  <option value="2023 - 2024">Periodo 2023 - 2024 (Acumulado)</option>
-                  <option value="2024 - 2025">Periodo 2024 - 2025 (Periodo Actual)</option>
-                  <option value="2025 - 2026">Periodo 2025 - 2026 (En causación)</option>
+                  {PERIODOS_VACACIONES_SUGERIDOS.map(periodo => (
+                    <option key={periodo} value={periodo}>Periodo {periodo}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1928,10 +2181,21 @@ export function ControlVacacionesView({
                   <strong>Cargo de reemplazo:</strong> {solicitudSeleccionada.reemplazoCargo}
                 </div>
               )}
-              <div className="flex justify-end pt-2 border-t border-[#8FA7D6]/20">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#8FA7D6]/20">
+                {puedeGestionarVacaciones && (
+                  <button
+                    type="button"
+                    onClick={() => handleAbrirEditarPeriodo(solicitudSeleccionada)}
+                    className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Editar Periodo</span>
+                  </button>
+                )}
                 <button
+                  type="button"
                   onClick={() => setSolicitudSeleccionada(null)}
-                  className="px-4 py-1.5 bg-[#18235C] text-white rounded-lg text-xs font-semibold"
+                  className="px-4 py-1.5 bg-[#18235C] text-white rounded-lg text-xs font-semibold cursor-pointer"
                 >
                   Cerrar
                 </button>
@@ -2023,6 +2287,485 @@ export function ControlVacacionesView({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL EDITAR SALDOS Y PERIODOS DISFRUTADOS (TAB 1 - ADMIN / GESTOR TH) */}
+      {controlAEditar && puedeGestionarVacaciones && (() => {
+        const empObj = empleados.find(e => e.id === controlAEditar.empleadoId);
+        const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
+        const preview = aplicarEdicionControlVacaciones(controlAEditar, {
+          diasDisfrutadosAcumulados: Number(formEditarSaldo.diasDisfrutadosAcumulados) || 0,
+          diasEnSolicitud: Number(formEditarSaldo.diasEnSolicitud) || 0,
+          ultimoPeriodoDisfrutado: formEditarSaldo.ultimoPeriodoDisfrutado,
+          salarioMensual: salarioNum
+        });
+        const superaCausados = preview.diasDisfrutadosAcumulados > controlAEditar.diasVacacionesCausados;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
+            <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-lg w-full overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+              <div className="bg-[#18235C] text-white p-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Edit3 className="w-5 h-5 text-[#00FF00]" />
+                  <div>
+                    <h3 className="font-bold text-base text-white">
+                      Editar Saldos y Periodos Disfrutados
+                    </h3>
+                    <div className="text-[11px] text-[#8FA7D6]">
+                      {controlAEditar.empleadoNombre} • CC: {controlAEditar.documento}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setControlAEditar(null)}
+                  className="text-white/70 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleGuardarEditarSaldo} className="p-6 space-y-4 text-xs overflow-y-auto">
+                {errorEditarSaldo && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{errorEditarSaldo}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-[#8FA7D6]/30">
+                  <div>
+                    <div className="text-[10px] text-[#282829]/60 font-semibold uppercase">Fecha de Ingreso</div>
+                    <div className="font-bold text-[#18235C]">{controlAEditar.fechaIngreso}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[#282829]/60 font-semibold uppercase">Días Causados (Art. 186 CST)</div>
+                    <div className="font-bold text-[#18235C]">{controlAEditar.diasVacacionesCausados} días hábiles</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-[#18235C] mb-1">
+                      Días Disfrutados Acumulados *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      required
+                      value={formEditarSaldo.diasDisfrutadosAcumulados}
+                      onChange={e =>
+                        setFormEditarSaldo({
+                          ...formEditarSaldo,
+                          diasDisfrutadosAcumulados: Number(e.target.value)
+                        })
+                      }
+                      className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-bold text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#18235C] mb-1">
+                      Días Programados / En Solicitud
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      required
+                      value={formEditarSaldo.diasEnSolicitud}
+                      onChange={e =>
+                        setFormEditarSaldo({
+                          ...formEditarSaldo,
+                          diasEnSolicitud: Number(e.target.value)
+                        })
+                      }
+                      className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-bold text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Último Periodo Disfrutado / Programado
+                  </label>
+                  <input
+                    type="text"
+                    list="periodos-vacaciones-opciones"
+                    value={formEditarSaldo.ultimoPeriodoDisfrutado}
+                    onChange={e =>
+                      setFormEditarSaldo({
+                        ...formEditarSaldo,
+                        ultimoPeriodoDisfrutado: e.target.value
+                      })
+                    }
+                    placeholder="Ej. 2024 - 2025 o Ninguno"
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-medium text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                  />
+                  <datalist id="periodos-vacaciones-opciones">
+                    <option value="Ninguno" />
+                    {PERIODOS_VACACIONES_SUGERIDOS.map(p => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </div>
+
+                {superaCausados && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                    <span>
+                      Los días disfrutados ({preview.diasDisfrutadosAcumulados}) superan los días causados ({controlAEditar.diasVacacionesCausados}). El saldo pendiente se fijará en 0 días (vacaciones anticipadas).
+                    </span>
+                  </div>
+                )}
+
+                <div className="p-3.5 bg-[#18235C]/5 rounded-lg border border-[#8FA7D6]/40 space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#18235C]">
+                    Vista previa del saldo recalculado
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-white rounded-md p-2 border border-[#8FA7D6]/30">
+                      <div className="text-[10px] text-[#282829]/60">Saldo Pendiente</div>
+                      <div className="font-bold text-sm text-[#18235C]">{preview.diasPendientesDisfrute} d</div>
+                    </div>
+                    <div className="bg-white rounded-md p-2 border border-[#8FA7D6]/30">
+                      <div className="text-[10px] text-[#282829]/60">Periodos Pend.</div>
+                      <div className="font-bold text-sm text-[#18235C]">{preview.periodosAcumulados}</div>
+                    </div>
+                    <div className="bg-white rounded-md p-2 border border-[#8FA7D6]/30">
+                      <div className="text-[10px] text-[#282829]/60">Provisión COP</div>
+                      <div className="font-bold text-xs text-emerald-700">{formatCOP(preview.provisionAcumuladaCOP)}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] text-[#282829]/70">Semáforo Legal resultante:</span>
+                    {getAlertaBadge(preview.estadoAlerta)}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#8FA7D6]/20">
+                  <button
+                    type="button"
+                    onClick={() => setControlAEditar(null)}
+                    className="px-3.5 py-1.5 rounded-lg border border-[#8FA7D6]/40 text-[#282829] hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-lg bg-[#18235C] text-white font-semibold hover:bg-[#18235C]/90 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5 text-[#00FF00]" />
+                    <span>Guardar Cambios</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL EDITAR PERIODO DISFRUTADO O PROGRAMADO (TAB 2 - ADMIN / GESTOR TH) */}
+      {solicitudAEditar && puedeGestionarVacaciones && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-[#8FA7D6] max-w-xl w-full overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+            <div className="bg-[#18235C] text-white p-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarCheck className="w-5 h-5 text-[#00FF00]" />
+                <div>
+                  <h3 className="font-bold text-base text-white">
+                    Editar Periodo de Vacaciones
+                  </h3>
+                  <div className="text-[11px] text-[#8FA7D6]">
+                    {solicitudAEditar.empleadoNombre} • Radicado: {solicitudAEditar.id}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSolicitudAEditar(null);
+                  setConfirmarEliminarPeriodo(false);
+                }}
+                className="text-white/70 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleGuardarEditarPeriodo} className="p-6 space-y-4 text-xs overflow-y-auto">
+              {errorEditarPeriodo && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{errorEditarPeriodo}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Estado del Periodo *
+                  </label>
+                  <select
+                    value={formEditarPeriodo.estado}
+                    onChange={e =>
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        estado: e.target.value as SolicitudVacacionDetalle['estado']
+                      })
+                    }
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-bold text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                  >
+                    {ESTADOS_PERIODO_VACACIONES.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Periodo Causado Correspondiente *
+                  </label>
+                  <input
+                    type="text"
+                    list="periodos-vacaciones-editar"
+                    required
+                    value={formEditarPeriodo.periodoCorrespondiente}
+                    onChange={e =>
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        periodoCorrespondiente: e.target.value
+                      })
+                    }
+                    placeholder="Ej. 2025 - 2026"
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-semibold text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                  />
+                  <datalist id="periodos-vacaciones-editar">
+                    {PERIODOS_VACACIONES_SUGERIDOS.map(p => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Fecha de Inicio del Descanso *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formEditarPeriodo.fechaInicio}
+                    onChange={e => {
+                      const nuevaInicio = e.target.value;
+                      const calc = calcularFechasRetornoVacaciones(nuevaInicio, formEditarPeriodo.diasHabiles);
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        fechaInicio: nuevaInicio,
+                        fechaFin: calc.fechaFin,
+                        fechaReintegro: calc.fechaReintegro,
+                        diasCalendario: calc.diasCalendario
+                      });
+                    }}
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Días Hábiles *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0.5}
+                    max={60}
+                    required
+                    value={formEditarPeriodo.diasHabiles}
+                    onChange={e => {
+                      const nuevosDias = Number(e.target.value);
+                      const calc = calcularFechasRetornoVacaciones(formEditarPeriodo.fechaInicio, nuevosDias);
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        diasHabiles: nuevosDias,
+                        fechaFin: formEditarPeriodo.fechaInicio ? calc.fechaFin : formEditarPeriodo.fechaFin,
+                        fechaReintegro: formEditarPeriodo.fechaInicio ? calc.fechaReintegro : formEditarPeriodo.fechaReintegro,
+                        diasCalendario: formEditarPeriodo.fechaInicio ? calc.diasCalendario : formEditarPeriodo.diasCalendario
+                      });
+                    }}
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-bold text-[#18235C] focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">Fecha Fin</label>
+                  <input
+                    type="date"
+                    value={formEditarPeriodo.fechaFin}
+                    onChange={e =>
+                      setFormEditarPeriodo({ ...formEditarPeriodo, fechaFin: e.target.value })
+                    }
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">Fecha Reintegro</label>
+                  <input
+                    type="date"
+                    value={formEditarPeriodo.fechaReintegro}
+                    onChange={e =>
+                      setFormEditarPeriodo({ ...formEditarPeriodo, fechaReintegro: e.target.value })
+                    }
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">Días Calendario</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={formEditarPeriodo.diasCalendario}
+                    onChange={e =>
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        diasCalendario: Number(e.target.value)
+                      })
+                    }
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#18235C] mb-1">
+                  Cobertura / Cargo de Reemplazo
+                </label>
+                <input
+                  type="text"
+                  value={formEditarPeriodo.reemplazoCargo}
+                  onChange={e =>
+                    setFormEditarPeriodo({ ...formEditarPeriodo, reemplazoCargo: e.target.value })
+                  }
+                  placeholder="Ej. Técnico de guardia o Coordinador alterno"
+                  className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#18235C]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <label className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-[#8FA7D6]/40 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formEditarPeriodo.liquidadoEnNomina}
+                    onChange={e =>
+                      setFormEditarPeriodo({
+                        ...formEditarPeriodo,
+                        liquidadoEnNomina: e.target.checked
+                      })
+                    }
+                    className="rounded border-[#8FA7D6] text-[#18235C]"
+                  />
+                  <span className="font-semibold text-[#18235C]">Liquidado en nómina</span>
+                </label>
+
+                <div>
+                  <label className="block font-semibold text-[#18235C] mb-1">
+                    Valor Pagado COP (opcional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formEditarPeriodo.valorPagadoCOP}
+                    onChange={e =>
+                      setFormEditarPeriodo({ ...formEditarPeriodo, valorPagadoCOP: e.target.value })
+                    }
+                    placeholder="Ej. 1500000"
+                    className="w-full bg-slate-50 border border-[#8FA7D6]/60 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#18235C]"
+                  />
+                </div>
+              </div>
+
+              {formEditarPeriodo.estado === 'Rechazada' && (
+                <div>
+                  <label className="block font-semibold text-rose-800 mb-1">
+                    Motivo de Rechazo / Aplazamiento
+                  </label>
+                  <input
+                    type="text"
+                    value={formEditarPeriodo.motivoRechazo}
+                    onChange={e =>
+                      setFormEditarPeriodo({ ...formEditarPeriodo, motivoRechazo: e.target.value })
+                    }
+                    placeholder="Describe el motivo del aplazamiento o rechazo"
+                    className="w-full bg-rose-50/40 border border-rose-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+              )}
+
+              <div className="p-3 bg-[#8FA7D6]/15 rounded-lg border border-[#8FA7D6]/40 text-[#18235C] text-[11px]">
+                Al guardar, el saldo pendiente, los días disfrutados, los días en solicitud y la provisión contable del colaborador se recalculan automáticamente.
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#8FA7D6]/20">
+                {!confirmarEliminarPeriodo ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmarEliminarPeriodo(true)}
+                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Eliminar Periodo</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-rose-700">¿Confirmar eliminación?</span>
+                    <button
+                      type="button"
+                      onClick={handleEliminarPeriodo}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                    >
+                      Sí, eliminar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmarEliminarPeriodo(false)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-600 text-[11px] cursor-pointer"
+                    >
+                      No
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSolicitudAEditar(null);
+                      setConfirmarEliminarPeriodo(false);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg border border-[#8FA7D6]/40 text-[#282829] hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-lg bg-[#18235C] text-white font-semibold hover:bg-[#18235C]/90 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5 text-[#00FF00]" />
+                    <span>Guardar Periodo</span>
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}

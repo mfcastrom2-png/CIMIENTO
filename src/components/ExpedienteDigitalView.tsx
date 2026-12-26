@@ -62,13 +62,19 @@ import {
   construirDatosPdfContratoDesdeEmpleado
 } from '../utils/contratoPdfGenerator';
 import { descargarFichaLaboralPdfDesdeEmpleado } from '../utils/fichaLaboralPdfGenerator';
+import { descargarFichaEmpleadoPdf } from '../utils/fichaEmpleadoPdfGenerator';
 import { normalizarCodigoContratoLaboral } from '../services/vinculacionService';
 import {
   obtenerFechaInicioLabores,
   construirCamposFechaInicioUnificada
 } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
-import { normalizarTipoDocumentoExpediente } from '../data/colombiaData';
+import {
+  normalizarTipoDocumentoExpediente,
+  TALLAS_CAMISA_DOTACION,
+  TALLAS_PANTALON_DOTACION,
+  TALLAS_CALZADO_DOTACION
+} from '../data/colombiaData';
 import {
   ESTADOS_DOCUMENTO_EXPEDIENTE,
   ModalidadContratoDocumento,
@@ -159,6 +165,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const [nuevoDocUrlDrive, setNuevoDocUrlDrive] = useState('');
   const [nuevoDocObs, setNuevoDocObs] = useState('');
   const [errorSubirDoc, setErrorSubirDoc] = useState<string | null>(null);
+  const [generandoFichaEmpleadoPdf, setGenerandoFichaEmpleadoPdf] = useState(false);
 
   // Respaldo dinámico desde SyncContext para garantizar sincronización total de estructura
   const companySync = useCompanySyncOptional();
@@ -179,6 +186,100 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   );
   const [guardandoAfiliacion, setGuardandoAfiliacion] = useState(false);
   const [mensajeAfiliacion, setMensajeAfiliacion] = useState<string | null>(null);
+
+  // Edición de Tallas y Dotación (Art. 230 CST)
+  const puedeEditarDotacion =
+    !esSoloLectura &&
+    Boolean(onActualizarEmpleado) &&
+    (esAdmin || currentUser?.rol === 'responsable_sst' || esColaborador);
+  const [modalEditarDotacion, setModalEditarDotacion] = useState(false);
+  const [editTallaCamisa, setEditTallaCamisa] = useState('');
+  const [editTallaPantalon, setEditTallaPantalon] = useState('');
+  const [editTallaCalzado, setEditTallaCalzado] = useState('');
+  const [editObsDotacion, setEditObsDotacion] = useState('');
+  const [guardandoDotacion, setGuardandoDotacion] = useState(false);
+  const [errorDotacion, setErrorDotacion] = useState<string | null>(null);
+  const [mensajeDotacion, setMensajeDotacion] = useState<string | null>(null);
+
+  const tallasActualesEmpleado = {
+    camisa: empleado.tallasDotacion?.camisa || empleado.dotacion?.camisa || empleado.sst?.tallas?.camisa || 'M',
+    pantalon: empleado.tallasDotacion?.pantalon || empleado.dotacion?.pantalon || empleado.sst?.tallas?.pantalon || '32',
+    calzado: empleado.tallasDotacion?.calzado || empleado.dotacion?.calzado || empleado.sst?.tallas?.calzado || '40',
+    observaciones:
+      empleado.tallasDotacion?.observaciones ||
+      empleado.dotacion?.observaciones ||
+      empleado.sst?.tallas?.observaciones ||
+      ''
+  };
+
+  const abrirModalEditarDotacion = () => {
+    setEditTallaCamisa(tallasActualesEmpleado.camisa);
+    setEditTallaPantalon(tallasActualesEmpleado.pantalon);
+    setEditTallaCalzado(tallasActualesEmpleado.calzado);
+    setEditObsDotacion(tallasActualesEmpleado.observaciones);
+    setErrorDotacion(null);
+    setModalEditarDotacion(true);
+  };
+
+  const handleGuardarDotacion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!puedeEditarDotacion || !onActualizarEmpleado) return;
+    const camisa = editTallaCamisa.trim();
+    const pantalon = editTallaPantalon.trim();
+    const calzado = editTallaCalzado.trim();
+    const observaciones = editObsDotacion.trim();
+
+    if (!camisa || !pantalon || !calzado) {
+      setErrorDotacion('Debes seleccionar talla de camisa, pantalón y calzado.');
+      return;
+    }
+
+    setGuardandoDotacion(true);
+    setErrorDotacion(null);
+    try {
+      const nuevasTallas = {
+        camisa,
+        pantalon,
+        calzado,
+        ...(observaciones ? { observaciones } : {})
+      };
+      const resumenAnterior = `Camisa: ${tallasActualesEmpleado.camisa} · Pantalón: ${tallasActualesEmpleado.pantalon} · Calzado: ${tallasActualesEmpleado.calzado}${tallasActualesEmpleado.observaciones ? ` · Obs: ${tallasActualesEmpleado.observaciones}` : ''}`;
+      const resumenNuevo = `Camisa: ${camisa} · Pantalón: ${pantalon} · Calzado: ${calzado}${observaciones ? ` · Obs: ${observaciones}` : ''}`;
+
+      const empleadoActualizado: Empleado = {
+        ...empleado,
+        tallasDotacion: nuevasTallas,
+        dotacion: nuevasTallas,
+        sst: {
+          ...(empleado.sst || {}),
+          tallas: nuevasTallas
+        },
+        historialLaboral: [
+          {
+            id: uid(),
+            fechaHora: new Date().toISOString(),
+            usuario: currentUser?.nombre || (esColaborador ? empleado.nombre : 'Gestión Humana'),
+            accion: 'CAMBIO_DATOS',
+            titulo: 'Actualización de Tallas y Dotación / EPP',
+            motivo: 'Actualización de tallas de dotación laboral y calzado de seguridad desde el Expediente Digital.',
+            valorAnterior: resumenAnterior,
+            valorNuevo: resumenNuevo
+          },
+          ...(empleado.historialLaboral || [])
+        ]
+      };
+
+      await onActualizarEmpleado(empleadoActualizado);
+      setModalEditarDotacion(false);
+      setMensajeDotacion('Tallas y dotación actualizadas correctamente.');
+      setTimeout(() => setMensajeDotacion(null), 4000);
+    } catch (err: any) {
+      console.error('Error al actualizar tallas y dotación:', err);
+      setErrorDotacion(err?.message || 'No se pudieron guardar los cambios. Intenta nuevamente.');
+    } finally {
+      setGuardandoDotacion(false);
+    }
+  };
 
   const handleGuardarFechaAfiliacion = async () => {
     if (esSoloLectura || !onActualizarEmpleado || !fechaAfiliacionInput) return;
@@ -371,6 +472,25 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
   const handleDescargarFichaLaboralPdf = async () => {
     const empresaActiva = empresa || companySync?.empresa;
     await descargarFichaLaboralPdfDesdeEmpleado(empleado, empresaActiva);
+  };
+
+  const handleDescargarFichaEmpleadoPdf = async () => {
+    if (generandoFichaEmpleadoPdf) return;
+    setGenerandoFichaEmpleadoPdf(true);
+    try {
+      const empresaActiva = empresa || companySync?.empresa;
+      await descargarFichaEmpleadoPdf(empleado, empresaActiva, {
+        cargos: cargosEfectivos,
+        areas: areasEfectivas,
+        procesos: procesosEfectivos,
+        centrosTrabajo: centrosTrabajo || empresaActiva?.centrosTrabajo,
+        empleados: empleadosEfectivos,
+        incluirSSTConfidencial: puedeVerSSTConfidencial,
+        incluirCompensacion: esAdmin || esColaborador || esSoloLectura
+      });
+    } finally {
+      setGenerandoFichaEmpleadoPdf(false);
+    }
   };
 
   const handleDescargarDocumento = async (
@@ -673,6 +793,17 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
             <button
               type="button"
+              onClick={handleDescargarFichaEmpleadoPdf}
+              disabled={generandoFichaEmpleadoPdf}
+              className="px-3 py-1.5 rounded-lg bg-[#18235C] hover:bg-[#101740] disabled:opacity-60 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              title="Descargar Ficha Completa de Empleado en PDF imprimible"
+            >
+              <Printer className="w-4 h-4 text-[#8FA7D6]" />
+              <span>{generandoFichaEmpleadoPdf ? 'Generando PDF...' : 'Ficha Empleado (PDF)'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleDescargarFichaLaboralPdf}
               className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#18235C] text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               title="Descargar Ficha Laboral (Pre-ingreso / Hoja de Vida Digital) en PDF"
@@ -684,10 +815,10 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
             <button
               onClick={() => window.print()}
               className="px-3 py-1.5 rounded-lg border border-[#8FA7D6] bg-white hover:bg-slate-50 text-[#18235C] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-              title="Imprimir Expediente Digital"
+              title="Imprimir vista actual del Expediente Digital"
             >
               <Printer className="w-4 h-4 text-[#18235C]" />
-              <span>Imprimir Expediente</span>
+              <span>Imprimir Vista</span>
             </button>
           </div>
         </div>
@@ -1206,21 +1337,40 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
             {/* Tallas de Ropa de Trabajo & Calzado para Dotación (Art. 230 CST) */}
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                 <h4 className="font-bold text-xs text-[#18235C] flex items-center gap-2">
                   <Shirt className="w-4 h-4 text-[#F59E0B]" />
                   <span>Tallas para Dotación & EPP (Art. 230 Código Sustantivo del Trabajo)</span>
                 </h4>
-                <span className="text-[10px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                  Registrado en Hoja de Vida Digital
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
+                    Registrado en Hoja de Vida Digital
+                  </span>
+                  {puedeEditarDotacion && (
+                    <button
+                      type="button"
+                      onClick={abrirModalEditarDotacion}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Edit className="w-3 h-3" />
+                      <span>Editar Tallas</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {mensajeDotacion && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-[11px] font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{mensajeDotacion}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                   <span className="text-[10px] text-slate-500 block font-semibold">Talla de Camisa / Blusa</span>
                   <span className="font-extrabold text-base text-[#18235C]">
-                    {empleado.tallasDotacion?.camisa || empleado.dotacion?.camisa || empleado.sst?.tallas?.camisa || 'M'}
+                    {tallasActualesEmpleado.camisa}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Dotación cuatrimestral</span>
                 </div>
@@ -1228,7 +1378,7 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                   <span className="text-[10px] text-slate-500 block font-semibold">Talla de Pantalón</span>
                   <span className="font-extrabold text-base text-[#18235C]">
-                    {empleado.tallasDotacion?.pantalon || empleado.dotacion?.pantalon || empleado.sst?.tallas?.pantalon || '32'}
+                    {tallasActualesEmpleado.pantalon}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Dotación cuatrimestral</span>
                 </div>
@@ -1236,11 +1386,18 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                 <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                   <span className="text-[10px] text-slate-500 block font-semibold">Calzado / Botas de Seguridad</span>
                   <span className="font-extrabold text-base text-[#18235C] font-mono">
-                    {empleado.tallasDotacion?.calzado || empleado.dotacion?.calzado || empleado.sst?.tallas?.calzado || '40'}
+                    {tallasActualesEmpleado.calzado}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Calzado de labor CST</span>
                 </div>
               </div>
+
+              {tallasActualesEmpleado.observaciones && (
+                <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-[11px] text-slate-700">
+                  <strong className="text-[#18235C]">Observaciones de dotación / EPP:</strong>{' '}
+                  {tallasActualesEmpleado.observaciones}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1557,38 +1714,64 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
 
                 {/* Tallas de Dotación & EPP */}
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                     <h4 className="font-bold text-xs text-[#18235C] flex items-center gap-2">
                       <Shirt className="w-4 h-4 text-[#F59E0B]" />
                       <span>Dotación Laboral & Elementos de Protección Personal (EPP)</span>
                     </h4>
-                    <span className="text-[10px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      Suministro Legal (Art. 230 CST)
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
+                        Suministro Legal (Art. 230 CST)
+                      </span>
+                      {puedeEditarDotacion && (
+                        <button
+                          type="button"
+                          onClick={abrirModalEditarDotacion}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <Edit className="w-3 h-3" />
+                          <span>Editar Tallas</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {mensajeDotacion && (
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-[11px] font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{mensajeDotacion}</span>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                       <span className="text-[10px] text-slate-500 block font-semibold">Talla de Camisa / Blusa</span>
                       <span className="font-extrabold text-base text-[#18235C]">
-                        {empleado.tallasDotacion?.camisa || empleado.dotacion?.camisa || empleado.sst?.tallas?.camisa || 'M'}
+                        {tallasActualesEmpleado.camisa}
                       </span>
                     </div>
 
                     <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                       <span className="text-[10px] text-slate-500 block font-semibold">Talla de Pantalón</span>
                       <span className="font-extrabold text-base text-[#18235C]">
-                        {empleado.tallasDotacion?.pantalon || empleado.dotacion?.pantalon || empleado.sst?.tallas?.pantalon || '32'}
+                        {tallasActualesEmpleado.pantalon}
                       </span>
                     </div>
 
                     <div className="p-3 bg-white rounded-xl border border-slate-200 text-center space-y-1">
                       <span className="text-[10px] text-slate-500 block font-semibold">Calzado / Botas de Seguridad</span>
                       <span className="font-extrabold text-base text-[#18235C] font-mono">
-                        {empleado.tallasDotacion?.calzado || empleado.dotacion?.calzado || empleado.sst?.tallas?.calzado || '40'}
+                        {tallasActualesEmpleado.calzado}
                       </span>
                     </div>
                   </div>
+
+                  {tallasActualesEmpleado.observaciones && (
+                    <div className="p-2.5 bg-white rounded-xl border border-slate-200 text-[11px] text-slate-700">
+                      <strong className="text-[#18235C]">Observaciones de dotación / EPP:</strong>{' '}
+                      {tallasActualesEmpleado.observaciones}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2513,6 +2696,129 @@ export const ExpedienteDigitalView: React.FC<ExpedienteDigitalViewProps> = ({
                       <span>Guardar Cambios</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar Tallas y Dotación (Art. 230 CST) */}
+      {modalEditarDotacion && puedeEditarDotacion && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs animate-scale-in">
+            <div className="flex items-start gap-3 border-b border-slate-100 pb-3">
+              <div className="p-2.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
+                <Shirt className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-extrabold text-base text-[#18235C]">
+                  Editar Tallas y Dotación / EPP
+                </h3>
+                <p className="text-slate-500 text-[11px] mt-0.5">
+                  {empleado.nombre} · Art. 230 CST (cambio registrado en bitácora laboral)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEditarDotacion(false)}
+                disabled={guardandoDotacion}
+                className="text-slate-400 hover:text-slate-600 font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {errorDotacion && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{errorDotacion}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleGuardarDotacion} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18235C] mb-1">Camisa / Blusa *</label>
+                  <select
+                    value={editTallaCamisa}
+                    onChange={e => setEditTallaCamisa(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-[#18235C] focus:ring-2 focus:ring-[#18235C] focus:outline-none"
+                    required
+                  >
+                    {!TALLAS_CAMISA_DOTACION.includes(editTallaCamisa) && editTallaCamisa && (
+                      <option value={editTallaCamisa}>{editTallaCamisa}</option>
+                    )}
+                    {TALLAS_CAMISA_DOTACION.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#18235C] mb-1">Pantalón *</label>
+                  <select
+                    value={editTallaPantalon}
+                    onChange={e => setEditTallaPantalon(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-[#18235C] focus:ring-2 focus:ring-[#18235C] focus:outline-none"
+                    required
+                  >
+                    {!TALLAS_PANTALON_DOTACION.includes(editTallaPantalon) && editTallaPantalon && (
+                      <option value={editTallaPantalon}>{editTallaPantalon}</option>
+                    )}
+                    {TALLAS_PANTALON_DOTACION.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#18235C] mb-1">Calzado / Botas *</label>
+                  <select
+                    value={editTallaCalzado}
+                    onChange={e => setEditTallaCalzado(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-[#18235C] font-mono focus:ring-2 focus:ring-[#18235C] focus:outline-none"
+                    required
+                  >
+                    {!TALLAS_CALZADO_DOTACION.includes(editTallaCalzado) && editTallaCalzado && (
+                      <option value={editTallaCalzado}>{editTallaCalzado}</option>
+                    )}
+                    {TALLAS_CALZADO_DOTACION.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18235C] mb-1">
+                  Observaciones de Dotación / EPP (opcional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={editObsDotacion}
+                  onChange={e => setEditObsDotacion(e.target.value)}
+                  placeholder="Ej: Requiere bota dieléctrica puntera composite, ajuste de manga larga, etc."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-[#18235C] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setModalEditarDotacion(false)}
+                  disabled={guardandoDotacion}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoDotacion}
+                  className="px-4 py-2 rounded-lg bg-[#18235C] hover:bg-[#101740] text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{guardandoDotacion ? 'Guardando...' : 'Guardar Tallas'}</span>
                 </button>
               </div>
             </form>

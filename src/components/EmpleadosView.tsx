@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { ModalNuevoEmpleadoWizard } from './ModalNuevoEmpleadoWizard';
 import { ModalNuevoCandidatoVinculacion } from './vinculacion/ModalNuevoCandidatoVinculacion';
+import { descargarFichaEmpleadoPdf } from '../utils/fichaEmpleadoPdfGenerator';
 import { ModalGestionEstadoEmpleado } from './ModalGestionEstadoEmpleado';
 import { ModalEliminarEmpleado } from './ModalEliminarEmpleado';
 import { ExpedienteDigitalView } from './ExpedienteDigitalView';
@@ -1073,6 +1074,37 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
                           title="Ver Expediente Digital Completo"
                         >
                           Ver
+                        </button>
+
+                        {/* Ficha Empleado PDF */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const puedeVerSST =
+                              currentUser?.rol === 'superadmin' ||
+                              currentUser?.rol === 'admin_gh' ||
+                              currentUser?.rol === 'responsable_sst' ||
+                              currentUser?.rol === 'asesor_externo';
+                            const puedeVerComp =
+                              currentUser?.rol === 'superadmin' ||
+                              currentUser?.rol === 'admin_gh' ||
+                              currentUser?.rol === 'asesor_externo' ||
+                              emp.id === currentUser?.empleadoId;
+                            descargarFichaEmpleadoPdf(emp, empresa, {
+                              cargos: cargosUnicos,
+                              areas,
+                              procesos,
+                              centrosTrabajo: centrosTrabajo || empresa?.centrosTrabajo,
+                              empleados,
+                              incluirSSTConfidencial: puedeVerSST,
+                              incluirCompensacion: puedeVerComp
+                            });
+                          }}
+                          className="px-2 py-1 text-[11px] font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded border border-indigo-200 transition-colors cursor-pointer inline-flex items-center gap-1"
+                          title="Descargar Ficha de Empleado en PDF imprimible"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>PDF</span>
                         </button>
 
                         {/* Editar */}

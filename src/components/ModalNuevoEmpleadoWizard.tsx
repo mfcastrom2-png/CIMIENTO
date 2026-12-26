@@ -36,7 +36,10 @@ import {
   NIVELES_EDUCATIVOS,
   TIPOS_DOCUMENTOS_EXPEDIENTE,
   normalizarTipoDocumentoExpediente,
-  ESTADOS_CIVILES
+  ESTADOS_CIVILES,
+  TALLAS_CAMISA_DOTACION,
+  TALLAS_PANTALON_DOTACION,
+  TALLAS_CALZADO_DOTACION
 } from '../data/colombiaData';
 import {
   ModalidadContratoDocumento,
@@ -77,7 +80,8 @@ import {
   Edit3,
   HardDrive,
   ExternalLink,
-  Mail
+  Mail,
+  Shirt
 } from 'lucide-react';
 import { uid } from '../data/initialData';
 import { DriveLinkField } from './common/DriveLinkField';
@@ -429,6 +433,30 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
     }
     return estadoEmpleado === 'Preingreso' ? 'Pendiente' : 'Apto';
   });
+  const [tallaCamisa, setTallaCamisa] = useState<string>(
+    empleadoAEditar?.tallasDotacion?.camisa ||
+      empleadoAEditar?.dotacion?.camisa ||
+      empleadoAEditar?.sst?.tallas?.camisa ||
+      'M'
+  );
+  const [tallaPantalon, setTallaPantalon] = useState<string>(
+    empleadoAEditar?.tallasDotacion?.pantalon ||
+      empleadoAEditar?.dotacion?.pantalon ||
+      empleadoAEditar?.sst?.tallas?.pantalon ||
+      '32'
+  );
+  const [tallaCalzado, setTallaCalzado] = useState<string>(
+    empleadoAEditar?.tallasDotacion?.calzado ||
+      empleadoAEditar?.dotacion?.calzado ||
+      empleadoAEditar?.sst?.tallas?.calzado ||
+      '40'
+  );
+  const [obsDotacion, setObsDotacion] = useState<string>(
+    empleadoAEditar?.tallasDotacion?.observaciones ||
+      empleadoAEditar?.dotacion?.observaciones ||
+      empleadoAEditar?.sst?.tallas?.observaciones ||
+      ''
+  );
 
   // Estados para formulario manual de exámenes médicos ocupacionales (SST)
   const [mostrarFormExamenSst, setMostrarFormExamenSst] = useState(false);
@@ -1002,10 +1030,29 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
         },
         estudios: estudiosNormalizados,
         experiencias: experienciasLimpias,
+        tallasDotacion: {
+          camisa: tallaCamisa.trim() || 'M',
+          pantalon: tallaPantalon.trim() || '32',
+          calzado: tallaCalzado.trim() || '40',
+          ...(obsDotacion.trim() ? { observaciones: obsDotacion.trim() } : {})
+        },
+        dotacion: {
+          camisa: tallaCamisa.trim() || 'M',
+          pantalon: tallaPantalon.trim() || '32',
+          calzado: tallaCalzado.trim() || '40',
+          ...(obsDotacion.trim() ? { observaciones: obsDotacion.trim() } : {})
+        },
         sst: {
+          ...(empleadoAEditar?.sst || {}),
           examenesOcupacionales: examenesFinales,
           restriccionesActivas,
-          conceptoAptitudVigente: conceptoFinal
+          conceptoAptitudVigente: conceptoFinal,
+          tallas: {
+            camisa: tallaCamisa.trim() || 'M',
+            pantalon: tallaPantalon.trim() || '32',
+            calzado: tallaCalzado.trim() || '40',
+            ...(obsDotacion.trim() ? { observaciones: obsDotacion.trim() } : {})
+          }
         },
         documentos,
         historialLaboral: historialActualizado,
@@ -2886,6 +2933,84 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                     value={restriccionesActivas}
                     onChange={e => setRestriccionesActivas(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6] rounded-lg"
+                  />
+                </div>
+              </div>
+
+              {/* Tallas de Dotación & EPP (Art. 230 CST) */}
+              <div className="p-4 bg-slate-50 rounded-xl border border-[#8FA7D6] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                  <div>
+                    <span className="font-bold text-xs text-[#18235C] flex items-center gap-1.5">
+                      <Shirt className="w-4 h-4 text-[#F59E0B]" />
+                      Tallas de Dotación & EPP (Art. 230 CST)
+                    </span>
+                    <span className="text-[11px] text-[#282829]">
+                      Ropa de trabajo y calzado de seguridad sincronizados con la hoja de vida y el expediente digital.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#18235C] mb-1">Talla de Camisa / Blusa</label>
+                    <select
+                      value={tallaCamisa}
+                      onChange={e => setTallaCamisa(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#8FA7D6] rounded-lg font-bold text-[#18235C]"
+                    >
+                      {!TALLAS_CAMISA_DOTACION.includes(tallaCamisa) && tallaCamisa && (
+                        <option value={tallaCamisa}>{tallaCamisa}</option>
+                      )}
+                      {TALLAS_CAMISA_DOTACION.map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#18235C] mb-1">Talla de Pantalón</label>
+                    <select
+                      value={tallaPantalon}
+                      onChange={e => setTallaPantalon(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#8FA7D6] rounded-lg font-bold text-[#18235C]"
+                    >
+                      {!TALLAS_PANTALON_DOTACION.includes(tallaPantalon) && tallaPantalon && (
+                        <option value={tallaPantalon}>{tallaPantalon}</option>
+                      )}
+                      {TALLAS_PANTALON_DOTACION.map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#18235C] mb-1">Calzado / Botas de Seguridad</label>
+                    <select
+                      value={tallaCalzado}
+                      onChange={e => setTallaCalzado(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#8FA7D6] rounded-lg font-bold text-[#18235C] font-mono"
+                    >
+                      {!TALLAS_CALZADO_DOTACION.includes(tallaCalzado) && tallaCalzado && (
+                        <option value={tallaCalzado}>{tallaCalzado}</option>
+                      )}
+                      {TALLAS_CALZADO_DOTACION.map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#18235C] mb-1">
+                    Observaciones de Dotación / EPP (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Bota dieléctrica puntera composite, camisa manga larga..."
+                    value={obsDotacion}
+                    onChange={e => setObsDotacion(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-[#8FA7D6] rounded-lg text-xs"
                   />
                 </div>
               </div>
