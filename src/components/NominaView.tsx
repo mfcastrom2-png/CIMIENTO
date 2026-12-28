@@ -91,8 +91,10 @@ interface NominaViewProps {
   isSuperAdmin?: boolean;
   empresa?: ConfiguracionEmpresa;
   solicitudes?: Solicitud[];
-  onAddSolicitud?: (solicitud: Solicitud) => void;
-  onUpdateEstadoSolicitud?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => void;
+  onAddSolicitud?: (solicitud: Solicitud) => Promise<void> | void;
+  onUpdateEstadoSolicitud?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => Promise<void> | void;
+  onRefrescarNube?: () => Promise<void> | void;
+  cargandoNube?: boolean;
   onNavigate?: (view: string) => void;
 }
 
@@ -107,6 +109,8 @@ export function NominaView({
   solicitudes = [],
   onAddSolicitud,
   onUpdateEstadoSolicitud,
+  onRefrescarNube,
+  cargandoNube = false,
   onNavigate
 }: NominaViewProps) {
   const esSoloLectura = isModoSoloLecturaActivo();
@@ -1699,6 +1703,8 @@ export function NominaView({
           solicitudesGenerales={solicitudes}
           onAddSolicitudGeneral={onAddSolicitud}
           onUpdateEstadoSolicitudGeneral={onUpdateEstadoSolicitud}
+          onRefrescarNube={onRefrescarNube}
+          cargandoNube={cargandoNube}
           initialTab="aprobaciones"
         />
       )}

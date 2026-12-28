@@ -51,6 +51,12 @@ import { useAuth } from './AuthContext';
 import { esPerfilSoloLectura, lanzarErrorSoloLectura } from '../utils/soloLecturaUtils';
 import { tienePermisoDelegadoEntregaEpp } from '../utils/eppAuthUtils';
 import {
+  fusionarSolicitudesUnicas,
+  normalizarEmailSolicitud,
+  ordenarSolicitudesRecientes,
+  puedeAprobarSolicitudesGenerales
+} from '../utils/solicitudesUtils';
+import {
   collection,
   doc,
   getDoc,
@@ -278,9 +284,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
 
       if (esConsultaGlobal) {
-        const [resEmp, resSol, evAll, solEppAll, usrAll] = await Promise.all([
+        const [resEmp, solAll, evAll, solEppAll, usrAll] = await Promise.all([
           obtenerColeccionPaginada<Empleado>('empleados', 25, null),
-          obtenerColeccionPaginada<Solicitud>('solicitudes', 25, null),
+          obtenerColeccionDirecta<Solicitud>('solicitudes'),
           obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
           obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp'),
           obtenerColeccionDirecta<UsuarioSistema>('usuarios')
@@ -288,9 +294,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         empItems = resEmp.items;
         ultimoEmpDoc = resEmp.ultimoDoc;
         hayMasEmp = resEmp.hayMas;
-        solItems = resSol.items;
-        ultimoSolDoc = resSol.ultimoDoc;
-        hayMasSol = resSol.hayMas;
+        solItems = ordenarSolicitudesRecientes(solAll);
+        ultimoSolDoc = null;
+        hayMasSol = false;
         evalData = evAll;
         solEppData = solEppAll;
         usrData = usrAll;
@@ -314,31 +320,45 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         const empIdResuelto = empId || empItems[0]?.id;
+        const listasSolEmpleado: Solicitud[][] = [];
 
         if (empIdResuelto) {
           try {
             const solSnap = await getDocs(
-              query(collection(db, 'solicitudes'), where('empleadoId', '==', empIdResuelto), limit(25))
+              query(collection(db, 'solicitudes'), where('empleadoId', '==', empIdResuelto), limit(100))
             );
-            solItems = solSnap.docs.map(d => ({ ...(d.data() as Solicitud), id: d.id }));
+            listasSolEmpleado.push(solSnap.docs.map(d => ({ ...(d.data() as Solicitud), id: d.id })));
+          } catch {}
+        }
+
+        if (tieneEmailVerificado && emailLower) {
+          try {
+            const solEmailSnap = await getDocs(
+              query(collection(db, 'solicitudes'), where('empleadoEmail', '==', emailLower), limit(100))
+            );
+            listasSolEmpleado.push(solEmailSnap.docs.map(d => ({ ...(d.data() as Solicitud), id: d.id })));
+          } catch {}
+        }
+
+        if (listasSolEmpleado.length > 0) {
+          solItems = fusionarSolicitudesUnicas(listasSolEmpleado);
+        }
+
+        if (empIdResuelto && !esSST) {
+          try {
+            const evSnap = await getDocs(
+              query(collection(db, 'evaluaciones'), where('empleadoId', '==', empIdResuelto), limit(25))
+            );
+            evalData = evSnap.docs.map(d => ({ ...(d.data() as EvaluacionDesempeno), id: d.id }));
           } catch {}
 
-          if (!esSST) {
+          if (!esDelegadoEpp) {
             try {
-              const evSnap = await getDocs(
-                query(collection(db, 'evaluaciones'), where('empleadoId', '==', empIdResuelto), limit(25))
+              const eppSolSnap = await getDocs(
+                query(collection(db, 'solicitudes_epp'), where('empleadoId', '==', empIdResuelto), limit(25))
               );
-              evalData = evSnap.docs.map(d => ({ ...(d.data() as EvaluacionDesempeno), id: d.id }));
+              solEppData = eppSolSnap.docs.map(d => ({ ...(d.data() as SolicitudEntregaEPP), id: d.id }));
             } catch {}
-
-            if (!esDelegadoEpp) {
-              try {
-                const eppSolSnap = await getDocs(
-                  query(collection(db, 'solicitudes_epp'), where('empleadoId', '==', empIdResuelto), limit(25))
-                );
-                solEppData = eppSolSnap.docs.map(d => ({ ...(d.data() as SolicitudEntregaEPP), id: d.id }));
-              } catch {}
-            }
           }
         }
 
@@ -966,18 +986,38 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (esPerfilSoloLectura(currentUser)) {
       lanzarErrorSoloLectura('radicar solicitud');
     }
-    setSolicitudes(prev => [nuevaSolicitud, ...prev]);
+    const emailNormalizado = normalizarEmailSolicitud(
+      nuevaSolicitud.empleadoEmail || currentUser?.email || fbUser?.email
+    );
+    const solicitudNormalizada: Solicitud = {
+      ...nuevaSolicitud,
+      empleadoEmail: emailNormalizado,
+      estado: nuevaSolicitud.estado || 'Radicada',
+      fechaCreacion: nuevaSolicitud.fechaCreacion || new Date().toISOString().slice(0, 10)
+    };
+
     try {
-      await guardarSolicitudGeneralFB(nuevaSolicitud);
+      await guardarSolicitudGeneralFB(solicitudNormalizada);
+    } catch (err: any) {
+      console.error('Error al guardar solicitud en Firestore:', err);
+      const detalle = err?.code === 'permission-denied'
+        ? 'No tiene permisos en la base de datos para radicar esta solicitud.'
+        : err?.message || 'Error de conexión con la base de datos.';
+      throw new Error(`No se pudo guardar la solicitud en la nube. ${detalle}`);
+    }
+
+    setSolicitudes(prev => fusionarSolicitudesUnicas([[solicitudNormalizada], prev]));
+
+    try {
       await registrarEventoAuditoria(
         'CREACION',
         'solicitudes',
-        `Nueva solicitud radicada: ${nuevaSolicitud.tipo} para empleado ${nuevaSolicitud.empleadoId}`,
+        `Nueva solicitud radicada: ${solicitudNormalizada.tipo} para empleado ${solicitudNormalizada.empleadoId}`,
         currentUser,
-        nuevaSolicitud.id
+        solicitudNormalizada.id
       );
     } catch (err) {
-      console.warn('Error al guardar solicitud en Firestore:', err);
+      console.warn('Advertencia al registrar auditoría de solicitud:', err);
     }
   };
 
@@ -985,15 +1025,26 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (esPerfilSoloLectura(currentUser)) {
       lanzarErrorSoloLectura('aprobar o rechazar solicitudes');
     }
-    // Protección RBAC estricta: un colaborador o usuario no administrador no puede aprobar o rechazar solicitudes
-    const isAuthorized = currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || currentUser?.permisos?.includes('solicitudes');
-    if (!isAuthorized) {
+    // Protección RBAC estricta coherente con firestore.rules (isAdmin)
+    if (!puedeAprobarSolicitudesGenerales(currentUser)) {
       console.warn('[Seguridad RBAC] Intento no autorizado de cambiar estado de solicitud bloqueado:', currentUser?.email);
       throw new Error('No tiene permisos para aprobar o rechazar solicitudes laborales.');
     }
 
-    const solicitudModificada = solicitudes.find(s => s.id === id);
-    if (!solicitudModificada) return;
+    let solicitudModificada = solicitudes.find(s => s.id === id);
+    if (!solicitudModificada) {
+      try {
+        const snap = await getDoc(doc(db, 'solicitudes', id));
+        if (snap.exists()) {
+          solicitudModificada = { ...(snap.data() as Solicitud), id: snap.id };
+        }
+      } catch (err) {
+        console.warn('No se pudo recuperar la solicitud desde Firestore:', err);
+      }
+    }
+    if (!solicitudModificada) {
+      throw new Error('La solicitud seleccionada no se encontró en la base de datos. Actualice la lista e intente nuevamente.');
+    }
 
     const nuevoEventoHistorial = {
       fecha: new Date().toISOString().replace('T', ' ').slice(0, 16),
@@ -1012,10 +1063,24 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       historialRespuestas: [...(solicitudModificada.historialRespuestas || []), nuevoEventoHistorial]
     };
 
-    setSolicitudes(prev => prev.map(s => s.id === id ? actualizada : s));
+    const estadoPrevio = solicitudes;
+    setSolicitudes(prev => {
+      const existe = prev.some(s => s.id === id);
+      return existe ? prev.map(s => (s.id === id ? actualizada : s)) : fusionarSolicitudesUnicas([[actualizada], prev]);
+    });
 
     try {
       await guardarSolicitudGeneralFB(actualizada);
+    } catch (err: any) {
+      setSolicitudes(estadoPrevio);
+      console.error('Error al actualizar solicitud en Firestore:', err);
+      const detalle = err?.code === 'permission-denied'
+        ? 'No tiene permisos en la base de datos para cambiar el estado de esta solicitud.'
+        : err?.message || 'Error de conexión con la base de datos.';
+      throw new Error(`No se pudo actualizar la solicitud en la nube. ${detalle}`);
+    }
+
+    try {
       await registrarEventoAuditoria(
         'ACTUALIZACION',
         'solicitudes',
@@ -1024,7 +1089,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id
       );
     } catch (err) {
-      console.warn('Error al actualizar solicitud en Firestore:', err);
+      console.warn('Advertencia al registrar auditoría de actualización:', err);
     }
   };
 

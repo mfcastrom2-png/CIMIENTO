@@ -62,11 +62,17 @@ import {
   Sun,
   Trash2,
   User,
+  RotateCcw,
   UserCheck,
   Users,
   X,
   XCircle
 } from 'lucide-react';
+
+import {
+  generarIdSolicitudVacaciones,
+  normalizarEmailSolicitud
+} from '../utils/solicitudesUtils';
 
 interface ControlVacacionesViewProps {
   empleados: Empleado[];
@@ -77,8 +83,10 @@ interface ControlVacacionesViewProps {
   isSuperAdmin?: boolean;
   empresa?: ConfiguracionEmpresa;
   solicitudesGenerales?: Solicitud[];
-  onAddSolicitudGeneral?: (solicitud: Solicitud) => void;
-  onUpdateEstadoSolicitudGeneral?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => void;
+  onAddSolicitudGeneral?: (solicitud: Solicitud) => Promise<void> | void;
+  onUpdateEstadoSolicitudGeneral?: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => Promise<void> | void;
+  onRefrescarNube?: () => Promise<void> | void;
+  cargandoNube?: boolean;
   initialTab?: 'matriz' | 'aprobaciones' | 'solicitudes' | 'normativa';
 }
 
@@ -176,6 +184,8 @@ export function ControlVacacionesView({
   solicitudesGenerales = [],
   onAddSolicitudGeneral,
   onUpdateEstadoSolicitudGeneral,
+  onRefrescarNube,
+  cargandoNube = false,
   initialTab = 'matriz'
 }: ControlVacacionesViewProps) {
   const [controles, setControles] = useState<ControlVacacionesEmpleado[]>(() => {
@@ -303,8 +313,9 @@ export function ControlVacacionesView({
     });
 
     const empIds = new Set(empleados.map(e => e.id));
-    setSolicitudes(prev => prev.filter(s => empIds.has(s.empleadoId)));
-  }, [empleados, cargos]);
+    const idsGenerales = new Set((solicitudesGenerales || []).map(g => g.id));
+    setSolicitudes(prev => prev.filter(s => empIds.has(s.empleadoId) || idsGenerales.has(s.id)));
+  }, [empleados, cargos, solicitudesGenerales]);
 
   // Persistir cambios en localStorage
   useEffect(() => {
@@ -405,10 +416,12 @@ export function ControlVacacionesView({
   });
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
+  const [errorNuevaSolicitud, setErrorNuevaSolicitud] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
   const formatCOP = (valor: number) => {
@@ -569,7 +582,9 @@ export function ControlVacacionesView({
 
     // Sincronizar decisión con Firestore si la solicitud existe en la colección general
     if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === solicitudId)) {
-      Promise.resolve(onUpdateEstadoSolicitudGeneral(solicitudId, 'Aprobada', comentarioFinal)).catch(() => {});
+      Promise.resolve(onUpdateEstadoSolicitudGeneral(solicitudId, 'Aprobada', comentarioFinal)).catch((err: any) => {
+        showToast(err?.message || 'Error al sincronizar la aprobación en la nube.');
+      });
     }
 
     showToast(`Vacaciones de ${sol.empleadoNombre} aprobadas satisfactoriamente.`);
@@ -651,7 +666,9 @@ export function ControlVacacionesView({
         })
       );
       if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === sol.id)) {
-        Promise.resolve(onUpdateEstadoSolicitudGeneral(sol.id, 'Rechazada', motivo)).catch(() => {});
+        Promise.resolve(onUpdateEstadoSolicitudGeneral(sol.id, 'Rechazada', motivo)).catch((err: any) => {
+          showToast(err?.message || 'Error al sincronizar el rechazo en la nube.');
+        });
       }
       setModalDecision(null);
       showToast(`Solicitud de ${sol.empleadoNombre} marcada como rechazada / aplazada.`);
@@ -856,11 +873,15 @@ export function ControlVacacionesView({
   };
 
   // Acción: Crear nueva solicitud
-  const handleCrearSolicitud = (e: React.FormEvent) => {
+  const handleCrearSolicitud = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (esSoloLectura) return;
+    if (esSoloLectura || enviandoSolicitud) return;
+    setErrorNuevaSolicitud(null);
     const emp = empleados.find(e => e.id === formSolicitud.empleadoId);
-    if (!emp) return;
+    if (!emp) {
+      setErrorNuevaSolicitud('Debe seleccionar un colaborador válido para registrar la solicitud.');
+      return;
+    }
 
     const controlEmp = controles.find(c => c.empleadoId === emp.id);
     const diasPedir = Number(formSolicitud.diasHabiles);
@@ -884,15 +905,17 @@ export function ControlVacacionesView({
     }
 
     const esAdminDirecto = puedeGestionarVacaciones && viewMode === 'admin';
+    const fechaHoyStr = new Date().toISOString().split('T')[0];
+    const fechaFinStr = fechaRetorno.toISOString().split('T')[0];
 
     const nuevaSol: SolicitudVacacionDetalle = {
-      id: `vac-sol-${Date.now().toString().slice(-4)}`,
+      id: generarIdSolicitudVacaciones(),
       empleadoId: emp.id,
       empleadoNombre: emp.nombre,
-      fechaSolicitud: new Date().toISOString().split('T')[0],
+      fechaSolicitud: fechaHoyStr,
       fechaInicio: formSolicitud.fechaInicio,
-      fechaFin: fechaRetorno.toISOString().split('T')[0],
-      fechaReintegro: fechaRetorno.toISOString().split('T')[0],
+      fechaFin: fechaFinStr,
+      fechaReintegro: fechaFinStr,
       diasHabiles: diasPedir,
       diasCalendario: Math.ceil((fechaRetorno.getTime() - fechaSalida.getTime()) / (1000 * 60 * 60 * 24)),
       periodoCorrespondiente: formSolicitud.periodoCorrespondiente,
@@ -900,9 +923,38 @@ export function ControlVacacionesView({
       reemplazoCargo: formSolicitud.reemplazoCargo,
       reemplazoEmpleadoId: formSolicitud.reemplazoEmpleadoId,
       liquidadoEnNomina: false,
-      aprobadoPor: esAdminDirecto ? 'Administrador GH' : undefined,
-      fechaAprobacion: esAdminDirecto ? new Date().toISOString().split('T')[0] : undefined
+      aprobadoPor: esAdminDirecto ? (currentUser?.nombre || 'Administrador GH') : undefined,
+      fechaAprobacion: esAdminDirecto ? fechaHoyStr : undefined
     };
+
+    // Sincronizar primero con Firestore para evitar confirmar solicitudes que no llegaron al administrador
+    if (onAddSolicitudGeneral) {
+      setEnviandoSolicitud(true);
+      try {
+        await Promise.resolve(
+          onAddSolicitudGeneral({
+            id: nuevaSol.id,
+            empleadoId: emp.id,
+            empleadoNombre: emp.nombre,
+            empleadoEmail: normalizarEmailSolicitud(emp.email || currentUser?.email),
+            tipo: 'Vacaciones',
+            inicio: formSolicitud.fechaInicio,
+            fin: fechaFinStr,
+            motivo: `Solicitud de vacaciones (${diasPedir} días hábiles) - Periodo ${formSolicitud.periodoCorrespondiente}. ${formSolicitud.observaciones || ''}`.trim(),
+            estado: esAdminDirecto ? 'Aprobada' : 'Pendiente',
+            decisorId: esAdminDirecto ? (currentUser?.id || 'admin') : null,
+            fechaDecision: esAdminDirecto ? fechaHoyStr : null,
+            comentario: formSolicitud.observaciones || '',
+            fechaCreacion: fechaHoyStr
+          })
+        );
+      } catch (err: any) {
+        setEnviandoSolicitud(false);
+        setErrorNuevaSolicitud(err?.message || 'No se pudo enviar la solicitud de vacaciones a la nube. Intente nuevamente.');
+        return;
+      }
+      setEnviandoSolicitud(false);
+    }
 
     setSolicitudes(prev => [nuevaSol, ...prev]);
 
@@ -934,26 +986,8 @@ export function ControlVacacionesView({
       })
     );
 
-    // Sincronizar con el gestor general de permisos y solicitudes
-    if (onAddSolicitudGeneral) {
-      onAddSolicitudGeneral({
-        id: nuevaSol.id,
-        empleadoId: emp.id,
-        empleadoNombre: emp.nombre,
-        empleadoEmail: emp.email || '',
-        tipo: 'Vacaciones',
-        inicio: formSolicitud.fechaInicio,
-        fin: fechaRetorno.toISOString().split('T')[0],
-        motivo: `Solicitud de vacaciones (${diasPedir} días hábiles) - Periodo ${formSolicitud.periodoCorrespondiente}. ${formSolicitud.observaciones || ''}`.trim(),
-        estado: esAdminDirecto ? 'Aprobada' : 'Pendiente',
-        decisorId: esAdminDirecto ? (currentUser?.id || 'admin') : null,
-        fechaDecision: esAdminDirecto ? new Date().toISOString().split('T')[0] : null,
-        comentario: formSolicitud.observaciones || '',
-        fechaCreacion: new Date().toISOString().split('T')[0]
-      });
-    }
-
     setModalNuevaSolicitudOpen(false);
+    setErrorNuevaSolicitud(null);
     showToast(
       esAdminDirecto
         ? `Vacaciones de ${emp.nombre} registradas y aprobadas exitosamente.`
@@ -1065,25 +1099,40 @@ export function ControlVacacionesView({
             </div>
           </div>
 
-          {viewMode === 'empleado' && (
-            <div className="flex items-center gap-2 text-xs w-full sm:w-auto">
-              <span className="text-[#282829]/70 whitespace-nowrap font-medium">Ver como:</span>
-              <select
-                value={simulatedEmpleadoId}
-                onChange={e => setSimulatedEmpleadoId(e.target.value)}
-                className="bg-slate-50 border border-[#8FA7D6]/40 rounded-lg px-2.5 py-1 font-semibold text-[#18235C] focus:outline-none focus:border-[#18235C] text-xs"
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+            {onRefrescarNube && (
+              <button
+                type="button"
+                onClick={() => onRefrescarNube()}
+                disabled={cargandoNube}
+                className="px-3 py-1.5 rounded-lg border border-[#8FA7D6]/50 bg-white hover:bg-slate-50 text-[#18235C] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                title="Actualizar solicitudes de vacaciones desde la nube"
               >
-                {empleados.map(emp => {
-                  const ctrl = controles.find(c => c.empleadoId === emp.id);
-                  return (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.nombre} — Cód/CC: {emp.documento || emp.codigo} ({ctrl?.diasPendientesDisfrute ?? 0} d disponibles)
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          )}
+                <RotateCcw className={`w-3.5 h-3.5 ${cargandoNube ? 'animate-spin' : ''}`} />
+                <span>Actualizar</span>
+              </button>
+            )}
+
+            {viewMode === 'empleado' && (
+              <div className="flex items-center gap-2 text-xs w-full sm:w-auto">
+                <span className="text-[#282829]/70 whitespace-nowrap font-medium">Ver como:</span>
+                <select
+                  value={simulatedEmpleadoId}
+                  onChange={e => setSimulatedEmpleadoId(e.target.value)}
+                  className="bg-slate-50 border border-[#8FA7D6]/40 rounded-lg px-2.5 py-1 font-semibold text-[#18235C] focus:outline-none focus:border-[#18235C] text-xs"
+                >
+                  {empleados.map(emp => {
+                    const ctrl = controles.find(c => c.empleadoId === emp.id);
+                    return (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.nombre} — Cód/CC: {emp.documento || emp.codigo} ({ctrl?.diasPendientesDisfrute ?? 0} d disponibles)
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -2706,19 +2755,31 @@ export function ControlVacacionesView({
                 <strong>Nota de Ley (Art. 192 CST):</strong> Las vacaciones se remuneran con base en el último salario ordinario devengado al momento de iniciar el descanso, excluyendo auxilio de transporte y horas extras.
               </div>
 
+              {errorNuevaSolicitud && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-rose-900 font-semibold text-[11px] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <span>{errorNuevaSolicitud}</span>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-[#8FA7D6]/20">
                 <button
                   type="button"
-                  onClick={() => setModalNuevaSolicitudOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-[#8FA7D6]/40 text-[#282829] hover:bg-slate-50 transition-colors"
+                  disabled={enviandoSolicitud}
+                  onClick={() => {
+                    setModalNuevaSolicitudOpen(false);
+                    setErrorNuevaSolicitud(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg border border-[#8FA7D6]/40 text-[#282829] hover:bg-slate-50 transition-colors disabled:opacity-50"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg bg-[#18235C] text-white font-semibold hover:bg-[#18235C]/90 transition-colors shadow-xs"
+                  disabled={enviandoSolicitud}
+                  className="px-4 py-1.5 rounded-lg bg-[#18235C] text-white font-semibold hover:bg-[#18235C]/90 transition-colors shadow-xs disabled:opacity-60"
                 >
-                  Registrar Solicitud
+                  {enviandoSolicitud ? 'Enviando...' : 'Registrar Solicitud'}
                 </button>
               </div>
             </form>

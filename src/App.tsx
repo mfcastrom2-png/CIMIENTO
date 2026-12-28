@@ -52,6 +52,7 @@ import { PWANotificationCenterModal } from './components/pwa/PWANotificationCent
 import { pwaNotificationService } from './services/pwaNotificationService';
 import { cambiarContrasenaUsuarioActual, traducirErrorAuth } from './lib/firebase';
 import { esPerfilSoloLectura } from './utils/soloLecturaUtils';
+import { esSolicitudPendiente } from './utils/solicitudesUtils';
 
 import {
   Bell,
@@ -211,7 +212,24 @@ function AppLayout() {
     };
   }, [currentUser]);
 
-  const pendientesCount = solicitudes.filter(s => s.estado === 'Pendiente').length;
+  const ultimaRecargaRutaRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const ruta = location.pathname;
+    const esRutaAprobacion =
+      ruta.startsWith('/solicitudes') ||
+      ruta.startsWith('/vacaciones') ||
+      ruta.startsWith('/nomina') ||
+      ruta.startsWith('/dashboard');
+    if (!esRutaAprobacion) return;
+    const ahora = Date.now();
+    if (ahora - ultimaRecargaRutaRef.current < 15000) return;
+    ultimaRecargaRutaRef.current = ahora;
+    recargarDatosBajoDemanda();
+  }, [location.pathname, currentUser, recargarDatosBajoDemanda]);
+
+  const pendientesCount = solicitudes.filter(s => esSolicitudPendiente(s.estado)).length;
   const currentEvaluacionDetalle = evaluaciones.find(e => e.id === activeEvaluacionDetalleId);
 
   // Soporte universal para parámetros de consulta en HashRouter (?doc=... en hash o en URL base)
@@ -867,6 +885,8 @@ function AppLayout() {
                     userRole={userRole}
                     currentUser={currentUser}
                     isSuperAdmin={isSuperAdmin}
+                    onRefrescarNube={recargarDatosBajoDemanda}
+                    cargandoNube={cargandoNube}
                     onNavigate={(view) => navigate('/' + view)}
                   />
                 }
@@ -1048,6 +1068,8 @@ function AppLayout() {
                     solicitudes={solicitudes}
                     onAddSolicitud={handleAddSolicitud}
                     onUpdateEstadoSolicitud={handleUpdateEstadoSolicitud}
+                    onRefrescarNube={recargarDatosBajoDemanda}
+                    cargandoNube={cargandoNube}
                     onNavigate={(view) => navigate('/' + view)}
                   />
                 }
@@ -1111,6 +1133,8 @@ function AppLayout() {
                     solicitudesGenerales={solicitudes}
                     onAddSolicitudGeneral={handleAddSolicitud}
                     onUpdateEstadoSolicitudGeneral={handleUpdateEstadoSolicitud}
+                    onRefrescarNube={recargarDatosBajoDemanda}
+                    cargandoNube={cargandoNube}
                   />
                 }
               />

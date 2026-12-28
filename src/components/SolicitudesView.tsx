@@ -45,17 +45,24 @@ import {
 } from '../utils/generadorCertificados';
 import { VerCertificadoLaboralModal } from './VerCertificadoLaboralModal';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
+import {
+  esSolicitudPendiente,
+  normalizarEmailSolicitud,
+  puedeAprobarSolicitudesGenerales
+} from '../utils/solicitudesUtils';
 
 interface SolicitudesViewProps {
   solicitudes: Solicitud[];
   empleados: Empleado[];
   empresa?: ConfiguracionEmpresa;
-  onAddSolicitud: (nueva: Solicitud) => void;
-  onUpdateEstado: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => void;
+  onAddSolicitud: (nueva: Solicitud) => Promise<void> | void;
+  onUpdateEstado: (id: string, nuevoEstado: EstadoSolicitud, comentario: string) => Promise<void> | void;
   userRole?: Role;
   currentUser?: UsuarioSistema | null;
   isSuperAdmin?: boolean;
   cargos?: any[];
+  onRefrescarNube?: () => Promise<void> | void;
+  cargandoNube?: boolean;
   onNavigate?: (view: string) => void;
 }
 
@@ -69,6 +76,8 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   currentUser,
   isSuperAdmin = false,
   cargos = [],
+  onRefrescarNube,
+  cargandoNube = false,
   onNavigate
 }) => {
   const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
@@ -97,12 +106,25 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     solicitudObj: Solicitud;
   } | null>(null);
   const [decisionComentario, setDecisionComentario] = useState('');
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
+  const [errorSolicitud, setErrorSolicitud] = useState<string | null>(null);
+  const [guardandoDecision, setGuardandoDecision] = useState(false);
+  const [errorDecision, setErrorDecision] = useState<string | null>(null);
+  const [avisoExito, setAvisoExito] = useState<string | null>(null);
+
+  const mostrarAvisoExito = (mensaje: string) => {
+    setAvisoExito(mensaje);
+    setTimeout(() => setAvisoExito(null), 6000);
+  };
 
   // Identificar el colaborador vinculado al usuario autenticado
+  const emailUsuarioNorm = normalizarEmailSolicitud(currentUser?.email);
   const myEmpleado = empleados.find(e =>
     (currentUser?.empleadoId && e.id === currentUser.empleadoId) ||
-    (currentUser?.email && e.email?.toLowerCase() === currentUser.email?.toLowerCase()) ||
-    (currentUser?.documento && e.documento === currentUser.documento)
+    (currentUser?.documento && (e.documento === currentUser.documento || e.persona?.numeroDocumento === currentUser.documento)) ||
+    (emailUsuarioNorm && normalizarEmailSolicitud(e.email) === emailUsuarioNorm) ||
+    (emailUsuarioNorm && normalizarEmailSolicitud(e.contacto?.correoCorporativo) === emailUsuarioNorm) ||
+    (emailUsuarioNorm && normalizarEmailSolicitud(e.contacto?.correoPersonal) === emailUsuarioNorm)
   );
 
   // Modo empleado
@@ -123,16 +145,11 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
   const effectiveEmpleado = myEmpleado || empleados.find(e => e.id === simulatedEmpleadoId) || empleados[0];
 
-  // Permisos para moderación de RRHH
+  // Permisos para moderación de RRHH (coherente con firestore.rules: isAdmin)
   const canApprove =
     !esSoloLectura &&
     !isEmployeeMode &&
-    Boolean(
-      isSuperAdmin ||
-      currentUser?.rol === 'superadmin' ||
-      currentUser?.rol === 'admin_gh' ||
-      currentUser?.permisos?.includes('solicitudes')
-    );
+    puedeAprobarSolicitudesGenerales(currentUser, isSuperAdmin);
 
   // Filtros de tabla con persistencia de estado cruzada (LocalStorage y URL query params)
   const [filterEstado, setFilterEstado] = useState<string>(() => {
@@ -230,17 +247,19 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   }, [tipoSolicitud, fechaInicio, permisoCantidadDias]);
 
   // Handler para radicar nueva solicitud
-  const handleRadicarSolicitud = (e: React.FormEvent) => {
+  const handleRadicarSolicitud = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (esSoloLectura) return;
+    if (esSoloLectura || enviandoSolicitud) return;
+    setErrorSolicitud(null);
+
     if (!effectiveEmpleado) {
-      alert('Error: Debe asociar o seleccionar un colaborador para radicar la solicitud.');
+      setErrorSolicitud('Debe asociar o seleccionar un colaborador para radicar la solicitud.');
       return;
     }
 
     // Validación de soporte obligatorio para Cesantías y Licencias
     if ((tipoSolicitud === 'Cesantías' || tipoSolicitud === 'Licencia') && !soporteUrlDrive.trim()) {
-      alert('Atención: Para solicitudes de Cesantías y Licencias de Ley es obligatorio adjuntar el enlace del archivo PDF de soporte en Google Drive.');
+      setErrorSolicitud('Para solicitudes de Cesantías y Licencias de Ley es obligatorio adjuntar el enlace del archivo PDF de soporte en Google Drive.');
       return;
     }
 
@@ -273,7 +292,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
       empleadoId: effectiveEmpleado.id,
       empleadoNombre: effectiveEmpleado.nombre,
       empleadoDocumento: effectiveEmpleado.documento,
-      empleadoEmail: effectiveEmpleado.email,
+      empleadoEmail: normalizarEmailSolicitud(effectiveEmpleado.email || currentUser?.email),
       cargoNombre: effectiveEmpleado.laboral?.cargoNombre || 'Colaborador',
       tipo: tipoSolicitud,
       inicio: fechaInicio,
@@ -305,50 +324,69 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
       ]
     };
 
-    onAddSolicitud(nueva);
-    setModalRadicarOpen(false);
-
-    if (tipoSolicitud === 'Certificado') {
-      alert(`¡Solicitud de Certificado radicada con éxito! Estado: Radicada. Una vez el administrador la autorice, el botón para generar y descargar el PDF oficial se habilitará en su Buzón Interno y Centro de Estados.`);
-    } else {
-      alert(`¡Solicitud de ${tipoSolicitud} radicada con éxito! Podrá hacer seguimiento a su estado en el Centro de Estados.`);
+    setEnviandoSolicitud(true);
+    try {
+      await Promise.resolve(onAddSolicitud(nueva));
+      setModalRadicarOpen(false);
+      setErrorSolicitud(null);
+      mostrarAvisoExito(
+        tipoSolicitud === 'Certificado'
+          ? 'Solicitud de Certificado radicada con éxito. Queda pendiente de autorización por Gestión Humana.'
+          : `Solicitud de ${tipoSolicitud} radicada con éxito y enviada para revisión.`
+      );
+      setMotivoGeneral('');
+      setSoporteUrlDrive('');
+    } catch (err: any) {
+      setErrorSolicitud(err?.message || 'No se pudo radicar la solicitud en el servidor. Intente nuevamente.');
+    } finally {
+      setEnviandoSolicitud(false);
     }
-
-    // Limpiar formulario
-    setMotivoGeneral('');
-    setSoporteUrlDrive('');
   };
 
   // Handler para la moderación de RRHH
-  const handleConfirmarDecisionRRHH = (e: React.FormEvent) => {
+  const handleConfirmarDecisionRRHH = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (esSoloLectura || !decisionModal) return;
+    if (esSoloLectura || !decisionModal || guardandoDecision) return;
+    setErrorDecision(null);
     if (!decisionComentario.trim()) {
-      alert('Atención: Es obligatorio ingresar una observación justificativa antes de actualizar la solicitud.');
+      setErrorDecision('Es obligatorio ingresar una observación justificativa antes de actualizar la solicitud.');
       return;
     }
 
-    onUpdateEstado(decisionModal.id, decisionModal.accion, decisionComentario.trim());
-    setDecisionModal(null);
-    setDecisionComentario('');
+    setGuardandoDecision(true);
+    try {
+      await Promise.resolve(onUpdateEstado(decisionModal.id, decisionModal.accion, decisionComentario.trim()));
+      const accionTexto = decisionModal.accion;
+      setDecisionModal(null);
+      setDecisionComentario('');
+      setErrorDecision(null);
+      mostrarAvisoExito(`Solicitud actualizada a "${accionTexto}" correctamente.`);
+    } catch (err: any) {
+      setErrorDecision(err?.message || 'No se pudo actualizar la solicitud en el servidor. Intente nuevamente.');
+    } finally {
+      setGuardandoDecision(false);
+    }
   };
 
   // Solicitudes base accesibles para el usuario según su rol (sin filtros de interfaz)
   const solicitudesBase = useMemo(() => {
+    const emailEfectivo = normalizarEmailSolicitud(effectiveEmpleado?.email || currentUser?.email);
     return solicitudes.filter(s => {
       if (isEmployeeMode) {
-        if (s.empleadoId !== effectiveEmpleado?.id && s.empleadoEmail?.toLowerCase() !== effectiveEmpleado?.email?.toLowerCase()) {
+        const coincideId = Boolean(effectiveEmpleado?.id && s.empleadoId === effectiveEmpleado.id);
+        const coincideEmail = Boolean(emailEfectivo && normalizarEmailSolicitud(s.empleadoEmail) === emailEfectivo);
+        if (!coincideId && !coincideEmail) {
           return false;
         }
       }
       return true;
     });
-  }, [solicitudes, isEmployeeMode, effectiveEmpleado]);
+  }, [solicitudes, isEmployeeMode, effectiveEmpleado, currentUser?.email]);
 
   // Conteos base para métricas KPI y botones de acceso rápido
   const countTotal = solicitudesBase.length;
   const countPendientes = useMemo(() => {
-    return solicitudesBase.filter(s => s.estado === 'Radicada' || s.estado === 'En Revisión' || s.estado === 'Pendiente').length;
+    return solicitudesBase.filter(s => esSolicitudPendiente(s.estado)).length;
   }, [solicitudesBase]);
   const countAprobadas = useMemo(() => {
     return solicitudesBase.filter(s => s.estado === 'Aprobada' || s.estado === 'Autogenerada').length;
@@ -362,7 +400,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     return solicitudesBase.filter(s => {
       if (filterEstado !== 'TODOS') {
         if (filterEstado === 'Pendiente') {
-          if (s.estado !== 'Radicada' && s.estado !== 'En Revisión' && s.estado !== 'Pendiente') {
+          if (!esSolicitudPendiente(s.estado)) {
             return false;
           }
         } else if (s.estado !== filterEstado) {
@@ -500,10 +538,26 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
             </div>
           )}
 
+          {onRefrescarNube && (
+            <button
+              type="button"
+              onClick={() => onRefrescarNube()}
+              disabled={cargandoNube}
+              className="px-3 py-2 bg-white hover:bg-slate-50 text-[#18235C] border border-[#8FA7D6] rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+              title="Actualizar solicitudes desde la nube"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#18235C] ${cargandoNube ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
+          )}
+
           {!esSoloLectura && (
             <button
               type="button"
-              onClick={() => setModalRadicarOpen(true)}
+              onClick={() => {
+                setErrorSolicitud(null);
+                setModalRadicarOpen(true);
+              }}
               className="px-4 py-2.5 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#00FF00]" />
@@ -512,6 +566,13 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
           )}
         </div>
       </div>
+
+      {avisoExito && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-300 rounded-xl text-xs font-semibold text-emerald-900 flex items-center gap-2 shadow-2xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>{avisoExito}</span>
+        </div>
+      )}
 
       {/* Banner Institucional con Datos de la Empresa */}
       <div className="bg-gradient-to-r from-slate-50 via-white to-slate-50 border border-[#8FA7D6]/40 rounded-2xl p-4 sm:p-5 shadow-xs">
@@ -1394,22 +1455,38 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
                 </div>
               )}
 
+              {errorSolicitud && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-900 font-semibold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <span>{errorSolicitud}</span>
+                </div>
+              )}
+
               {/* Botones de Acción Modal */}
               <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setModalRadicarOpen(false)}
-                  className="px-4 py-2 font-bold text-slate-600 hover:text-slate-800 cursor-pointer"
+                  disabled={enviandoSolicitud}
+                  onClick={() => {
+                    setModalRadicarOpen(false);
+                    setErrorSolicitud(null);
+                  }}
+                  className="px-4 py-2 font-bold text-slate-600 hover:text-slate-800 cursor-pointer disabled:opacity-50"
                 >
                   Cancelar
                 </button>
 
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-xl flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  disabled={enviandoSolicitud}
+                  className="px-6 py-2.5 bg-[#18235C] hover:bg-[#101740] text-white font-bold rounded-xl flex items-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
                 >
-                  <Send className="w-4 h-4 text-[#00FF00]" />
-                  <span>Radicar Solicitud Oficial</span>
+                  {enviandoSolicitud ? (
+                    <RefreshCw className="w-4 h-4 text-[#00FF00] animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4 text-[#00FF00]" />
+                  )}
+                  <span>{enviandoSolicitud ? 'Guardando...' : 'Radicar Solicitud Oficial'}</span>
                 </button>
               </div>
             </form>
@@ -1467,18 +1544,30 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
                 />
               </div>
 
+              {errorDecision && (
+                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded-lg text-[11px] text-rose-900 font-semibold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <span>{errorDecision}</span>
+                </div>
+              )}
+
               <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setDecisionModal(null)}
-                  className="px-4 py-2 font-bold text-slate-600 hover:text-slate-800 cursor-pointer"
+                  disabled={guardandoDecision}
+                  onClick={() => {
+                    setDecisionModal(null);
+                    setErrorDecision(null);
+                  }}
+                  className="px-4 py-2 font-bold text-slate-600 hover:text-slate-800 cursor-pointer disabled:opacity-50"
                 >
                   Cancelar
                 </button>
 
                 <button
                   type="submit"
-                  className={`px-5 py-2 font-bold text-white rounded-xl shadow-sm cursor-pointer ${
+                  disabled={guardandoDecision}
+                  className={`px-5 py-2 font-bold text-white rounded-xl shadow-sm cursor-pointer disabled:opacity-60 ${
                     decisionModal.accion === 'Aprobada'
                       ? 'bg-emerald-700 hover:bg-emerald-800'
                       : decisionModal.accion === 'Rechazada'
@@ -1486,7 +1575,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
                       : 'bg-amber-600 hover:bg-amber-700'
                   }`}
                 >
-                  Confirmar {decisionModal.accion}
+                  {guardandoDecision ? 'Guardando...' : `Confirmar ${decisionModal.accion}`}
                 </button>
               </div>
             </form>

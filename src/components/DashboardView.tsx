@@ -25,6 +25,7 @@ import {
   esUrlGoogleDrive
 } from '../utils/googleDriveUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
+import { esSolicitudPendiente } from '../utils/solicitudesUtils';
 import {
   Briefcase,
   Users,
@@ -293,7 +294,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   // Métricas operativas básicas
-  const pendientes = (solicitudes || []).filter(s => s.estado === 'Pendiente');
+  const pendientes = (solicitudes || []).filter(s => esSolicitudPendiente(s.estado));
   const totalEvals = (evaluaciones || []).length;
   const promedioDesempeno = totalEvals > 0
     ? Math.round(evaluaciones.reduce((acc, ev) => acc + (ev.puntajeFinal || 0), 0) / totalEvals)
