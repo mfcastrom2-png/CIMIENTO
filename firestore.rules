@@ -308,7 +308,15 @@ service cloud.firestore {
 
     // 7.1 Control de Vacaciones
     match /vacaciones/{vacacionId} {
-      allow read: if signedIn();
+      allow read: if isAdmin()
+        || isExternalAdvisor()
+        || (
+          signedIn()
+          && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+          && 'empleadoId' in currentUser().data
+          && 'empleadoId' in resource.data
+          && resource.data.empleadoId == currentUser().data.empleadoId
+        );
       allow write: if isAdmin();
     }
 

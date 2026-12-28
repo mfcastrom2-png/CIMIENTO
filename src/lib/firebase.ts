@@ -57,7 +57,9 @@ import {
   DocumentoMuroPDF,
   Capacitacion,
   ConfiguracionEmpresa,
-  SaldoInicialEmpleadoNomina
+  SaldoInicialEmpleadoNomina,
+  ControlVacacionesEmpleado,
+  SolicitudVacacionDetalle
 } from '../types';
 import { obtenerPermisosPorDefecto } from '../data/usuariosYVotacionesData';
 import { initialAreas, initialProcesos, INITIAL_CARGOS } from '../data/initialData';
@@ -660,6 +662,24 @@ export const obtenerColeccionDirecta = async <T>(
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, nombreColeccion);
     return [];
+  }
+};
+
+// 3.2.1 Obtener colección reportando si la lectura fue exitosa (evita borrar estado local ante fallos transitorios)
+export const obtenerColeccionDirectaConEstado = async <T>(
+  nombreColeccion: string
+): Promise<{ items: T[]; ok: boolean }> => {
+  try {
+    const colRef = collection(db, nombreColeccion);
+    const snap = await getDocs(colRef);
+    const items: T[] = [];
+    snap.forEach((docSnap) => {
+      items.push({ ...(docSnap.data() as T), id: docSnap.id });
+    });
+    return { items, ok: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, nombreColeccion);
+    return { items: [], ok: false };
   }
 };
 
@@ -1971,6 +1991,122 @@ export const eliminarSaldoInicialFB = async (id: string): Promise<void> => {
     await deleteDoc(docRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${path}/${id}`);
+  }
+};
+
+/**
+ * Persistencia en la nube para el módulo de Control de Vacaciones (/vacaciones).
+ * Almacena tanto solicitudes detalladas (sol_<id>) como saldos/controles (ctrl_<empleadoId>)
+ * para impedir que actualizaciones o limpiezas de navegador borren el historial real.
+ */
+export interface ResultadoVacacionesFB {
+  solicitudes: SolicitudVacacionDetalle[];
+  controles: ControlVacacionesEmpleado[];
+  ok: boolean;
+}
+
+export const obtenerVacacionesFB = async (
+  opciones?: { empleadoIdSoloPropio?: string }
+): Promise<ResultadoVacacionesFB> => {
+  const path = 'vacaciones';
+  try {
+    const colRef = collection(db, path);
+    const q = opciones?.empleadoIdSoloPropio
+      ? query(colRef, where('empleadoId', '==', opciones.empleadoIdSoloPropio), limit(200))
+      : colRef;
+    const snap = await getDocs(q);
+    const solicitudes: SolicitudVacacionDetalle[] = [];
+    const controles: ControlVacacionesEmpleado[] = [];
+    snap.forEach(docSnap => {
+      const data = docSnap.data() as any;
+      if (data?.tipoRegistro === 'control' || docSnap.id.startsWith('ctrl_')) {
+        const { tipoRegistro: _t, updatedAt: _u, ...rest } = data || {};
+        if (rest.empleadoId) {
+          controles.push(rest as ControlVacacionesEmpleado);
+        }
+      } else if (data?.tipoRegistro === 'solicitud' || docSnap.id.startsWith('sol_')) {
+        const { tipoRegistro: _t, updatedAt: _u, ...rest } = data || {};
+        if (rest.id || docSnap.id.startsWith('sol_')) {
+          solicitudes.push({
+            ...rest,
+            id: rest.id || docSnap.id.replace(/^sol_/, '')
+          } as SolicitudVacacionDetalle);
+        }
+      }
+    });
+    return { solicitudes, controles, ok: true };
+  } catch (error) {
+    console.warn('No se pudo leer /vacaciones desde Firestore:', error);
+    return { solicitudes: [], controles: [], ok: false };
+  }
+};
+
+export const guardarSolicitudVacacionFB = async (
+  solicitud: SolicitudVacacionDetalle
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar solicitud de vacaciones');
+  if (!solicitud?.id) return;
+  const docId = `sol_${solicitud.id}`;
+  const docRef = doc(db, 'vacaciones', docId);
+  const payload = limpiarParaFirestore({
+    ...solicitud,
+    tipoRegistro: 'solicitud',
+    updatedAt: new Date().toISOString()
+  });
+  await setDoc(docRef, payload, { merge: true });
+};
+
+export const eliminarSolicitudVacacionFB = async (
+  solicitudId: string
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('eliminar periodo de vacaciones');
+  if (!solicitudId) return;
+  const docRef = doc(db, 'vacaciones', `sol_${solicitudId}`);
+  await deleteDoc(docRef);
+};
+
+export const guardarControlVacacionFB = async (
+  control: ControlVacacionesEmpleado
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar control de vacaciones');
+  if (!control?.empleadoId) return;
+  const docId = `ctrl_${control.empleadoId}`;
+  const docRef = doc(db, 'vacaciones', docId);
+  const payload = limpiarParaFirestore({
+    ...control,
+    tipoRegistro: 'control',
+    updatedAt: new Date().toISOString()
+  });
+  await setDoc(docRef, payload, { merge: true });
+};
+
+export const guardarVacacionesLoteFB = async (
+  solicitudes: SolicitudVacacionDetalle[],
+  controles: ControlVacacionesEmpleado[]
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) return;
+  const ops: Array<{ ref: ReturnType<typeof doc>; data: any }> = [];
+  const now = new Date().toISOString();
+
+  for (const sol of solicitudes) {
+    if (!sol?.id) continue;
+    ops.push({
+      ref: doc(db, 'vacaciones', `sol_${sol.id}`),
+      data: limpiarParaFirestore({ ...sol, tipoRegistro: 'solicitud', updatedAt: now })
+    });
+  }
+  for (const ctrl of controles) {
+    if (!ctrl?.empleadoId) continue;
+    ops.push({
+      ref: doc(db, 'vacaciones', `ctrl_${ctrl.empleadoId}`),
+      data: limpiarParaFirestore({ ...ctrl, tipoRegistro: 'control', updatedAt: now })
+    });
+  }
+
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 400).forEach(op => batch.set(op.ref, op.data, { merge: true }));
+    await batch.commit();
   }
 };
 

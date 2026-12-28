@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Cargo,
   ControlVacacionesEmpleado,
@@ -14,6 +14,13 @@ import {
   INITIAL_CONTROL_VACACIONES,
   INITIAL_SOLICITUDES_VACACIONES
 } from '../data/usuariosYVotacionesData';
+import {
+  obtenerVacacionesFB,
+  guardarSolicitudVacacionFB,
+  eliminarSolicitudVacacionFB,
+  guardarControlVacacionFB,
+  guardarVacacionesLoteFB
+} from '../lib/firebase';
 import { PARAMETROS_COLOMBIA_2026 } from '../services/payrollEngine';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
@@ -25,9 +32,13 @@ import {
   calcularEstadoAlertaVacaciones,
   calcularFechasRetornoVacaciones,
   calcularValorEstimadoVacaciones,
+  debePersistirSolicitudesLocal,
+  deduplicarSolicitudesVacaciones,
+  esSolicitudVacacionMock,
+  fusionarControlesVacaciones,
+  fusionarHistorialVacaciones,
   puedeEditarPeriodosVacaciones,
-  redondearDiasVacaciones,
-  sincronizarSolicitudesVacacionesGenerales
+  redondearDiasVacaciones
 } from '../utils/vacacionesUtils';
 import {
   AlertCircle,
@@ -201,11 +212,12 @@ export function ControlVacacionesView({
       }
     }
     const limpio = typeof window !== 'undefined' && localStorage.getItem('bgroup_datos_limpios') === 'true';
-    if (limpio || empleados.length === 0) {
-      const empIds = new Set(empleados.map(e => e.id));
-      return INITIAL_CONTROL_VACACIONES.filter(c => empIds.has(c.empleadoId));
+    const isProd = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
+    if (limpio || isProd || empleados.length === 0) {
+      return [];
     }
-    return INITIAL_CONTROL_VACACIONES;
+    const empIds = new Set(empleados.map(e => e.id));
+    return INITIAL_CONTROL_VACACIONES.filter(c => empIds.has(c.empleadoId));
   });
 
   const [solicitudes, setSolicitudes] = useState<SolicitudVacacionDetalle[]>(() => {
@@ -214,19 +226,24 @@ export function ControlVacacionesView({
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed;
+          if (Array.isArray(parsed)) {
+            return deduplicarSolicitudesVacaciones(parsed);
           }
         } catch {}
       }
     }
     const limpio = typeof window !== 'undefined' && localStorage.getItem('bgroup_datos_limpios') === 'true';
-    if (limpio || empleados.length === 0) {
-      const empIds = new Set(empleados.map(e => e.id));
-      return INITIAL_SOLICITUDES_VACACIONES.filter(s => empIds.has(s.empleadoId));
+    const isProd = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.PROD);
+    if (limpio || isProd || empleados.length === 0 || (solicitudesGenerales && solicitudesGenerales.length > 0)) {
+      return [];
     }
-    return INITIAL_SOLICITUDES_VACACIONES;
+    const empIds = new Set(empleados.map(e => e.id));
+    return INITIAL_SOLICITUDES_VACACIONES.filter(s => empIds.has(s.empleadoId));
   });
+
+  const ultimaEliminacionExplicitaRef = useRef<boolean>(false);
+  const vacacionesNubeCargadasRef = useRef<string | null>(null);
+  const backupVacacionesEjecutadoRef = useRef<boolean>(false);
 
   // Detección del modo Colaborador, Solo Lectura y permisos de edición (Administrador y Gestor TH)
   const esSoloLectura = esPerfilSoloLectura(currentUser) || isModoSoloLecturaActivo();
@@ -282,19 +299,19 @@ export function ControlVacacionesView({
 
   const [employeeTab, setEmployeeTab] = useState<'solicitudes' | 'periodos' | 'normativa'>('solicitudes');
 
-  // Sincronizar automáticamente controles y solicitudes calculando causación proporcional exacta (Art. 186 CST)
+  // Sincronizar automáticamente controles calculando causación proporcional exacta (Art. 186 CST)
+  // Sin borrar jamás el historial real de solicitudes cuando empleados está cargando o paginado
   useEffect(() => {
     if (empleados.length === 0) {
-      setControles([]);
-      setSolicitudes([]);
       return;
     }
 
     setControles(prev => {
       const prevMap = new Map(prev.map(c => [c.empleadoId, c]));
       const initMap = new Map(INITIAL_CONTROL_VACACIONES.map(c => [c.empleadoId, c]));
+      const empIds = new Set(empleados.map(e => e.id));
 
-      return empleados.map(emp => {
+      const actualizados = empleados.map(emp => {
         const cargo = cargos.find(cg => cg.id === emp.cargoId);
         const existing = prevMap.get(emp.id) || initMap.get(emp.id);
 
@@ -310,34 +327,100 @@ export function ControlVacacionesView({
           ultimoPeriodo
         );
       });
+
+      // Conservar controles previos de otros empleados fuera de la página actual
+      const preservados = prev.filter(c => !empIds.has(c.empleadoId));
+      return [...actualizados, ...preservados];
     });
+  }, [empleados, cargos]);
 
-    const empIds = new Set(empleados.map(e => e.id));
-    const idsGenerales = new Set((solicitudesGenerales || []).map(g => g.id));
-    setSolicitudes(prev => prev.filter(s => empIds.has(s.empleadoId) || idsGenerales.has(s.id)));
-  }, [empleados, cargos, solicitudesGenerales]);
-
-  // Persistir cambios en localStorage
+  // Persistir cambios en localStorage con guarda contra sobrescritura vacía accidental
   useEffect(() => {
-    if (esSoloLectura) return;
-    if (typeof window !== 'undefined' && controles.length > 0) {
-      try {
+    if (esSoloLectura || typeof window === 'undefined') return;
+    try {
+      if (controles.length > 0) {
         localStorage.setItem('bgroup_vacaciones_controles', JSON.stringify(controles));
-        localStorage.setItem('bgroup_vacaciones_solicitudes', JSON.stringify(solicitudes));
-      } catch (err) {
-        console.warn('Error al guardar vacaciones en localStorage', err);
       }
+      const rawActual = localStorage.getItem('bgroup_vacaciones_solicitudes');
+      if (debePersistirSolicitudesLocal(rawActual, solicitudes, ultimaEliminacionExplicitaRef.current)) {
+        localStorage.setItem('bgroup_vacaciones_solicitudes', JSON.stringify(deduplicarSolicitudesVacaciones(solicitudes)));
+        ultimaEliminacionExplicitaRef.current = false;
+      }
+    } catch (err) {
+      console.warn('Error al guardar vacaciones en localStorage', err);
     }
   }, [controles, solicitudes, esSoloLectura]);
 
-  // Sincronizar solicitudes de tipo Vacaciones provenientes de Firestore (otros dispositivos / Solicitudes & Permisos)
+  // Cargar y respaldar de forma segura historial y saldos desde Cloud Firestore (/vacaciones)
+  useEffect(() => {
+    const scopeKey = `${currentUser?.id || 'anon'}_${puedeGestionarVacaciones ? 'admin' : 'emp'}_${myEmpleado?.id || currentEmpleadoId || ''}`;
+    if (!currentUser?.id || vacacionesNubeCargadasRef.current === scopeKey) return;
+    vacacionesNubeCargadasRef.current = scopeKey;
+
+    const esConsultaAdmin = puedeGestionarVacaciones || currentUser.rol === 'asesor_externo';
+    const empIdConsulta = !esConsultaAdmin ? (myEmpleado?.id || currentEmpleadoId || currentUser.empleadoId) : undefined;
+    if (!esConsultaAdmin && !empIdConsulta) return;
+
+    let cancelado = false;
+    obtenerVacacionesFB(empIdConsulta ? { empleadoIdSoloPropio: empIdConsulta } : undefined)
+      .then(res => {
+        if (cancelado || !res.ok) return;
+
+        if (res.solicitudes.length > 0 || (solicitudesGenerales && solicitudesGenerales.length > 0)) {
+          setSolicitudes(prev =>
+            fusionarHistorialVacaciones(prev, res.solicitudes, solicitudesGenerales, empleados)
+          );
+        }
+
+        if (res.controles.length > 0) {
+          setControles(prev => fusionarControlesVacaciones(prev, res.controles));
+        }
+
+        // Respaldo automático único: subir a Firestore cualquier solicitud real local aún no respaldada
+        if (puedeGestionarVacaciones && !esSoloLectura && !backupVacacionesEjecutadoRef.current) {
+          backupVacacionesEjecutadoRef.current = true;
+          try {
+            const rawLocal = localStorage.getItem('bgroup_vacaciones_solicitudes');
+            const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
+            const idsNube = new Set(res.solicitudes.map(s => s.id));
+            const realesFaltantes = Array.isArray(parsedLocal)
+              ? deduplicarSolicitudesVacaciones(parsedLocal).filter(
+                  s => s?.id && !idsNube.has(s.id) && !esSolicitudVacacionMock(s.id)
+                )
+              : [];
+            if (realesFaltantes.length > 0) {
+              guardarVacacionesLoteFB(realesFaltantes, []).catch(err => {
+                console.warn('Respaldo automático de historial de vacaciones pendiente:', err);
+              });
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelado = true;
+    };
+  }, [currentUser?.id, currentUser?.rol, puedeGestionarVacaciones, myEmpleado?.id, currentEmpleadoId, esSoloLectura, empleados, solicitudesGenerales]);
+
+  // Sincronizar solicitudes de tipo Vacaciones provenientes de Firestore (/solicitudes) sin perder metadatos
   useEffect(() => {
     if (!solicitudesGenerales || solicitudesGenerales.length === 0) return;
     setSolicitudes(prev => {
-      const merged = sincronizarSolicitudesVacacionesGenerales(prev, solicitudesGenerales, empleados);
+      const merged = fusionarHistorialVacaciones(prev, [], solicitudesGenerales, empleados);
       if (merged.length !== prev.length) return merged;
-      const cambioEstado = merged.some((m, i) => m.estado !== prev[i]?.estado || m.motivoRechazo !== prev[i]?.motivoRechazo);
-      return cambioEstado ? merged : prev;
+      const cambio = merged.some((m, i) => {
+        const p = prev[i];
+        return (
+          !p ||
+          m.id !== p.id ||
+          m.estado !== p.estado ||
+          m.motivoRechazo !== p.motivoRechazo ||
+          m.fechaAprobacion !== p.fechaAprobacion ||
+          m.aprobadoPor !== p.aprobadoPor
+        );
+      });
+      return cambio ? merged : prev;
     });
   }, [solicitudesGenerales, empleados]);
 
@@ -542,43 +625,50 @@ export function ControlVacacionesView({
     const aprobadorNombre = currentUser?.nombre || 'Administrador de Nómina / GH';
     const comentarioFinal = opciones?.comentario?.trim() || 'Solicitud de vacaciones aprobada para programación y pago en nómina.';
 
-    setSolicitudes(prev =>
-      prev.map(s => {
-        if (s.id === solicitudId) {
-          return {
-            ...s,
-            estado: 'Aprobada',
-            aprobadoPor: aprobadorNombre,
-            fechaAprobacion: fechaHoy,
-            liquidadoEnNomina: opciones?.liquidadoEnNomina ?? s.liquidadoEnNomina,
-            valorPagadoCOP: opciones?.valorPagadoCOP ?? s.valorPagadoCOP,
-            motivoRechazo: undefined
-          };
-        }
-        return s;
-      })
-    );
+    const solActualizada: SolicitudVacacionDetalle = {
+      ...sol,
+      estado: 'Aprobada',
+      aprobadoPor: aprobadorNombre,
+      fechaAprobacion: fechaHoy,
+      liquidadoEnNomina: opciones?.liquidadoEnNomina ?? sol.liquidadoEnNomina,
+      valorPagadoCOP: opciones?.valorPagadoCOP ?? sol.valorPagadoCOP,
+      motivoRechazo: undefined
+    };
 
-    // Actualizar control del empleado
-    setControles(prev =>
-      prev.map(c => {
-        if (c.empleadoId === sol.empleadoId) {
-          const empObj = empleados.find(e => e.id === c.empleadoId);
-          const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-          return aplicarCambioSolicitudEnControl(
-            c,
-            sol,
-            {
-              estado: 'Aprobada',
-              diasHabiles: sol.diasHabiles,
-              periodoCorrespondiente: sol.periodoCorrespondiente
-            },
-            salarioNum
-          );
-        }
-        return c;
-      })
+    setSolicitudes(prev => prev.map(s => (s.id === solicitudId ? solActualizada : s)));
+
+    // Actualizar control del empleado de forma síncrona para garantizar persistencia en Firestore
+    const controlPrevio = controles.find(c => c.empleadoId === sol.empleadoId);
+    const empObjAprob = empleados.find(e => e.id === sol.empleadoId);
+    const salarioNumAprob = parseSalarioNumerico(empObjAprob?.contrato?.salario);
+    const controlActualizado = controlPrevio
+      ? aplicarCambioSolicitudEnControl(
+          controlPrevio,
+          sol,
+          {
+            estado: 'Aprobada',
+            diasHabiles: sol.diasHabiles,
+            periodoCorrespondiente: sol.periodoCorrespondiente
+          },
+          salarioNumAprob
+        )
+      : null;
+
+    if (controlActualizado) {
+      setControles(prev =>
+        prev.map(c => (c.empleadoId === controlActualizado.empleadoId ? controlActualizado : c))
+      );
+    }
+
+    // Persistir detalle completo y saldo en Cloud Firestore (/vacaciones)
+    guardarSolicitudVacacionFB(solActualizada).catch(err =>
+      console.warn('No se pudo persistir aprobación en /vacaciones:', err)
     );
+    if (controlActualizado) {
+      guardarControlVacacionFB(controlActualizado).catch(err =>
+        console.warn('No se pudo persistir control en /vacaciones:', err)
+      );
+    }
 
     // Sincronizar decisión con Firestore si la solicitud existe en la colección general
     if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === solicitudId)) {
@@ -610,12 +700,15 @@ export function ControlVacacionesView({
     const nuevoValor = !sol.liquidadoEnNomina;
     const valorEst = sol.valorPagadoCOP || calcularValorEstimadoVacaciones(salarioNum, sol.diasHabiles);
 
-    setSolicitudes(prev =>
-      prev.map(s =>
-        s.id === sol.id
-          ? { ...s, liquidadoEnNomina: nuevoValor, valorPagadoCOP: nuevoValor ? valorEst : s.valorPagadoCOP }
-          : s
-      )
+    const solActualizada: SolicitudVacacionDetalle = {
+      ...sol,
+      liquidadoEnNomina: nuevoValor,
+      valorPagadoCOP: nuevoValor ? valorEst : sol.valorPagadoCOP
+    };
+
+    setSolicitudes(prev => prev.map(s => (s.id === sol.id ? solActualizada : s)));
+    guardarSolicitudVacacionFB(solActualizada).catch(err =>
+      console.warn('No se pudo persistir estado de liquidación en /vacaciones:', err)
     );
     showToast(
       nuevoValor
@@ -635,36 +728,40 @@ export function ControlVacacionesView({
         setErrorDecision('Indique un motivo claro para el rechazo o aplazamiento.');
         return;
       }
-      setSolicitudes(prev =>
-        prev.map(s =>
-          s.id === sol.id
-            ? {
-                ...s,
-                estado: 'Rechazada',
-                motivoRechazo: motivo
-              }
-            : s
-        )
+      const solActualizada: SolicitudVacacionDetalle = {
+        ...sol,
+        estado: 'Rechazada',
+        motivoRechazo: motivo
+      };
+      setSolicitudes(prev => prev.map(s => (s.id === sol.id ? solActualizada : s)));
+      const controlPrevioRech = controles.find(c => c.empleadoId === sol.empleadoId);
+      const empObjRech = empleados.find(e => e.id === sol.empleadoId);
+      const salarioNumRech = parseSalarioNumerico(empObjRech?.contrato?.salario);
+      const controlActualizado = controlPrevioRech
+        ? aplicarCambioSolicitudEnControl(
+            controlPrevioRech,
+            sol,
+            {
+              estado: 'Rechazada',
+              diasHabiles: sol.diasHabiles,
+              periodoCorrespondiente: sol.periodoCorrespondiente
+            },
+            salarioNumRech
+          )
+        : null;
+      if (controlActualizado) {
+        setControles(prev =>
+          prev.map(c => (c.empleadoId === controlActualizado.empleadoId ? controlActualizado : c))
+        );
+      }
+      guardarSolicitudVacacionFB(solActualizada).catch(err =>
+        console.warn('No se pudo persistir rechazo en /vacaciones:', err)
       );
-      setControles(prev =>
-        prev.map(c => {
-          if (c.empleadoId === sol.empleadoId) {
-            const empObj = empleados.find(e => e.id === c.empleadoId);
-            const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-            return aplicarCambioSolicitudEnControl(
-              c,
-              sol,
-              {
-                estado: 'Rechazada',
-                diasHabiles: sol.diasHabiles,
-                periodoCorrespondiente: sol.periodoCorrespondiente
-              },
-              salarioNum
-            );
-          }
-          return c;
-        })
-      );
+      if (controlActualizado) {
+        guardarControlVacacionFB(controlActualizado).catch(err =>
+          console.warn('No se pudo persistir control en /vacaciones:', err)
+        );
+      }
       if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === sol.id)) {
         Promise.resolve(onUpdateEstadoSolicitudGeneral(sol.id, 'Rechazada', motivo)).catch((err: any) => {
           showToast(err?.message || 'Error al sincronizar el rechazo en la nube.');
@@ -716,16 +813,17 @@ export function ControlVacacionesView({
     const empObj = empleados.find(emp => emp.id === controlAEditar.empleadoId);
     const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
 
+    const controlActualizado = aplicarEdicionControlVacaciones(controlAEditar, {
+      diasDisfrutadosAcumulados: disfrutados,
+      diasEnSolicitud: enSolicitud,
+      ultimoPeriodoDisfrutado: formEditarSaldo.ultimoPeriodoDisfrutado,
+      salarioMensual: salarioNum
+    });
     setControles(prev =>
-      prev.map(c => {
-        if (c.empleadoId !== controlAEditar.empleadoId) return c;
-        return aplicarEdicionControlVacaciones(c, {
-          diasDisfrutadosAcumulados: disfrutados,
-          diasEnSolicitud: enSolicitud,
-          ultimoPeriodoDisfrutado: formEditarSaldo.ultimoPeriodoDisfrutado,
-          salarioMensual: salarioNum
-        });
-      })
+      prev.map(c => (c.empleadoId === controlAEditar.empleadoId ? controlActualizado : c))
+    );
+    guardarControlVacacionFB(controlActualizado).catch(err =>
+      console.warn('No se pudo persistir ajuste de saldo en /vacaciones:', err)
     );
 
     const nombre = controlAEditar.empleadoNombre;
@@ -813,14 +911,46 @@ export function ControlVacacionesView({
       prev.map(s => (s.id === solicitudAEditar.id ? periodoActualizado : s))
     );
 
-    setControles(prev =>
-      prev.map(c => {
-        if (c.empleadoId !== solicitudAEditar.empleadoId) return c;
-        const empObj = empleados.find(emp => emp.id === c.empleadoId);
-        const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-        return aplicarCambioSolicitudEnControl(c, solicitudAEditar, periodoActualizado, salarioNum);
-      })
+    const controlPrevioEdit = controles.find(c => c.empleadoId === solicitudAEditar.empleadoId);
+    const empObjEdit = empleados.find(emp => emp.id === solicitudAEditar.empleadoId);
+    const salarioNumEdit = parseSalarioNumerico(empObjEdit?.contrato?.salario);
+    const controlActualizadoEdit = controlPrevioEdit
+      ? aplicarCambioSolicitudEnControl(controlPrevioEdit, solicitudAEditar, periodoActualizado, salarioNumEdit)
+      : null;
+
+    if (controlActualizadoEdit) {
+      setControles(prev =>
+        prev.map(c => (c.empleadoId === controlActualizadoEdit.empleadoId ? controlActualizadoEdit : c))
+      );
+    }
+
+    guardarSolicitudVacacionFB(periodoActualizado).catch(err =>
+      console.warn('No se pudo persistir periodo editado en /vacaciones:', err)
     );
+    if (controlActualizadoEdit) {
+      guardarControlVacacionFB(controlActualizadoEdit).catch(err =>
+        console.warn('No se pudo persistir control editado en /vacaciones:', err)
+      );
+    }
+    if (
+      onUpdateEstadoSolicitudGeneral &&
+      periodoActualizado.estado !== solicitudAEditar.estado &&
+      solicitudesGenerales.some(g => g.id === periodoActualizado.id)
+    ) {
+      const estadoGeneral: EstadoSolicitud =
+        periodoActualizado.estado === 'Rechazada'
+          ? 'Rechazada'
+          : periodoActualizado.estado === 'Pendiente'
+            ? 'Pendiente'
+            : 'Aprobada';
+      Promise.resolve(
+        onUpdateEstadoSolicitudGeneral(
+          periodoActualizado.id,
+          estadoGeneral,
+          periodoActualizado.motivoRechazo || `Estado actualizado a ${periodoActualizado.estado} en Control de Vacaciones.`
+        )
+      ).catch(() => {});
+    }
 
     setSolicitudAEditar(null);
     setConfirmarEliminarPeriodo(false);
@@ -831,15 +961,29 @@ export function ControlVacacionesView({
   const handleEliminarPeriodo = () => {
     if (!puedeGestionarVacaciones || !solicitudAEditar) return;
 
-    setSolicitudes(prev => prev.filter(s => s.id !== solicitudAEditar.id));
-    setControles(prev =>
-      prev.map(c => {
-        if (c.empleadoId !== solicitudAEditar.empleadoId) return c;
-        const empObj = empleados.find(emp => emp.id === c.empleadoId);
-        const salarioNum = parseSalarioNumerico(empObj?.contrato?.salario);
-        return aplicarCambioSolicitudEnControl(c, solicitudAEditar, null, salarioNum);
-      })
+    ultimaEliminacionExplicitaRef.current = true;
+    const idEliminado = solicitudAEditar.id;
+    setSolicitudes(prev => prev.filter(s => s.id !== idEliminado));
+    const controlPrevioDel = controles.find(c => c.empleadoId === solicitudAEditar.empleadoId);
+    const empObjDel = empleados.find(emp => emp.id === solicitudAEditar.empleadoId);
+    const salarioNumDel = parseSalarioNumerico(empObjDel?.contrato?.salario);
+    const controlActualizadoDel = controlPrevioDel
+      ? aplicarCambioSolicitudEnControl(controlPrevioDel, solicitudAEditar, null, salarioNumDel)
+      : null;
+    if (controlActualizadoDel) {
+      setControles(prev =>
+        prev.map(c => (c.empleadoId === controlActualizadoDel.empleadoId ? controlActualizadoDel : c))
+      );
+    }
+
+    eliminarSolicitudVacacionFB(idEliminado).catch(err =>
+      console.warn('No se pudo eliminar periodo en /vacaciones:', err)
     );
+    if (controlActualizadoDel) {
+      guardarControlVacacionFB(controlActualizadoDel).catch(err =>
+        console.warn('No se pudo actualizar control tras eliminar periodo:', err)
+      );
+    }
 
     const nombre = solicitudAEditar.empleadoNombre;
     setSolicitudAEditar(null);
@@ -956,35 +1100,46 @@ export function ControlVacacionesView({
       setEnviandoSolicitud(false);
     }
 
-    setSolicitudes(prev => [nuevaSol, ...prev]);
+    setSolicitudes(prev => deduplicarSolicitudesVacaciones([nuevaSol, ...prev]));
 
-    // Actualizar control
-    setControles(prev =>
-      prev.map(c => {
-        if (c.empleadoId === emp.id) {
-          if (esAdminDirecto) {
-            const nuevosPendientes = Math.max(0, c.diasPendientesDisfrute - nuevaSol.diasHabiles);
-            const salarioNum = parseSalarioNumerico(emp.contrato?.salario);
-            const nuevaProvision = Math.round((salarioNum / 30) * nuevosPendientes);
+    // Actualizar control de forma síncrona para garantizar persistencia en Firestore
+    const controlPrevioNew = controles.find(c => c.empleadoId === emp.id);
+    let controlActualizadoNew: ControlVacacionesEmpleado | null = null;
+    if (controlPrevioNew) {
+      if (esAdminDirecto) {
+        const nuevosPendientes = Math.max(0, controlPrevioNew.diasPendientesDisfrute - nuevaSol.diasHabiles);
+        const salarioNum = parseSalarioNumerico(emp.contrato?.salario);
+        const nuevaProvision = Math.round((salarioNum / 30) * nuevosPendientes);
 
-            return {
-              ...c,
-              diasDisfrutadosAcumulados: c.diasDisfrutadosAcumulados + nuevaSol.diasHabiles,
-              diasPendientesDisfrute: Math.round(nuevosPendientes * 100) / 100,
-              periodosAcumulados: Math.round((nuevosPendientes / 15) * 100) / 100,
-              provisionAcumuladaCOP: nuevaProvision,
-              estadoAlerta: nuevosPendientes >= 30 ? 'Crítico (≥ 2 periodos)' : nuevosPendientes >= 15 ? '1 periodo' : 'Al día'
-            };
-          } else {
-            return {
-              ...c,
-              diasEnSolicitud: (c.diasEnSolicitud || 0) + nuevaSol.diasHabiles
-            };
-          }
-        }
-        return c;
-      })
-    );
+        controlActualizadoNew = {
+          ...controlPrevioNew,
+          diasDisfrutadosAcumulados: controlPrevioNew.diasDisfrutadosAcumulados + nuevaSol.diasHabiles,
+          diasPendientesDisfrute: Math.round(nuevosPendientes * 100) / 100,
+          periodosAcumulados: Math.round((nuevosPendientes / 15) * 100) / 100,
+          provisionAcumuladaCOP: nuevaProvision,
+          estadoAlerta: nuevosPendientes >= 30 ? 'Crítico (≥ 2 periodos)' : nuevosPendientes >= 15 ? '1 periodo' : 'Al día'
+        };
+      } else {
+        controlActualizadoNew = {
+          ...controlPrevioNew,
+          diasEnSolicitud: (controlPrevioNew.diasEnSolicitud || 0) + nuevaSol.diasHabiles
+        };
+      }
+      setControles(prev =>
+        prev.map(c => (c.empleadoId === emp.id ? controlActualizadoNew! : c))
+      );
+    }
+
+    if (puedeGestionarVacaciones && !esSoloLectura) {
+      guardarSolicitudVacacionFB(nuevaSol).catch(err =>
+        console.warn('No se pudo persistir nueva solicitud en /vacaciones:', err)
+      );
+      if (controlActualizadoNew) {
+        guardarControlVacacionFB(controlActualizadoNew).catch(err =>
+          console.warn('No se pudo persistir control actualizado en /vacaciones:', err)
+        );
+      }
+    }
 
     setModalNuevaSolicitudOpen(false);
     setErrorNuevaSolicitud(null);

@@ -159,6 +159,28 @@
         "fechaPublicacion": { "type": "string", "description": "Fecha de publicación en formato ISO o YYYY-MM-DD" },
         "activo": { "type": "boolean", "description": "Indica si es visible para consulta" }
       }
+    },
+    "RegistroVacaciones": {
+      "collection": "vacaciones",
+      "fields": {
+        "tipoRegistro": { "type": "string", "description": "solicitud o control" },
+        "id": { "type": "string", "description": "ID único de solicitud (para sol_<id>)" },
+        "empleadoId": { "type": "string", "description": "ID del colaborador titular" },
+        "empleadoNombre": { "type": "string", "description": "Nombre del colaborador" },
+        "periodoCorrespondiente": { "type": "string", "description": "Periodo causado (ej. 2024 - 2025)" },
+        "fechaInicio": { "type": "string", "description": "Fecha de inicio YYYY-MM-DD" },
+        "fechaFin": { "type": "string", "description": "Fecha de fin YYYY-MM-DD" },
+        "fechaReintegro": { "type": "string", "description": "Fecha de reintegro YYYY-MM-DD" },
+        "diasHabiles": { "type": "number", "description": "Días hábiles solicitados" },
+        "diasCalendario": { "type": "number", "description": "Días calendario" },
+        "estado": { "type": "string", "description": "Pendiente, Aprobada, Rechazada o Disfrutada" },
+        "diasDisfrutadosAcumulados": { "type": "number", "description": "Total acumulado de días disfrutados (para ctrl_<empleadoId>)" },
+        "diasEnSolicitud": { "type": "number", "description": "Días en solicitud pendiente (para ctrl_<empleadoId>)" },
+        "ultimoPeriodoDisfrutado": { "type": "string", "description": "Último periodo disfrutado registrado" },
+        "liquidadoEnNomina": { "type": "boolean", "description": "Indica si fue liquidado en nómina" },
+        "valorPagadoCOP": { "type": "number", "description": "Valor remunerado en COP" },
+        "updatedAt": { "type": "string", "description": "Marca de tiempo ISO de última actualización" }
+      }
     }
   }
 }

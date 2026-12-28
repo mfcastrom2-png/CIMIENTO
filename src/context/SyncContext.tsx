@@ -27,6 +27,7 @@ import {
   db,
   suscribirColeccion,
   obtenerColeccionDirecta,
+  obtenerColeccionDirectaConEstado,
   obtenerColeccionPaginada,
   guardarEmpleadoFB,
   eliminarEmpleadoFB,
@@ -210,6 +211,13 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return shouldOmitMocks ? [] : normalizarListaEmpleados(initialEmpleados);
   });
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>(() => {
+    try {
+      const cached = localStorage.getItem('bgroup_solicitudes_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return ordenarSolicitudesRecientes(parsed);
+      }
+    } catch {}
     return shouldOmitMocks ? [] : initialSolicitudes;
   });
   const [evaluaciones, setEvaluaciones] = useState<EvaluacionDesempeno[]>(() => {
@@ -284,22 +292,27 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         obtenerColeccionDirecta<AreaOrganizacion>('areas')
       ]);
 
+      let solCargaOk = false;
+      let solEppCargaOk = false;
+
       if (esConsultaGlobal) {
-        const [resEmp, solAll, evAll, solEppAll, usrAll] = await Promise.all([
+        const [resEmp, solRes, evAll, solEppRes, usrAll] = await Promise.all([
           obtenerColeccionPaginada<Empleado>('empleados', 25, null),
-          obtenerColeccionDirecta<Solicitud>('solicitudes'),
+          obtenerColeccionDirectaConEstado<Solicitud>('solicitudes'),
           obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
-          obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp'),
+          obtenerColeccionDirectaConEstado<SolicitudEntregaEPP>('solicitudes_epp'),
           obtenerColeccionDirecta<UsuarioSistema>('usuarios')
         ]);
         empItems = resEmp.items;
         ultimoEmpDoc = resEmp.ultimoDoc;
         hayMasEmp = resEmp.hayMas;
-        solItems = ordenarSolicitudesRecientes(solAll);
+        solItems = ordenarSolicitudesRecientes(solRes.items);
+        solCargaOk = solRes.ok;
         ultimoSolDoc = null;
         hayMasSol = false;
         evalData = evAll;
-        solEppData = solEppAll;
+        solEppData = solEppRes.items;
+        solEppCargaOk = solEppRes.ok;
         usrData = usrAll;
       } else {
         // Consultas acotadas por titularidad para colaboradores y perfiles operativos (cumpliendo RBAC y Habeas Data)
@@ -343,6 +356,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (listasSolEmpleado.length > 0) {
           solItems = fusionarSolicitudesUnicas(listasSolEmpleado);
+          solCargaOk = true;
         }
 
         if (empIdResuelto && !esSST) {
@@ -364,16 +378,19 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (esSST) {
-          const [evAll, solEppAll] = await Promise.all([
+          const [evAll, solEppRes] = await Promise.all([
             obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
-            obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp')
+            obtenerColeccionDirectaConEstado<SolicitudEntregaEPP>('solicitudes_epp')
           ]);
           evalData = evAll;
-          solEppData = solEppAll;
+          solEppData = solEppRes.items;
+          solEppCargaOk = solEppRes.ok;
         } else if (esDelegadoEpp) {
-          try {
-            solEppData = await obtenerColeccionDirecta<SolicitudEntregaEPP>('solicitudes_epp');
-          } catch {}
+          const solEppRes = await obtenerColeccionDirectaConEstado<SolicitudEntregaEPP>('solicitudes_epp');
+          solEppData = solEppRes.items;
+          solEppCargaOk = solEppRes.ok;
+        } else if (empIdResuelto) {
+          solEppCargaOk = true;
         }
 
         usrData = [currentUser];
@@ -484,13 +501,29 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch {}
       }
 
-      setSolicitudes(resSol.items);
-      setCursorUltimaSolicitud(resSol.ultimoDoc);
-      setHayMasSolicitudesNube(resSol.hayMas);
+      if (solCargaOk) {
+        if (esConsultaGlobal) {
+          setSolicitudes(prev => {
+            const fusionadas = resSol.items.length > 0 ? resSol.items : [];
+            try {
+              if (fusionadas.length > 0 || prev.length === 0) {
+                localStorage.setItem('bgroup_solicitudes_cache', JSON.stringify(fusionadas));
+              }
+            } catch {}
+            return fusionadas;
+          });
+        } else {
+          setSolicitudes(resSol.items);
+        }
+        setCursorUltimaSolicitud(resSol.ultimoDoc);
+        setHayMasSolicitudesNube(resSol.hayMas);
+      }
 
       setEvaluaciones(evalData);
       setInventarioEpp(eppData);
-      setSolicitudesEpp(solEppData);
+      if (solEppCargaOk || solEppData.length > 0) {
+        setSolicitudesEpp(solEppData);
+      }
       if (usrData && usrData.length > 0) {
         const usrNormalizados = usrData.map(u => {
           const rolU = u.rol || 'empleado';
@@ -1017,7 +1050,15 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(`No se pudo guardar la solicitud en la nube. ${detalle}`);
     }
 
-    setSolicitudes(prev => fusionarSolicitudesUnicas([[solicitudNormalizada], prev]));
+    setSolicitudes(prev => {
+      const next = fusionarSolicitudesUnicas([[solicitudNormalizada], prev]);
+      if (currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh') {
+        try {
+          localStorage.setItem('bgroup_solicitudes_cache', JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
 
     try {
       await registrarEventoAuditoria(
@@ -1077,7 +1118,13 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const estadoPrevio = solicitudes;
     setSolicitudes(prev => {
       const existe = prev.some(s => s.id === id);
-      return existe ? prev.map(s => (s.id === id ? actualizada : s)) : fusionarSolicitudesUnicas([[actualizada], prev]);
+      const next = existe ? prev.map(s => (s.id === id ? actualizada : s)) : fusionarSolicitudesUnicas([[actualizada], prev]);
+      if (currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh') {
+        try {
+          localStorage.setItem('bgroup_solicitudes_cache', JSON.stringify(next));
+        } catch {}
+      }
+      return next;
     });
 
     try {
@@ -1166,6 +1213,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleDatosLimpiados = () => {
     if (esPerfilSoloLectura(currentUser)) return;
     localStorage.setItem('bgroup_datos_limpios', 'true');
+    localStorage.removeItem('bgroup_solicitudes_cache');
     localStorage.removeItem('bgroup_vacaciones_controles');
     localStorage.removeItem('bgroup_vacaciones_solicitudes');
     localStorage.removeItem('bgroup_votaciones');

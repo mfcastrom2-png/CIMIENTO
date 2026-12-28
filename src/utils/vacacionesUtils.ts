@@ -258,6 +258,39 @@ export const mapearEstadoGeneralAVacaciones = (
  * Combina solicitudes locales de vacaciones con solicitudes de tipo "Vacaciones"
  * provenientes de Firestore (otros dispositivos o módulo Solicitudes & Permisos).
  */
+/**
+ * Elimina solicitudes de vacaciones duplicadas por ID, conservando el registro más completo
+ * (p. ej., cobertura/reemplazo o datos de aprobación/rechazo ya cargados).
+ */
+export const deduplicarSolicitudesVacaciones = (
+  lista: SolicitudVacacionDetalle[] = []
+): SolicitudVacacionDetalle[] => {
+  const mapa = new Map<string, SolicitudVacacionDetalle>();
+  const orden: string[] = [];
+
+  for (const item of lista) {
+    if (!item || !item.id) continue;
+    const existente = mapa.get(item.id);
+    if (!existente) {
+      mapa.set(item.id, item);
+      orden.push(item.id);
+    } else {
+      mapa.set(item.id, {
+        ...existente,
+        ...item,
+        reemplazoCargo: existente.reemplazoCargo || item.reemplazoCargo,
+        reemplazoEmpleadoId: existente.reemplazoEmpleadoId || item.reemplazoEmpleadoId,
+        aprobadoPor: existente.aprobadoPor || item.aprobadoPor,
+        fechaAprobacion: existente.fechaAprobacion || item.fechaAprobacion,
+        motivoRechazo: existente.motivoRechazo || item.motivoRechazo,
+        valorPagadoCOP: existente.valorPagadoCOP ?? item.valorPagadoCOP
+      });
+    }
+  }
+
+  return orden.map(id => mapa.get(id)!);
+};
+
 export const sincronizarSolicitudesVacacionesGenerales = (
   locales: SolicitudVacacionDetalle[],
   generales: Array<{
@@ -276,14 +309,21 @@ export const sincronizarSolicitudesVacacionesGenerales = (
   }> = [],
   empleados: Array<{ id: string; nombre: string }> = []
 ): SolicitudVacacionDetalle[] => {
+  const localesUnicas = deduplicarSolicitudesVacaciones(locales);
   const empMap = new Map(empleados.map(e => [e.id, e.nombre]));
   const vacGenerales = generales.filter(s => s.tipo === 'Vacaciones');
-  if (vacGenerales.length === 0) return locales;
+  if (vacGenerales.length === 0) return localesUnicas;
 
-  const generalesMap = new Map(vacGenerales.map(s => [s.id, s]));
+  const generalesMap = new Map<string, (typeof vacGenerales)[number]>();
+  for (const gen of vacGenerales) {
+    if (gen?.id && !generalesMap.has(gen.id)) {
+      generalesMap.set(gen.id, gen);
+    }
+  }
+  const vacGeneralesUnicas = Array.from(generalesMap.values());
 
   // 1. Actualizar estado en locales si la solicitud general fue aprobada/rechazada desde otro módulo
-  const localesActualizadas = locales.map(loc => {
+  const localesActualizadas = localesUnicas.map(loc => {
     const gen = generalesMap.get(loc.id);
     if (!gen) return loc;
     const estadoGen = mapearEstadoGeneralAVacaciones(gen.estado);
@@ -300,7 +340,7 @@ export const sincronizarSolicitudesVacacionesGenerales = (
   const idsExistentes = new Set(localesActualizadas.map(l => l.id));
 
   // 2. Incorporar solicitudes de vacaciones creadas en Firestore que no existan localmente
-  const nuevasDesdeFirestore: SolicitudVacacionDetalle[] = vacGenerales
+  const nuevasDesdeFirestore: SolicitudVacacionDetalle[] = vacGeneralesUnicas
     .filter(gen => !idsExistentes.has(gen.id))
     .map(gen => {
       const meta = extraerMetaVacacionesDesdeMotivo(gen.motivo);
@@ -337,6 +377,135 @@ export const sincronizarSolicitudesVacacionesGenerales = (
       };
     });
 
-  return [...nuevasDesdeFirestore, ...localesActualizadas];
+  return deduplicarSolicitudesVacaciones([...nuevasDesdeFirestore, ...localesActualizadas]);
 };
 
+export const IDS_SEMILLA_VACACIONES_DEMO: ReadonlySet<string> = new Set([
+  'vac-sol-01',
+  'vac-sol-02',
+  'vac-sol-03'
+]);
+
+/**
+ * Identifica si una solicitud de vacaciones corresponde a datos semilla de demostración.
+ */
+export const esSolicitudVacacionMock = (id?: string | null): boolean => {
+  if (!id) return false;
+  return IDS_SEMILLA_VACACIONES_DEMO.has(id);
+};
+
+/**
+ * Resguarda localStorage impidiendo que una carga vacía transitoria (p. ej. tras
+ * una actualización o recarga antes de recibir datos de la nube) borre el historial real.
+ */
+export const debePersistirSolicitudesLocal = (
+  valorActualRaw: string | null,
+  nuevasSolicitudes: SolicitudVacacionDetalle[],
+  esBorradoExplicito: boolean = false
+): boolean => {
+  if (nuevasSolicitudes.length > 0) return true;
+  if (esBorradoExplicito) return true;
+  if (!valorActualRaw) return false;
+  try {
+    const parsed = JSON.parse(valorActualRaw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+};
+
+/**
+ * Fusiona los controles de saldo (locales y de Firestore) preservando ajustes
+ * manuales de días disfrutados, programados y último periodo sin reiniciarlos a cero.
+ */
+export const fusionarControlesVacaciones = (
+  locales: ControlVacacionesEmpleado[],
+  nube: ControlVacacionesEmpleado[]
+): ControlVacacionesEmpleado[] => {
+  if (!nube || nube.length === 0) return locales;
+  const map = new Map<string, ControlVacacionesEmpleado>();
+  for (const loc of locales) {
+    if (loc?.empleadoId) map.set(loc.empleadoId, loc);
+  }
+  for (const rem of nube) {
+    if (!rem?.empleadoId) continue;
+    const existing = map.get(rem.empleadoId);
+    if (!existing) {
+      map.set(rem.empleadoId, rem);
+    } else {
+      map.set(rem.empleadoId, {
+        ...existing,
+        ...rem,
+        diasDisfrutadosAcumulados:
+          rem.diasDisfrutadosAcumulados > 0 || existing.diasDisfrutadosAcumulados === 0
+            ? rem.diasDisfrutadosAcumulados
+            : existing.diasDisfrutadosAcumulados,
+        diasEnSolicitud:
+          rem.diasEnSolicitud !== undefined ? rem.diasEnSolicitud : existing.diasEnSolicitud,
+        ultimoPeriodoDisfrutado:
+          rem.ultimoPeriodoDisfrutado && rem.ultimoPeriodoDisfrutado !== 'Ninguno'
+            ? rem.ultimoPeriodoDisfrutado
+            : existing.ultimoPeriodoDisfrutado || rem.ultimoPeriodoDisfrutado
+      });
+    }
+  }
+  return Array.from(map.values());
+};
+
+/**
+ * Fusiona de forma no destructiva el historial de vacaciones desde localStorage,
+ * la colección dedicada /vacaciones y la colección general /solicitudes (tipo 'Vacaciones').
+ * Ningún registro real se elimina por paginación o vista parcial de empleados.
+ */
+export const fusionarHistorialVacaciones = (
+  locales: SolicitudVacacionDetalle[] = [],
+  nubeVacaciones: SolicitudVacacionDetalle[] = [],
+  generales: Array<{
+    id: string;
+    empleadoId: string;
+    empleadoNombre?: string;
+    tipo: string;
+    inicio: string;
+    fin: string;
+    motivo?: string;
+    estado: string;
+    fechaCreacion?: string;
+    fechaDecision?: string | null;
+    comentario?: string;
+    decisorId?: string | null;
+  }> = [],
+  empleados: Array<{ id: string; nombre: string }> = []
+): SolicitudVacacionDetalle[] => {
+  // Prioridad de metadatos ricos: locales + nubeVacaciones (la nube gana en campos presentes)
+  const combinadasDetalle = deduplicarSolicitudesVacaciones([
+    ...locales,
+    ...nubeVacaciones
+  ]).map(item => {
+    const loc = locales.find(l => l.id === item.id);
+    const rem = nubeVacaciones.find(n => n.id === item.id);
+    if (!loc || !rem) return item;
+    // Nunca degradar 'Disfrutada' a un estado anterior por un documento desactualizado
+    const estadoFinal: SolicitudVacacionDetalle['estado'] =
+      loc.estado === 'Disfrutada' || rem.estado === 'Disfrutada'
+        ? 'Disfrutada'
+        : rem.estado || loc.estado;
+    return {
+      ...loc,
+      ...rem,
+      estado: estadoFinal,
+      reemplazoCargo: rem.reemplazoCargo || loc.reemplazoCargo,
+      reemplazoEmpleadoId: rem.reemplazoEmpleadoId || loc.reemplazoEmpleadoId,
+      aprobadoPor: rem.aprobadoPor || loc.aprobadoPor,
+      fechaAprobacion: rem.fechaAprobacion || loc.fechaAprobacion,
+      motivoRechazo: estadoFinal === 'Rechazada' ? (rem.motivoRechazo || loc.motivoRechazo) : undefined,
+      liquidadoEnNomina: Boolean(rem.liquidadoEnNomina || loc.liquidadoEnNomina),
+      valorPagadoCOP: rem.valorPagadoCOP ?? loc.valorPagadoCOP
+    };
+  });
+
+  // Incorporar y sincronizar estado con /solicitudes (tipo === 'Vacaciones')
+  return sincronizarSolicitudesVacacionesGenerales(combinadasDetalle, generales, empleados);
+};

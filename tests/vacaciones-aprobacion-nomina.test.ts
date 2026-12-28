@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calcularDiasHabilesEntreFechas,
   calcularValorEstimadoVacaciones,
+  deduplicarSolicitudesVacaciones,
   extraerMetaVacacionesDesdeMotivo,
   mapearEstadoGeneralAVacaciones,
   sincronizarSolicitudesVacacionesGenerales
@@ -105,5 +106,60 @@ describe('Bandeja de Aprobación de Vacaciones para Administrador de Nómina', (
     const actualizada = merged.find(m => m.id === 'vac-loc-1');
     expect(actualizada?.estado).toBe('Aprobada');
     expect(actualizada?.fechaAprobacion).toBe('2026-11-05');
+  });
+
+  it('elimina solicitudes duplicadas con el mismo ID conservando los datos más completos', () => {
+    const dupLocal: SolicitudVacacionDetalle = {
+      id: 'vac-sol-1798469781035-fnrbzu',
+      empleadoId: 'emp-elsy',
+      empleadoNombre: 'ELSY CONTRERAS MANOSALVA',
+      fechaSolicitud: '2026-12-28',
+      fechaInicio: '2027-01-13',
+      fechaFin: '2027-01-30',
+      fechaReintegro: '2027-01-30',
+      diasHabiles: 15,
+      diasCalendario: 17,
+      periodoCorrespondiente: '2024 - 2025',
+      estado: 'Pendiente',
+      reemplazoCargo: 'AUXILIAR DE SERVICIO AL CLIENTE.',
+      liquidadoEnNomina: false
+    };
+
+    const sinReemplazo: SolicitudVacacionDetalle = {
+      ...dupLocal,
+      reemplazoCargo: ''
+    };
+
+    const unicas = deduplicarSolicitudesVacaciones([dupLocal, sinReemplazo]);
+    expect(unicas).toHaveLength(1);
+    expect(unicas[0].reemplazoCargo).toBe('AUXILIAR DE SERVICIO AL CLIENTE.');
+
+    const synced = sincronizarSolicitudesVacacionesGenerales(
+      [sinReemplazo, dupLocal],
+      [
+        {
+          id: 'vac-sol-1798469781035-fnrbzu',
+          empleadoId: 'emp-elsy',
+          empleadoNombre: 'ELSY CONTRERAS MANOSALVA',
+          tipo: 'Vacaciones',
+          inicio: '2027-01-13',
+          fin: '2027-01-30',
+          estado: 'Pendiente'
+        },
+        {
+          id: 'vac-sol-1798469781035-fnrbzu',
+          empleadoId: 'emp-elsy',
+          empleadoNombre: 'ELSY CONTRERAS MANOSALVA',
+          tipo: 'Vacaciones',
+          inicio: '2027-01-13',
+          fin: '2027-01-30',
+          estado: 'Pendiente'
+        }
+      ],
+      [{ id: 'emp-elsy', nombre: 'ELSY CONTRERAS MANOSALVA' }]
+    );
+
+    expect(synced).toHaveLength(1);
+    expect(synced[0].reemplazoCargo).toBe('AUXILIAR DE SERVICIO AL CLIENTE.');
   });
 });
