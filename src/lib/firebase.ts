@@ -2110,5 +2110,86 @@ export const guardarVacacionesLoteFB = async (
   }
 };
 
+export interface ResultadoEscaneoVacacionesFB {
+  vacacionesSolicitudes: SolicitudVacacionDetalle[];
+  vacacionesControles: ControlVacacionesEmpleado[];
+  solicitudesGeneralesVac: Solicitud[];
+  saldosIniciales: SaldoInicialEmpleadoNomina[];
+  eventosAuditoria: Array<{
+    id?: string;
+    timestamp?: string;
+    accion?: string;
+    entidad?: string;
+    entidadId?: string;
+    detalle?: string;
+    usuario?: { nombre?: string; email?: string };
+  }>;
+  erroresPorFuente: string[];
+}
+
+/**
+ * Escanea (solo lectura) todas las colecciones donde puede existir información
+ * histórica de vacaciones para permitir al administrador auditar y restaurar datos reales.
+ */
+export const escanearFuentesVacacionesFB = async (): Promise<ResultadoEscaneoVacacionesFB> => {
+  const erroresPorFuente: string[] = [];
+
+  const [vacRes, solVacRes, saldosRes, audRes] = await Promise.all([
+    obtenerVacacionesFB().catch(() => ({ solicitudes: [], controles: [], ok: false })),
+    (async () => {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'solicitudes'), where('tipo', '==', 'Vacaciones'), limit(500))
+        );
+        return {
+          items: snap.docs.map(d => ({ ...(d.data() as Solicitud), id: d.id })),
+          ok: true
+        };
+      } catch (err) {
+        console.warn('No se pudo consultar /solicitudes (Vacaciones):', err);
+        return { items: [] as Solicitud[], ok: false };
+      }
+    })(),
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, 'saldos_iniciales'));
+        return {
+          items: snap.docs.map(d => ({ ...(d.data() as SaldoInicialEmpleadoNomina), id: d.id })),
+          ok: true
+        };
+      } catch (err) {
+        console.warn('No se pudo consultar /saldos_iniciales:', err);
+        return { items: [] as SaldoInicialEmpleadoNomina[], ok: false };
+      }
+    })(),
+    (async () => {
+      try {
+        const snap = await getDocs(query(collection(db, 'auditoria_sistema'), limit(300)));
+        return {
+          items: snap.docs.map(d => ({ ...(d.data() as any), id: d.id })),
+          ok: true
+        };
+      } catch (err) {
+        console.warn('No se pudo consultar /auditoria_sistema:', err);
+        return { items: [] as any[], ok: false };
+      }
+    })()
+  ]);
+
+  if (!vacRes.ok) erroresPorFuente.push('vacaciones');
+  if (!solVacRes.ok) erroresPorFuente.push('solicitudes');
+  if (!saldosRes.ok) erroresPorFuente.push('saldos_iniciales');
+  if (!audRes.ok) erroresPorFuente.push('auditoria_sistema');
+
+  return {
+    vacacionesSolicitudes: vacRes.solicitudes,
+    vacacionesControles: vacRes.controles,
+    solicitudesGeneralesVac: solVacRes.items,
+    saldosIniciales: saldosRes.items,
+    eventosAuditoria: audRes.items,
+    erroresPorFuente
+  };
+};
+
 export { migrarDocumentosConEmpresaId } from './migracionEmpresa';
 

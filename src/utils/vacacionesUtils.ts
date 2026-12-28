@@ -509,3 +509,146 @@ export const fusionarHistorialVacaciones = (
   // Incorporar y sincronizar estado con /solicitudes (tipo === 'Vacaciones')
   return sincronizarSolicitudesVacacionesGenerales(combinadasDetalle, generales, empleados);
 };
+
+export interface EventoAuditoriaResumenVacaciones {
+  id: string;
+  timestamp: string;
+  accion: string;
+  entidad: string;
+  entidadId: string;
+  detalle: string;
+  usuarioNombre: string;
+}
+
+/**
+ * Filtra eventos de auditoría relacionados con vacaciones (solo lectura para trazabilidad).
+ */
+export const extraerEventosVacacionesAuditoria = (
+  eventos: Array<{
+    id?: string;
+    timestamp?: string;
+    accion?: string;
+    entidad?: string;
+    entidadId?: string;
+    detalle?: string;
+    usuario?: { nombre?: string; email?: string };
+  }> = []
+): EventoAuditoriaResumenVacaciones[] => {
+  return eventos
+    .filter(ev => {
+      const texto = `${ev.entidad || ''} ${ev.entidadId || ''} ${ev.detalle || ''}`.toLowerCase();
+      return texto.includes('vacacion') || texto.includes('vac-sol-');
+    })
+    .map(ev => ({
+      id: ev.id || '',
+      timestamp: ev.timestamp || '',
+      accion: ev.accion || 'EVENTO',
+      entidad: ev.entidad || '',
+      entidadId: ev.entidadId || '—',
+      detalle: ev.detalle || '',
+      usuarioNombre: ev.usuario?.nombre || ev.usuario?.email || 'Sistema'
+    }))
+    .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+};
+
+/**
+ * Reconstruye un control de vacaciones usando un corte de saldos iniciales real
+ * (vacacionesDiasPendientes al corte fechaCorteSaldos).
+ * Solo aplica si el colaborador tiene un registro en saldos_iniciales.
+ */
+export const reconstruirControlDesdeSaldoInicial = (
+  controlBase: ControlVacacionesEmpleado,
+  saldoInicial: {
+    vacacionesDiasPendientes: number;
+    fechaCorteSaldos?: string;
+    vacacionesValorAcumuladoCOP?: number;
+  },
+  salarioMensual: number,
+  calcularDiasLaboradosFn: (fechaIngreso: string, fechaCorte?: string) => number
+): {
+  control: ControlVacacionesEmpleado;
+  diasCausadosAlCorte: number;
+  diasDisfrutadosReconstruidos: number;
+  pendientesReportados: number;
+  fechaCorte: string;
+} => {
+  const fechaCorte = saldoInicial.fechaCorteSaldos || new Date().toISOString().slice(0, 10);
+  const diasLabAlCorte = calcularDiasLaboradosFn(controlBase.fechaIngreso, fechaCorte);
+  const diasCausadosAlCorte = redondearDiasVacaciones((diasLabAlCorte * 15) / 360);
+  const pendientesReportados = redondearDiasVacaciones(saldoInicial.vacacionesDiasPendientes);
+  const diasDisfrutadosReconstruidos = redondearDiasVacaciones(
+    Math.max(0, diasCausadosAlCorte - pendientesReportados)
+  );
+
+  const ultimoPeriodo =
+    controlBase.ultimoPeriodoDisfrutado && controlBase.ultimoPeriodoDisfrutado !== 'Ninguno'
+      ? controlBase.ultimoPeriodoDisfrutado
+      : `Corte ${fechaCorte}`;
+
+  const control = aplicarEdicionControlVacaciones(controlBase, {
+    diasDisfrutadosAcumulados: diasDisfrutadosReconstruidos,
+    diasEnSolicitud: controlBase.diasEnSolicitud || 0,
+    ultimoPeriodoDisfrutado: ultimoPeriodo,
+    salarioMensual
+  });
+
+  return {
+    control,
+    diasCausadosAlCorte,
+    diasDisfrutadosReconstruidos,
+    pendientesReportados,
+    fechaCorte
+  };
+};
+
+/**
+ * Extrae posibles registros de vacaciones desde la bitácora laboral de cada expediente.
+ */
+export const extraerSolicitudesDesdeHistorialLaboral = (
+  empleados: Array<{
+    id: string;
+    nombre: string;
+    historialLaboral?: Array<{
+      id?: string;
+      fecha?: string;
+      accion?: string;
+      detalle?: string;
+      descripcion?: string;
+      usuarioNombre?: string;
+      responsable?: string;
+    }>;
+  }> = []
+): SolicitudVacacionDetalle[] => {
+  const resultado: SolicitudVacacionDetalle[] = [];
+  for (const emp of empleados) {
+    const eventos = emp.historialLaboral || [];
+    for (const ev of eventos) {
+      const texto = `${ev.accion || ''} ${ev.detalle || ''} ${ev.descripcion || ''}`.toLowerCase();
+      if (ev.accion !== 'VACACIONES' && !texto.includes('vacacion')) continue;
+      const fecha = (ev.fecha || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+      const id = `vac-hl-${emp.id}-${ev.id || fecha.replace(/-/g, '')}`;
+      const matchDias = texto.match(/(\d+(?:\.\d+)?)\s*d[ií]as?/i);
+      const diasHabiles = matchDias ? Math.max(1, Number(matchDias[1])) : 15;
+      const { fechaFin, fechaReintegro, diasCalendario } = calcularFechasRetornoVacaciones(fecha, diasHabiles);
+      const anio = Number(fecha.slice(0, 4)) || 2026;
+      resultado.push({
+        id,
+        empleadoId: emp.id,
+        empleadoNombre: emp.nombre,
+        fechaSolicitud: fecha,
+        fechaInicio: fecha,
+        fechaFin,
+        fechaReintegro,
+        diasHabiles,
+        diasCalendario,
+        periodoCorrespondiente: `${anio - 1} - ${anio}`,
+        estado: 'Disfrutada',
+        aprobadoPor: ev.usuarioNombre || ev.responsable || 'Bitácora Laboral',
+        fechaAprobacion: fecha,
+        liquidadoEnNomina: false
+      });
+    }
+  }
+  return deduplicarSolicitudesVacaciones(resultado);
+};
+

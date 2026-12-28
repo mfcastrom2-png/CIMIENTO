@@ -21,6 +21,7 @@ import {
   guardarControlVacacionFB,
   guardarVacacionesLoteFB
 } from '../lib/firebase';
+import { ControlVacacionesRecuperacionModal } from './ControlVacacionesRecuperacionModal';
 import { PARAMETROS_COLOMBIA_2026 } from '../services/payrollEngine';
 import { obtenerFechaInicioLabores } from '../utils/fechaLaboralUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
@@ -376,7 +377,7 @@ export function ControlVacacionesView({
           setControles(prev => fusionarControlesVacaciones(prev, res.controles));
         }
 
-        // Respaldo automático único: subir a Firestore cualquier solicitud real local aún no respaldada
+        // Respaldo automático único: subir a Firestore cualquier solicitud o control real local aún no respaldado
         if (puedeGestionarVacaciones && !esSoloLectura && !backupVacacionesEjecutadoRef.current) {
           backupVacacionesEjecutadoRef.current = true;
           try {
@@ -388,8 +389,21 @@ export function ControlVacacionesView({
                   s => s?.id && !idsNube.has(s.id) && !esSolicitudVacacionMock(s.id)
                 )
               : [];
-            if (realesFaltantes.length > 0) {
-              guardarVacacionesLoteFB(realesFaltantes, []).catch(err => {
+
+            const rawCtrlLocal = localStorage.getItem('bgroup_vacaciones_controles');
+            const parsedCtrlLocal = rawCtrlLocal ? JSON.parse(rawCtrlLocal) : [];
+            const idsCtrlNube = new Set(res.controles.map(c => c.empleadoId));
+            const controlesFaltantes = Array.isArray(parsedCtrlLocal)
+              ? parsedCtrlLocal.filter(
+                  (c: ControlVacacionesEmpleado) =>
+                    c?.empleadoId &&
+                    !idsCtrlNube.has(c.empleadoId) &&
+                    ((c.diasDisfrutadosAcumulados || 0) > 0 || (c.diasEnSolicitud || 0) > 0)
+                )
+              : [];
+
+            if (realesFaltantes.length > 0 || controlesFaltantes.length > 0) {
+              guardarVacacionesLoteFB(realesFaltantes, controlesFaltantes).catch(err => {
                 console.warn('Respaldo automático de historial de vacaciones pendiente:', err);
               });
             }
@@ -445,6 +459,7 @@ export function ControlVacacionesView({
   // Modales
   const [modalNuevaSolicitudOpen, setModalNuevaSolicitudOpen] = useState(false);
   const [modalPlanillaOpen, setModalPlanillaOpen] = useState(false);
+  const [modalRecuperacionOpen, setModalRecuperacionOpen] = useState(false);
   const [solicitudSeleccionada, setSolicitudSeleccionada] = useState<SolicitudVacacionDetalle | null>(null);
 
   // Modal editar saldo / periodos disfrutados (Tab 1: Matriz)
@@ -1893,6 +1908,19 @@ export function ControlVacacionesView({
               </div>
 
               <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
+                {puedeGestionarVacaciones && !esSoloLectura && (
+                  <button
+                    id="btn-recuperar-historial-vacaciones"
+                    type="button"
+                    onClick={() => setModalRecuperacionOpen(true)}
+                    className="px-3.5 py-2 text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg border border-amber-300 flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                    title="Escanear fuentes reales en la nube y restaurar historial o saldos de vacaciones"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Restaurar Historial</span>
+                  </button>
+                )}
+
                 <button
                   id="btn-ver-planilla-vacaciones"
                   onClick={() => setModalPlanillaOpen(true)}
@@ -3741,6 +3769,21 @@ export function ControlVacacionesView({
           </div>
         );
       })()}
+      <ControlVacacionesRecuperacionModal
+        open={modalRecuperacionOpen}
+        onClose={() => setModalRecuperacionOpen(false)}
+        empleados={empleados}
+        controlesActuales={controles}
+        solicitudesActuales={solicitudes}
+        solicitudesGenerales={solicitudesGenerales}
+        calcularDiasLaboradosFn={calcularDiasLaborados}
+        parseSalarioNumericoFn={parseSalarioNumerico}
+        onAplicarRestauracion={(solsRestauradas, ctrlsRestaurados, msg) => {
+          setSolicitudes(deduplicarSolicitudesVacaciones(solsRestauradas));
+          setControles(ctrlsRestaurados);
+          showToast(msg);
+        }}
+      />
     </div>
   );
 }
