@@ -6,7 +6,7 @@
  */
 
 import { doc, getDoc, setDoc, collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { ConfiguracionBuzonCorreo, RegistroEnvioCorreo } from '../types';
 import { isModoSoloLecturaActivo, lanzarErrorSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 
@@ -123,9 +123,20 @@ export async function probarConexionBuzon(
   // Si estamos en el navegador con el backend Express disponible
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
+      const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      if (!idToken) {
+        return {
+          success: false,
+          message: 'Debe iniciar sesión con una cuenta autorizada para probar la conexión SMTP.',
+          log: '[ERROR] Sesión de usuario no autenticada.'
+        };
+      }
       const resp = await fetch('/api/probar-conexion-smtp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({ config, emailDestino: emailDestinoPrueba })
       });
 

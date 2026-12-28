@@ -3,6 +3,8 @@
  * para imágenes embebibles y visores interactivos de documentos PDF.
  */
 
+import { sanitizeSafeUrl } from './htmlSanitizer';
+
 /**
  * Extrae el ID único del archivo de Google Drive desde diversos formatos de URL compartida:
  * - https://drive.google.com/file/d/FILE_ID/view?usp=sharing
@@ -59,12 +61,12 @@ export function convertirUrlGoogleDriveAImagen(url: string, anchoMax: number = 1
   const cleanUrl = url.trim();
 
   if (!esUrlGoogleDrive(cleanUrl)) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl, { allowDataImage: true });
   }
 
   const fileId = extraerIdGoogleDrive(cleanUrl);
   if (!fileId) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl, { allowDataImage: true });
   }
 
   // Google Drive thumbnail endpoint entrega la imagen renderizable con parámetros de tamaño
@@ -80,12 +82,12 @@ export function convertirUrlGoogleDriveAPdf(url: string): string {
   const cleanUrl = url.trim();
 
   if (!esUrlGoogleDrive(cleanUrl)) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl);
   }
 
   const fileId = extraerIdGoogleDrive(cleanUrl);
   if (!fileId) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl);
   }
 
   return `https://drive.google.com/file/d/${fileId}/preview`;
@@ -99,12 +101,12 @@ export function obtenerUrlDescargaGoogleDrive(url: string): string {
   const cleanUrl = url.trim();
 
   if (!esUrlGoogleDrive(cleanUrl)) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl);
   }
 
   const fileId = extraerIdGoogleDrive(cleanUrl);
   if (!fileId) {
-    return cleanUrl;
+    return sanitizeSafeUrl(cleanUrl);
   }
 
   return `https://drive.google.com/uc?export=download&id=${fileId}`;

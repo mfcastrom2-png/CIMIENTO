@@ -16,6 +16,7 @@ import {
   ZoomOut
 } from 'lucide-react';
 import { imprimirDocumentoConSecciones, exportarAPdfConSecciones } from '../utils/printUtils';
+import { sanitizePreviewHtml } from '../utils/htmlSanitizer';
 
 export interface SeccionImprimible {
   id: string;
@@ -65,7 +66,7 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
 
     const targetEl = document.getElementById(elementoContenedorId) || document.querySelector(`.${elementoContenedorId}`);
     if (targetEl) {
-      setPreviewHtml(targetEl.innerHTML);
+      setPreviewHtml(sanitizePreviewHtml(targetEl.innerHTML));
     }
   }, [isOpen, elementoContenedorId]);
 
@@ -345,7 +346,7 @@ export const PrevisualizacionImpresionModal: React.FC<PrevisualizacionImpresionM
                 <div className="documento-imprimible-preview text-xs text-[#282829] space-y-4">
                   {/* Si previewHtml existe, renderizamos aplicando estilo condicional por sección */}
                   <div
-                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                    dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(previewHtml) }}
                     ref={el => {
                       if (!el) return;
                       // Ocultar dinámicamente las secciones excluidas en la previsualización interactiva

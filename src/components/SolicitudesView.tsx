@@ -31,7 +31,7 @@ import {
   Layers,
   RotateCcw
 } from 'lucide-react';
-import { uid, initialEmpresa } from '../data/initialData';
+import { initialEmpresa } from '../data/initialData';
 import { DriveLinkField } from './common/DriveLinkField';
 import { isGoogleDriveUrl, formatDriveViewUrl } from '../utils/driveUtils';
 import {
@@ -47,6 +47,7 @@ import { VerCertificadoLaboralModal } from './VerCertificadoLaboralModal';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
   esSolicitudPendiente,
+  generarIdSolicitudGeneral,
   normalizarEmailSolicitud,
   puedeAprobarSolicitudesGenerales
 } from '../utils/solicitudesUtils';
@@ -286,7 +287,7 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     const sedeEmpleado = effectiveEmpleado.laboral?.lugarTrabajo || empresaActiva.centrosTrabajo?.find(c => c.esSedePrincipal)?.nombre || empresaActiva.centrosTrabajo?.[0]?.nombre || 'Sede Principal';
 
     const nueva: Solicitud = {
-      id: uid(),
+      id: generarIdSolicitudGeneral(),
       empresaNombre: empresaActiva.razonSocial || empresaActiva.nombreComercial || 'Empresa Registrada',
       sedeTrabajo: sedeEmpleado,
       empleadoId: effectiveEmpleado.id,

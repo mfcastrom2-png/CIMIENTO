@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   esSolicitudPendiente,
   fusionarSolicitudesUnicas,
+  generarIdSolicitudGeneral,
   generarIdSolicitudVacaciones,
   normalizarEmailSolicitud,
   ordenarSolicitudesRecientes,
@@ -44,12 +45,16 @@ describe('Solicitudes Sync & Approval Utilities', () => {
     expect(normalizarEmailSolicitud(undefined)).toBe('');
   });
 
-  it('generarIdSolicitudVacaciones produce IDs únicos sin colisiones de 4 dígitos', () => {
-    const ids = new Set<string>();
+  it('generarIdSolicitudVacaciones y generarIdSolicitudGeneral producen IDs únicos', () => {
+    const vacIds = new Set<string>();
+    const solIds = new Set<string>();
     for (let i = 0; i < 100; i++) {
-      ids.add(generarIdSolicitudVacaciones());
+      vacIds.add(generarIdSolicitudVacaciones());
+      solIds.add(generarIdSolicitudGeneral());
     }
-    expect(ids.size).toBe(100);
+    expect(vacIds.size).toBe(100);
+    expect(solIds.size).toBe(100);
+    expect([...solIds][0].startsWith('sol-')).toBe(true);
   });
 
   it('puedeAprobarSolicitudesGenerales bloquea empleados y asesores externos aunque tengan el permiso solicitudes', () => {

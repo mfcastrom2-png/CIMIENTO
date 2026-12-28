@@ -224,7 +224,7 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
     it('Las reglas de nómina deben permitir lectura al empleado vinculado por empleadoId aun sin email verificado', () => {
       expect(rulesContent).toContain('match /nominas/{nominaId}');
       expect(rulesContent).toContain('resource.data.empleadoId == currentUser().data.empleadoId');
-      expect(rulesContent).toContain('(isEmailVerified() && (');
+      expect(rulesContent).toContain("(isEmailVerified() && 'email' in request.auth.token && (");
     });
   });
 
@@ -317,6 +317,30 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(solBlock).toContain('canManageEpp()');
       expect(solBlock).toContain('allow update: if canManageEpp();');
       expect(solBlock).toContain('allow delete: if isAdmin();');
+    });
+  });
+
+  describe('8. Guardas CEL de existencia para tokens sin Custom Claims en /solicitudes', () => {
+    it('Debe validar existencia con "in request.auth.token" en hasRole() e isEmailVerified()', () => {
+      expect(rulesContent).toContain("'role' in request.auth.token");
+      expect(rulesContent).toContain("'superadmin' in request.auth.token");
+      expect(rulesContent).toContain("'admin_gh' in request.auth.token");
+      expect(rulesContent).toContain("'responsable_sst' in request.auth.token");
+      expect(rulesContent).toContain("'asesor_externo' in request.auth.token");
+      expect(rulesContent).toContain("'email_verified' in request.auth.token");
+      expect(rulesContent).toContain("'firebase' in request.auth.token");
+      expect(rulesContent).toContain("'rol' in currentUser().data");
+    });
+
+    it('Debe validar existencia de estado y campos de correo/empleadoId en /solicitudes', () => {
+      const solStart = rulesContent.indexOf('match /solicitudes/{solicitudId}');
+      const solEnd = rulesContent.indexOf('match /vacaciones/{vacacionId}', solStart);
+      const solBlock = rulesContent.slice(solStart, solEnd);
+
+      expect(solBlock).toContain("'estado' in request.resource.data");
+      expect(solBlock).toContain("'email' in request.auth.token");
+      expect(solBlock).toContain("'empleadoEmail' in resource.data");
+      expect(solBlock).toContain("'empleadoId' in resource.data");
     });
   });
 });

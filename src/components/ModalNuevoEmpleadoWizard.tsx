@@ -48,6 +48,7 @@ import {
   obtenerEtiquetaTipoDocumento,
   validarDocumentoContratoAntesDeGuardar
 } from '../utils/documentosExpedienteUtils';
+import { generarPasswordTemporalSeguro } from '../utils/accesoColaboradorUtils';
 import {
   User,
   MapPin,
@@ -587,7 +588,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
   // Creación simultánea de usuario de sistema
   const [crearUsuarioSistema, setCrearUsuarioSistema] = useState(!isEditing);
-  const [passwordTemporal, setPasswordTemporal] = useState('BGroup2026*');
+  const [passwordTemporal, setPasswordTemporal] = useState(() => generarPasswordTemporalSeguro());
 
   // Sugerir correo corporativo automáticamente
   const handleSugerirCorreo = () => {
@@ -1101,7 +1102,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
 
       await onGuardar(empleadoCompleto, {
         crearUsuario: crearUsuarioSistema && !isEditing,
-        passwordTemporal: passwordTemporal || 'BGroup2026*'
+        passwordTemporal: passwordTemporal.trim() || generarPasswordTemporalSeguro()
       });
 
       setResumenExito(empleadoCompleto);
@@ -1213,7 +1214,7 @@ export const ModalNuevoEmpleadoWizard: React.FC<ModalNuevoEmpleadoWizardProps> =
                     Correo de respaldo: <strong className="font-mono">{(resumenExito.email || `${resumenExito.documento}@bgroup.com.co`).toLowerCase()}</strong>
                   </span>
                   <span>
-                    Contraseña Inicial: <strong className="font-mono">{passwordTemporal.trim() || 'BGroup2026*'}</strong>
+                    Contraseña Inicial: <strong className="font-mono">{passwordTemporal.trim()}</strong>
                   </span>
                 </div>
               </div>

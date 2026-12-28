@@ -525,11 +525,12 @@ export const EmpleadosView: React.FC<EmpleadosViewProps> = ({
             } else {
               const res = await onAddEmpleado(empleadoGuardado, opciones);
               if (res && res.usuarioCreado) {
+                const tempPass = res.passwordTemporal || opciones?.passwordTemporal || '';
                 setComprobanteData({
                   usuario: res.usuarioCreado,
-                  passwordTemporal: res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*',
+                  passwordTemporal: tempPass,
                   asunto: generarAsuntoBienvenida(res.usuarioCreado),
-                  cuerpo: generarCartaBienvenida(res.usuarioCreado, res.passwordTemporal || opciones?.passwordTemporal || 'BGroup2026*'),
+                  cuerpo: generarCartaBienvenida(res.usuarioCreado, tempPass),
                   fechaEnvio: new Date().toLocaleString('es-CO'),
                   resultadoFirebase: res.resultadoEnvio
                 });

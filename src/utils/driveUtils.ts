@@ -4,6 +4,8 @@
  * Soporta renderizado de imágenes públicas sin requerir cuenta propietaria activa
  */
 
+import { sanitizeSafeUrl } from './htmlSanitizer';
+
 /**
  * Extrae el ID de un archivo de Google Drive desde varios formatos de URL
  */
@@ -41,7 +43,7 @@ export function formatDriveDirectUrl(url: string): string {
     // CDN de Google Drive de alta velocidad accesible públicamente sin sesión
     return `https://lh3.googleusercontent.com/d/${fileId}`;
   }
-  return url;
+  return sanitizeSafeUrl(url, { allowDataImage: true });
 }
 
 /**
@@ -51,13 +53,14 @@ export function formatDriveDirectUrl(url: string): string {
 export function getDriveImageCandidates(url: string): string[] {
   if (!url) return [];
   const fileId = extractDriveFileId(url);
-  if (!fileId) return [url];
+  const safeOriginal = sanitizeSafeUrl(url, { allowDataImage: true });
+  if (!fileId) return safeOriginal ? [safeOriginal] : [];
 
   return [
     `https://lh3.googleusercontent.com/d/${fileId}`,
     `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`,
     `https://drive.google.com/uc?export=view&id=${fileId}`,
-    url
+    ...(safeOriginal ? [safeOriginal] : [])
   ];
 }
 
@@ -70,7 +73,7 @@ export function formatDriveViewUrl(url: string): string {
   if (fileId) {
     return `https://drive.google.com/file/d/${fileId}/view?usp=sharing`;
   }
-  return url;
+  return sanitizeSafeUrl(url);
 }
 
 /**

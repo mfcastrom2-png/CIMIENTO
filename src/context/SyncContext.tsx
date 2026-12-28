@@ -50,6 +50,7 @@ import {
 import { useAuth } from './AuthContext';
 import { esPerfilSoloLectura, lanzarErrorSoloLectura } from '../utils/soloLecturaUtils';
 import { tienePermisoDelegadoEntregaEpp } from '../utils/eppAuthUtils';
+import { generarPasswordTemporalSeguro } from '../utils/accesoColaboradorUtils';
 import {
   fusionarSolicitudesUnicas,
   normalizarEmailSolicitud,
@@ -667,7 +668,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let usuarioCreado: UsuarioSistema | undefined;
     let resultadoEnvio: any;
-    const passwordAsignado = (opciones?.passwordTemporal || 'BGroup2026*').trim();
+    const passwordAsignado = (opciones?.passwordTemporal || '').trim() || generarPasswordTemporalSeguro();
 
     if (opciones?.crearUsuario && (emailNormalizado || empleado.persona?.numeroDocumento)) {
       const emailFinal = (emailNormalizado || `${empleado.documento || empleado.codigo}@bgroup.com.co`).trim().toLowerCase();
@@ -986,6 +987,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (esPerfilSoloLectura(currentUser)) {
       lanzarErrorSoloLectura('radicar solicitud');
     }
+    if (!fbUser) {
+      throw new Error('Su sesión de autenticación no está activa. Por favor cierre sesión e ingrese nuevamente para radicar la solicitud.');
+    }
     const emailNormalizado = normalizarEmailSolicitud(
       nuevaSolicitud.empleadoEmail || currentUser?.email || fbUser?.email
     );
@@ -999,7 +1003,14 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await guardarSolicitudGeneralFB(solicitudNormalizada);
     } catch (err: any) {
-      console.error('Error al guardar solicitud en Firestore:', err);
+      console.error('Error al guardar solicitud en Firestore:', {
+        code: err?.code,
+        message: err?.message,
+        uid: fbUser?.uid,
+        rol: currentUser?.rol,
+        estado: solicitudNormalizada.estado,
+        solicitudId: solicitudNormalizada.id
+      });
       const detalle = err?.code === 'permission-denied'
         ? 'No tiene permisos en la base de datos para radicar esta solicitud.'
         : err?.message || 'Error de conexión con la base de datos.';

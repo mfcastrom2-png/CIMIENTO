@@ -148,3 +148,45 @@ export function evaluarAccesoPorCedula(
     email
   };
 }
+
+/**
+ * Genera una contraseña temporal robusta de 12 caracteres usando CSPRNG
+ * (sin credenciales fijas o predecibles en el código fuente).
+ */
+export function generarPasswordTemporalSeguro(longitud: number = 12): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%*-_';
+  const all = upper + lower + digits + symbols;
+  const targetLen = Math.max(10, Math.min(32, longitud));
+
+  const randomIndex = (max: number): number => {
+    const arr = new Uint32Array(1);
+    if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+      globalThis.crypto.getRandomValues(arr);
+      return arr[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  };
+
+  const chars = [
+    upper[randomIndex(upper.length)],
+    lower[randomIndex(lower.length)],
+    digits[randomIndex(digits.length)],
+    symbols[randomIndex(symbols.length)]
+  ];
+
+  while (chars.length < targetLen) {
+    chars.push(all[randomIndex(all.length)]);
+  }
+
+  // Mezcla Fisher-Yates con CSPRNG
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join('');
+}
+

@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { generarPasswordTemporalSeguro } from '../utils/accesoColaboradorUtils';
 import {
   getAuth,
   signInWithEmailAndPassword,
@@ -1431,7 +1432,7 @@ export const enviarNotificacionCorreoNuevoUsuario = async (
     };
   }
 
-  const passAUsar = (passwordTemporal || 'BGroup2026*').trim();
+  const passAUsar = (passwordTemporal || '').trim() || generarPasswordTemporalSeguro();
 
   // 1. Si no es exclusivamente enlace de restablecimiento, intentar crear/verificar cuenta en Firebase Authentication
   if (!opciones?.soloRestablecimiento) {

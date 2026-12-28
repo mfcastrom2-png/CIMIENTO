@@ -40,7 +40,7 @@ import {
   validarCedulaDocumentoDian,
   validarCorreoElectronicoDian
 } from '../utils/validadorDianEmpleado';
-import { normalizarDocumentoLogin } from '../utils/accesoColaboradorUtils';
+import { normalizarDocumentoLogin, generarPasswordTemporalSeguro } from '../utils/accesoColaboradorUtils';
 import { esPerfilSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 import {
   PERMISO_GESTION_ENTREGA_EPP,
@@ -289,7 +289,7 @@ export function UsuariosView({
     dobleFactorHabilitado: false,
     permisos: obtenerPermisosPorDefecto('empleado')
   });
-  const [passwordTemporal, setPasswordTemporal] = useState<string>('BGroup2026*');
+  const [passwordTemporal, setPasswordTemporal] = useState<string>(() => generarPasswordTemporalSeguro());
   const [enviarNotificacionEmail, setEnviarNotificacionEmail] = useState<boolean>(true);
   const [copiadoFeedback, setCopiadoFeedback] = useState<boolean>(false);
   const [notificacionReenviando, setNotificacionReenviando] = useState<boolean>(false);
@@ -305,13 +305,7 @@ export function UsuariosView({
   };
 
   const handleGenerarClaveAleatoria = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let res = 'BG-';
-    for (let i = 0; i < 6; i++) {
-      res += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    res += '*';
-    setPasswordTemporal(res);
+    setPasswordTemporal(generarPasswordTemporalSeguro(12));
   };
 
   // Filtrado de usuarios
@@ -409,7 +403,7 @@ export function UsuariosView({
         console.debug('Verificación de duplicado en Firestore completada:', errQ);
       }
 
-      const claveAsignada = passwordTemporal.trim() || 'BGroup2026*';
+      const claveAsignada = passwordTemporal.trim() || generarPasswordTemporalSeguro();
       if (claveAsignada.length < 6) {
         setErrorFormulario('La contraseña provisoria debe tener al menos 6 caracteres para ser válida en Firebase Authentication.');
         return;
@@ -2008,7 +2002,7 @@ export function UsuariosView({
                     value={passwordTemporal}
                     onChange={e => setPasswordTemporal(e.target.value)}
                     className="w-full bg-[#FFFFFF] border border-[#8FA7D6] rounded-lg px-2.5 py-1.5 text-xs text-[#282829] font-mono focus:outline-none focus:ring-1 focus:ring-[#18235C]"
-                    placeholder="Ej. BGroup2026*"
+                    placeholder="Ej. Clave segura temporal (mín. 8 caracteres)"
                   />
                   <p className="text-[10px] text-[#282829]/70 mt-1">
                     Esta clave será provisoria; el colaborador deberá actualizarla obligatoriamente al primer inicio de sesión.

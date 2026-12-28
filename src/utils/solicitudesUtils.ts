@@ -31,6 +31,14 @@ export function generarIdSolicitudVacaciones(): string {
 }
 
 /**
+ * Genera un identificador único sin riesgo de colisión para solicitudes generales.
+ */
+export function generarIdSolicitudGeneral(): string {
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `sol-${Date.now()}-${randomPart}`;
+}
+
+/**
  * Determina si un usuario tiene permisos administrativos para aprobar/rechazar
  * solicitudes laborales generales (coherente con firestore.rules: isAdmin).
  */
