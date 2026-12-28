@@ -387,7 +387,7 @@ function AppLayout() {
       />
 
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FFFFFF]">
-        <header className="h-14 bg-[#18235C] border-b border-[#101740] px-2.5 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20 text-white shadow-xs min-w-0">
+        <header className="h-14 bg-[#18235C] border-b border-[#101740] px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20 text-white shadow-xs min-w-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -399,257 +399,9 @@ function AppLayout() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <span className="lg:hidden text-xs font-bold text-white truncate max-w-[110px] sm:max-w-[200px]">
-              {empresa?.nombreComercial || 'B GROUP GH'}
-            </span>
-
-            <span className="hidden xl:inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30 whitespace-nowrap shrink-0">
+            <span className="inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30 whitespace-nowrap shrink-0">
               {new Date().toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
-
-            <button
-              type="button"
-              onClick={() => navigate('/portal')}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-              title="Abrir portal de módulos"
-            >
-              <Layers className="w-3.5 h-3.5 text-[#00FF00]" />
-              <span>Portal de Módulos</span>
-            </button>
-
-            {(currentUser?.rol === 'superadmin' || currentUser?.rol === 'admin_gh' || esAsesorExterno) && (
-              <button
-                type="button"
-                onClick={() => {
-                  sessionStorage.setItem('cimiento_modulo_activo', 'comercial');
-                  setModuloActivo('comercial');
-                }}
-                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#F59E0B]/20 to-[#D97706]/20 hover:from-[#F59E0B]/30 hover:to-[#D97706]/30 border border-[#F59E0B]/40 text-[#FDE68A] text-xs font-bold transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
-                title="Acceder al módulo de Cimiento Comercial"
-              >
-                <LogoCimientoComercial size={16} />
-                <span>Cimiento Comercial</span>
-              </button>
-            )}
-
-            {empresa?.nombreComercial && (
-              <button
-                type="button"
-                onClick={() => (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? navigate('/empresa') : null}
-                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#101740] border border-emerald-500/30 text-xs transition-colors shadow-2xs shrink-0 ${
-                  (isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno) ? 'hover:bg-[#18235C] cursor-pointer text-emerald-300' : 'cursor-default text-emerald-300'
-                }`}
-                title={empresa.razonSocial || 'Empresa Activa'}
-              >
-                <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="font-bold text-white max-w-[160px] truncate">{empresa.nombreComercial}</span>
-                {empresa.nit && (
-                  <span className="text-[10px] text-emerald-400 font-mono">
-                    NIT {empresa.nit}{empresa.digitoVerificacion ? `-${empresa.digitoVerificacion}` : ''}
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => recargarDatosBajoDemanda()}
-              disabled={cargandoNube}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] hover:text-white border border-[#8FA7D6]/30 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 shrink-0"
-              title="Consultar lote actualizado de Firestore bajo demanda"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${cargandoNube ? 'animate-spin text-white' : 'text-[#8FA7D6]'}`} />
-              <span className="hidden md:inline">{cargandoNube ? 'Consultando...' : 'Actualizar Nube'}</span>
-            </button>
-
-            {isSuperAdmin ? (
-              <button
-                type="button"
-                id="btn-gestion-datos-nube"
-                onClick={() => setGestionDatosModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/40 text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                title="Administrar base de datos en la nube (Exclusivo Superadministrador)"
-              >
-                <Cloud className="w-3.5 h-3.5 text-[#8FA7D6]" />
-                <span className="hidden xl:inline text-[#8FA7D6]">Base en Nube:</span>
-                <span className="font-bold text-white">Firestore</span>
-                <span className="w-2 h-2 rounded-full bg-[#00FF00] shadow-[0_0_8px_#00FF00] animate-pulse" />
-              </button>
-            ) : (
-              <div
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#101740]/80 text-white border border-[#8FA7D6]/20 text-xs font-medium shadow-2xs shrink-0"
-                title="Conexión en Nube Activa"
-              >
-                <Cloud className="w-3.5 h-3.5 text-[#8FA7D6]" />
-                <span className="hidden xl:inline text-[#8FA7D6]">Nube:</span>
-                <span className="font-semibold text-white">Conectada</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00FF00]" />
-              </div>
-            )}
-
-            {esAsesorExterno ? (
-              <div
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 bg-sky-950/90 rounded-full border border-sky-400/40 text-xs shadow-2xs"
-                title="Perfil Asesor Externo: acceso de consulta total en todos los módulos sin permisos de edición"
-              >
-                <Eye className="w-3.5 h-3.5 text-sky-300" />
-                <span className="text-sky-200 font-medium">Perfil:</span>
-                <span className="font-semibold text-white">Asesor Externo</span>
-                <span className="text-[10px] px-1.5 py-0.5 bg-sky-900 text-sky-200 border border-sky-400/40 rounded font-bold inline-flex items-center gap-0.5">
-                  <Lock className="w-2.5 h-2.5" />
-                  Solo Lectura
-                </span>
-              </div>
-            ) : currentUser?.rol === 'empleado' ? (
-              <div
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 bg-[#101740] rounded-full border border-[#8FA7D6]/30 text-xs shadow-2xs"
-                title="Perfil Institucional de Colaborador con RBAC Estricto"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-[#8FA7D6] font-medium">Perfil:</span>
-                <span className="font-semibold text-white">Colaborador</span>
-                <span className="text-[10px] px-1.5 py-0.5 bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 rounded font-bold inline-flex items-center gap-0.5">
-                  <Lock className="w-2.5 h-2.5" />
-                  RBAC
-                </span>
-              </div>
-            ) : (isSuperAdmin || currentUser?.rol === 'admin_gh') ? (
-              <div className="hidden lg:flex items-center gap-1.5 px-2 py-1 bg-[#101740] rounded-lg border border-[#8FA7D6]/30 text-xs">
-                <span className="text-[11px] font-bold text-[#8FA7D6] flex items-center gap-1" title="Alternar entre vista de gestión y portal del colaborador">
-                  <User className="w-3 h-3 text-[#8FA7D6]" />
-                  Vista:
-                </span>
-                <button
-                  onClick={() => setUserRole('admin')}
-                  className={`px-2.5 py-0.5 rounded text-[11px] font-bold transition-colors ${
-                    userRole === 'admin'
-                      ? 'bg-[#8FA7D6] text-[#18235C] shadow-2xs'
-                      : 'text-[#8FA7D6] hover:text-white'
-                  }`}
-                >
-                  Admin
-                </button>
-                <button
-                  onClick={() => setUserRole('empleado')}
-                  className={`px-2.5 py-0.5 rounded text-[11px] font-bold transition-colors ${
-                    userRole === 'empleado'
-                      ? 'bg-[#8FA7D6] text-[#18235C] shadow-2xs'
-                      : 'text-[#8FA7D6] hover:text-white'
-                  }`}
-                >
-                  Vista Colaborador
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-            {(isSuperAdmin || currentUser?.rol === 'admin_gh' || esAsesorExterno || currentUser?.permisos?.includes('auditoria')) && (
-              <button
-                onClick={() => navigate('/auditoria')}
-                className={`hidden sm:flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors shadow-2xs ${
-                  currentPath === 'auditoria'
-                    ? 'bg-amber-400 text-[#18235C] border-amber-300 font-bold'
-                    : 'bg-[#101740] text-amber-300 hover:bg-[#18235C] border-amber-400/30'
-                }`}
-                title="Libro Mayor de Auditoría Inmutable (CST / DIAN / UGPP)"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span className="hidden md:inline font-medium">Auditoría</span>
-              </button>
-            )}
-
-            {isSuperAdmin && (
-              <button
-                onClick={() => setGestionDatosModalOpen(true)}
-                className="hidden xl:flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-[#8FA7D6] hover:bg-white text-[#18235C] font-bold transition-colors shadow-2xs"
-                title="Administración y Depuración de Bases de Datos"
-              >
-                <Database className="w-3.5 h-3.5 text-[#18235C]" />
-                <span>Base de Datos</span>
-              </button>
-            )}
-
-            {pendientesCount > 0 && (
-              <button
-                onClick={() => navigate('/solicitudes')}
-                className="flex items-center gap-1 text-xs px-2 sm:px-2.5 py-1.5 rounded-md bg-[#00FF00] text-[#18235C] font-bold transition-colors hover:opacity-90 shadow-2xs shrink-0"
-                title={`${pendientesCount} solicitud(es) por aprobar`}
-              >
-                <Bell className="w-3.5 h-3.5 text-[#18235C]" />
-                <span>{pendientesCount}</span>
-                <span className="hidden sm:inline">por aprobar</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => recargarDatosBajoDemanda()}
-              disabled={cargandoNube}
-              className="sm:hidden p-2 rounded-lg bg-[#101740] hover:bg-[#18235C] text-[#8FA7D6] border border-[#8FA7D6]/30 transition-colors cursor-pointer disabled:opacity-60"
-              aria-label="Actualizar datos"
-            >
-              <RefreshCw className={`w-4 h-4 ${cargandoNube ? 'animate-spin text-white' : 'text-[#8FA7D6]'}`} />
-            </button>
-
-            {/* Botón Centro de Notificaciones PWA (Nómina y Manual de Funciones) */}
-            <button
-              type="button"
-              onClick={() => setPwaNotifModalOpen(true)}
-              className="relative p-2 sm:p-1.5 rounded-lg bg-[#101740] hover:bg-[#18235C] text-white border border-[#8FA7D6]/30 transition-colors cursor-pointer"
-              title="Centro de Notificaciones PWA (Desprendibles de nómina y manuales de funciones)"
-              aria-label="Notificaciones"
-            >
-              <Bell className="w-4 h-4 text-[#F59E0B]" />
-              {conteoNoLeidasPwa > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[10px] font-black flex items-center justify-center shadow-xs ring-1 ring-[#18235C]">
-                  {conteoNoLeidasPwa}
-                </span>
-              )}
-            </button>
-
-            {/* Botón PWA para instalar la App en Móvil / PC */}
-            <div className="hidden sm:block">
-              <PWAInstallButton variant="header" />
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-3 border-l border-[#8FA7D6]/30">
-              <div className="hidden sm:flex w-8 h-8 rounded-lg bg-[#8FA7D6] text-[#18235C] items-center justify-center font-bold text-xs shadow-2xs border border-[#8FA7D6]">
-                {currentUser.nombre ? currentUser.nombre.slice(0, 2).toUpperCase() : 'GH'}
-              </div>
-              <div className="hidden md:block text-left">
-                <div className="text-xs font-semibold text-white leading-tight truncate max-w-[140px]">
-                  {currentUser.nombre}
-                </div>
-                <div className="text-[10px] text-[#8FA7D6] font-mono leading-tight truncate max-w-[140px]">
-                  {currentUser.email}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorCambioClave(null);
-                  setExitoCambioClave(null);
-                  setClaveActualInput('');
-                  setClaveNuevaInput('');
-                  setClaveConfirmarInput('');
-                  setModalCambiarClaveOpen(true);
-                }}
-                className="p-2 sm:p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
-                title="Cambiar mi contraseña de acceso"
-                aria-label="Cambiar contraseña"
-              >
-                <Key className="w-4 h-4 text-[#00FF00]" />
-              </button>
-              <button
-                onClick={logout}
-                className="p-2 sm:p-1.5 rounded-lg text-[#8FA7D6] hover:text-white hover:bg-[#8FA7D6]/20 transition-colors cursor-pointer"
-                title="Cerrar sesión"
-                aria-label="Cerrar sesión"
-              >
-                <LogOut className="w-4 h-4 text-rose-300 hover:text-rose-200" />
-              </button>
-            </div>
           </div>
         </header>
 
@@ -1046,11 +798,13 @@ function AppLayout() {
                     currentUser={currentUser}
                     currentEmpleadoId={currentUser?.empleadoId || currentUser?.id || empleados[0]?.id || 'e1'}
                     empleados={empleados}
+                    usuarios={usuariosList}
                     inventarioEpp={inventarioEpp}
                     solicitudesEpp={solicitudesEpp}
                     empresa={empresa}
                     onActualizarInventario={handleActualizarInventarioEpp}
                     onActualizarSolicitudes={handleActualizarSolicitudesEpp}
+                    onActualizarUsuarios={handleActualizarUsuarios}
                   />
                 }
               />

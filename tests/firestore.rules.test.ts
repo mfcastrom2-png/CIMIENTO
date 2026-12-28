@@ -318,6 +318,11 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(solBlock).toContain('allow update: if canManageEpp();');
       expect(solBlock).toContain('allow delete: if isAdmin();');
     });
+
+    it('Debe habilitar epps-inventario en canManageEpp() y bloquear autoasignación de permisos EPP al crear usuario', () => {
+      expect(rulesContent).toContain("'epps-inventario' in currentUser().data.permisos");
+      expect(rulesContent).toContain("!request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario'])");
+    });
   });
 
   describe('8. Guardas CEL de existencia para tokens sin Custom Claims en /solicitudes', () => {

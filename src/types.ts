@@ -1465,6 +1465,11 @@ export interface ItemInventarioEPP {
   lote?: string;
   fechaIngreso?: string;
   precioUnitarioEstimadoCOP?: number;
+  ultimoMovimientoTipo?: 'entrada' | 'salida';
+  ultimoMovimientoCantidad?: number;
+  ultimoMovimientoMotivo?: string;
+  ultimoMovimientoFecha?: string;
+  ultimoMovimientoUsuario?: string;
 }
 
 export type EstadoSolicitudEPP = 'Pendiente' | 'Aprobada' | 'Entregada' | 'Rechazada';

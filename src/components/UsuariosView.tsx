@@ -44,7 +44,9 @@ import { normalizarDocumentoLogin, generarPasswordTemporalSeguro } from '../util
 import { esPerfilSoloLectura, MENSAJE_SOLO_LECTURA } from '../utils/soloLecturaUtils';
 import {
   PERMISO_GESTION_ENTREGA_EPP,
-  normalizarPermisosConEpp
+  PERMISO_GESTION_INVENTARIO_EPP,
+  normalizarPermisosConEpp,
+  puedeDesignarGestoresEpp
 } from '../utils/eppAuthUtils';
 import {
   AlertCircle,
@@ -104,6 +106,7 @@ export function UsuariosView({
   const activeUserRole = userRole || currentRole || 'admin';
   const rolReal = currentUser?.rol || (activeUserRole === 'admin' ? 'admin_gh' : 'empleado');
   const esSoloLectura = esPerfilSoloLectura(currentUser);
+  const puedeDesignarEpp = puedeDesignarGestoresEpp(currentUser, rolReal);
   const puedeGestionarUsuarios =
     isSuperAdmin ||
     rolReal === 'superadmin' ||
@@ -1350,6 +1353,15 @@ export function UsuariosView({
 
                       <td className="p-3.5">
                         <div className="flex items-center gap-1 flex-wrap max-w-xs">
+                          {(u.permisos || []).includes(PERMISO_GESTION_INVENTARIO_EPP) && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 border border-emerald-300 px-1.5 py-0.5 rounded text-emerald-900 font-bold"
+                              title="Usuario designado para gestionar entradas y salidas del inventario de EPPs"
+                            >
+                              <HardHat className="w-2.5 h-2.5 text-emerald-700" />
+                              Inventario EPP
+                            </span>
+                          )}
                           {(u.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP) && (
                             <span
                               className="inline-flex items-center gap-1 text-[10px] bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded text-amber-900 font-bold"
@@ -1360,16 +1372,16 @@ export function UsuariosView({
                             </span>
                           )}
                           {(u.permisos || [])
-                            .filter(p => p !== PERMISO_GESTION_ENTREGA_EPP)
+                            .filter(p => p !== PERMISO_GESTION_ENTREGA_EPP && p !== PERMISO_GESTION_INVENTARIO_EPP)
                             .slice(0, 4)
                             .map(p => (
                               <span key={p} className="text-[10px] bg-white border border-[#8FA7D6] px-1.5 py-0.5 rounded text-[#282829] font-medium">
                                 {p}
                               </span>
                             ))}
-                          {(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP).length > 4 && (
+                          {(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP && p !== PERMISO_GESTION_INVENTARIO_EPP).length > 4 && (
                             <span className="text-[10px] bg-[#18235C] text-white px-1.5 py-0.5 rounded font-bold">
-                              +{(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP).length - 4} más
+                              +{(u.permisos || []).filter(p => p !== PERMISO_GESTION_ENTREGA_EPP && p !== PERMISO_GESTION_INVENTARIO_EPP).length - 4} más
                             </span>
                           )}
                         </div>
@@ -1929,10 +1941,36 @@ export function UsuariosView({
                 </div>
               </div>
 
-              {/* Permiso operativo delegable: Gestión y Entrega de EPPs */}
-              {nuevoUsuario.rol !== 'asesor_externo' && (
-                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70">
+              {/* Permisos operativos delegables de EPPs (exclusivo de administradores) */}
+              {puedeDesignarEpp && nuevoUsuario.rol !== 'asesor_externo' && (
+                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70 space-y-2.5">
                   <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={(nuevoUsuario.permisos || []).includes(PERMISO_GESTION_INVENTARIO_EPP)}
+                      onChange={e => {
+                        const actual = nuevoUsuario.permisos || [];
+                        const updated = e.target.checked
+                          ? normalizarPermisosConEpp([...actual, PERMISO_GESTION_INVENTARIO_EPP])
+                          : actual.filter(p => p !== PERMISO_GESTION_INVENTARIO_EPP);
+                        setNuevoUsuario({ ...nuevoUsuario, permisos: updated });
+                      }}
+                      className="rounded text-emerald-700 focus:ring-0 mt-0.5"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1.5 font-bold text-[#18235C] text-xs">
+                        <HardHat className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Gestión de Inventario EPP (Entradas y Salidas)</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-emerald-800">
+                          Solo Admin asigna
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
+                        Autoriza a registrar ingresos, entradas y salidas de unidades en el almacén de EPPs, sin acceso a nómina ni expedientes privados.
+                      </p>
+                    </div>
+                  </label>
+                  <label className="flex items-start gap-2.5 cursor-pointer pt-2 border-t border-amber-200/70">
                     <input
                       type="checkbox"
                       checked={(nuevoUsuario.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP)}
@@ -1954,7 +1992,7 @@ export function UsuariosView({
                         </span>
                       </div>
                       <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
-                        Autoriza a este usuario a ingresar stock al almacén, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
+                        Autoriza a gestionar inventario, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
                       </p>
                     </div>
                   </label>
@@ -2231,10 +2269,38 @@ export function UsuariosView({
                 </div>
               </div>
 
-              {/* Permiso operativo delegable: Gestión y Entrega de EPPs */}
-              {usuarioEditando.rol !== 'asesor_externo' && (
-                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70">
+              {/* Permisos operativos delegables de EPPs (exclusivo de administradores) */}
+              {puedeDesignarEpp && usuarioEditando.rol !== 'asesor_externo' && (
+                <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/70 space-y-2.5">
                   <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={(usuarioEditando.permisos || []).includes(PERMISO_GESTION_INVENTARIO_EPP)}
+                      onChange={e => {
+                        const actual = usuarioEditando.permisos || [];
+                        const updated = e.target.checked
+                          ? normalizarPermisosConEpp([...actual, PERMISO_GESTION_INVENTARIO_EPP])
+                          : actual.filter(p => p !== PERMISO_GESTION_INVENTARIO_EPP);
+                        setUsuarioEditando({ ...usuarioEditando, permisos: updated });
+                      }}
+                      className="rounded text-emerald-700 focus:ring-0 mt-0.5"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1.5 font-bold text-[#18235C] text-xs">
+                        <HardHat className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Gestión de Inventario EPP (Entradas y Salidas)</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-emerald-800">
+                          {(usuarioEditando.permisos || []).includes(PERMISO_GESTION_INVENTARIO_EPP)
+                            ? 'Asignado'
+                            : 'No asignado'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
+                        Autoriza a registrar ingresos, entradas y salidas de unidades en el almacén de EPPs, sin acceso a nómina ni expedientes privados.
+                      </p>
+                    </div>
+                  </label>
+                  <label className="flex items-start gap-2.5 cursor-pointer pt-2 border-t border-amber-200/70">
                     <input
                       type="checkbox"
                       checked={(usuarioEditando.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP)}
@@ -2258,7 +2324,7 @@ export function UsuariosView({
                         </span>
                       </div>
                       <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">
-                        Autoriza a este usuario a ingresar stock al almacén, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
+                        Autoriza a gestionar inventario, consultar solicitudes de cualquier colaborador, confirmar entregas oficiales y emitir actas de EPP, sin darle acceso a nómina ni expedientes privados.
                       </p>
                     </div>
                   </label>

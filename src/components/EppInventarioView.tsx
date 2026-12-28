@@ -15,6 +15,7 @@ import {
   Search,
   Filter,
   Plus,
+  Minus,
   Package,
   PackagePlus,
   AlertTriangle,
@@ -28,17 +29,23 @@ import {
   Warehouse,
   Layers,
   Calendar,
-  UserCheck
+  UserCheck,
+  UserCog
 } from 'lucide-react';
-import { limpiarBaseEppFB } from '../lib/firebase';
+import { guardarUsuarioFB, limpiarBaseEppFB } from '../lib/firebase';
 import { SolicitarEppModal } from './SolicitarEppModal';
 import { EntregarEppModal } from './EntregarEppModal';
 import { ActaEntregaEppModal } from './ActaEntregaEppModal';
 import { IngresarEppModal } from './IngresarEppModal';
 import { isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
+  PERMISO_GESTION_ENTREGA_EPP,
+  PERMISO_GESTION_INVENTARIO_EPP,
   esOperadorDelegadoEpp,
-  puedeGestionarEntregaEpp
+  normalizarPermisosConEpp,
+  puedeDesignarGestoresEpp,
+  puedeGestionarEntregaEpp,
+  puedeGestionarInventarioEpp
 } from '../utils/eppAuthUtils';
 
 interface EppInventarioViewProps {
@@ -47,11 +54,13 @@ interface EppInventarioViewProps {
   currentUser?: UsuarioSistema | null;
   currentEmpleadoId?: string;
   empleados: Empleado[];
+  usuarios?: UsuarioSistema[];
   inventarioEpp?: ItemInventarioEPP[];
   solicitudesEpp?: SolicitudEntregaEPP[];
   empresa?: ConfiguracionEmpresa;
   onActualizarInventario?: (nuevoInventario: ItemInventarioEPP[]) => void;
   onActualizarSolicitudes?: (nuevasSolicitudes: SolicitudEntregaEPP[]) => void;
+  onActualizarUsuarios?: (nuevosUsuarios: UsuarioSistema[]) => void;
 }
 
 export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
@@ -60,11 +69,13 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   currentUser,
   currentEmpleadoId = 'e6',
   empleados,
+  usuarios = [],
   inventarioEpp = [],
   solicitudesEpp = [],
   empresa,
   onActualizarInventario = () => {},
-  onActualizarSolicitudes = () => {}
+  onActualizarSolicitudes = () => {},
+  onActualizarUsuarios
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'inventario' | 'solicitudes'>('inventario');
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('TODAS');
@@ -74,6 +85,9 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   const [modalIngresoOpen, setModalIngresoOpen] = useState(false);
   const [modalSolicitarOpen, setModalSolicitarOpen] = useState(false);
   const [modalDepurarEppOpen, setModalDepurarEppOpen] = useState(false);
+  const [modalGestoresOpen, setModalGestoresOpen] = useState(false);
+  const [busquedaUsuarioGestor, setBusquedaUsuarioGestor] = useState('');
+  const [guardandoGestorId, setGuardandoGestorId] = useState<string | null>(null);
   const [depurandoEpp, setDepurandoEpp] = useState(false);
   const [mensajeDepurarEpp, setMensajeDepurarEpp] = useState<string | null>(null);
 
@@ -106,13 +120,18 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
   const [solicitudParaEntrega, setSolicitudParaEntrega] = useState<SolicitudEntregaEPP | null>(null);
   const [solicitudParaActa, setSolicitudParaActa] = useState<SolicitudEntregaEPP | null>(null);
 
-  // Modal para agregar stock a una referencia existente
+  // Modal para registrar entrada o salida de stock en una referencia existente
   const [stockItemEnEdicion, setStockItemEnEdicion] = useState<ItemInventarioEPP | null>(null);
-  const [cantidadAjusteStock, setCantidadAjusteStock] = useState<number>(5);
+  const [tipoMovimientoStock, setTipoMovimientoStock] = useState<'entrada' | 'salida'>('entrada');
+  const [cantidadAjusteStock, setCantidadAjusteStock] = useState<number>(1);
+  const [motivoMovimientoStock, setMotivoMovimientoStock] = useState<string>('Reposición de almacén');
+  const [errorMovimientoStock, setErrorMovimientoStock] = useState<string | null>(null);
 
   const currentEmpleado = empleados.find(e => e.id === currentEmpleadoId) || empleados[0];
 
   const esAdminOSst = puedeGestionarEntregaEpp(currentUser, rolSistema, userRole);
+  const puedeGestionarInventario = puedeGestionarInventarioEpp(currentUser, rolSistema, userRole);
+  const puedeDesignarGestores = puedeDesignarGestoresEpp(currentUser, rolSistema);
   const esDelegadoEpp = !esSoloLectura && esOperadorDelegadoEpp(currentUser);
   const esSuperAdmin = !esSoloLectura && (currentUser?.rol || rolSistema) === 'superadmin';
 
@@ -248,21 +267,100 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
     onActualizarSolicitudes(nuevasSolicitudes);
   };
 
-  // Handler: Agregar stock a inventario
+  // Handler: Registrar entrada o salida de stock en inventario
   const handleGuardarAjusteStock = () => {
-    if (esSoloLectura || !stockItemEnEdicion) return;
+    if (esSoloLectura || !puedeGestionarInventario || !stockItemEnEdicion) return;
+    const cantidad = Math.floor(Number(cantidadAjusteStock));
+    if (!Number.isFinite(cantidad) || cantidad <= 0) {
+      setErrorMovimientoStock('La cantidad debe ser un número entero mayor a 0.');
+      return;
+    }
+    if (tipoMovimientoStock === 'salida' && cantidad > stockItemEnEdicion.stockActual) {
+      setErrorMovimientoStock(
+        `No hay stock suficiente para registrar la salida (disponible: ${stockItemEnEdicion.stockActual} ${stockItemEnEdicion.unidad}).`
+      );
+      return;
+    }
+    const nuevoStock =
+      tipoMovimientoStock === 'entrada'
+        ? stockItemEnEdicion.stockActual + cantidad
+        : Math.max(0, stockItemEnEdicion.stockActual - cantidad);
+    const fechaMov = new Date().toISOString().replace('T', ' ').slice(0, 16);
+    const motivoLimpio =
+      motivoMovimientoStock.trim() ||
+      (tipoMovimientoStock === 'entrada' ? 'Reposición de almacén' : 'Salida operativa de bodega');
+
     const nuevoInventario = inventarioEpp.map(item => {
       if (item.id === stockItemEnEdicion.id) {
         return {
           ...item,
-          stockActual: item.stockActual + Number(cantidadAjusteStock)
+          stockActual: nuevoStock,
+          ultimoMovimientoTipo: tipoMovimientoStock,
+          ultimoMovimientoCantidad: cantidad,
+          ultimoMovimientoMotivo: motivoLimpio,
+          ultimoMovimientoFecha: fechaMov,
+          ultimoMovimientoUsuario: currentUser?.nombre || 'Usuario autorizado'
         };
       }
       return item;
     });
     onActualizarInventario(nuevoInventario);
+    setMensajeDepurarEpp(
+      `${tipoMovimientoStock === 'entrada' ? 'Entrada' : 'Salida'} registrada: ${tipoMovimientoStock === 'entrada' ? '+' : '-'}${cantidad} ${stockItemEnEdicion.unidad} de ${stockItemEnEdicion.nombre} (Stock actual: ${nuevoStock}).`
+    );
+    setTimeout(() => setMensajeDepurarEpp(null), 5000);
+    setErrorMovimientoStock(null);
     setStockItemEnEdicion(null);
   };
+
+  // Handler exclusivo de administradores para otorgar/revocar permisos de inventario o entrega EPP
+  const handleTogglePermisoEppUsuario = async (
+    usuarioTarget: UsuarioSistema,
+    permiso: typeof PERMISO_GESTION_INVENTARIO_EPP | typeof PERMISO_GESTION_ENTREGA_EPP,
+    activar: boolean
+  ) => {
+    if (!puedeDesignarGestores || usuarioTarget.rol === 'asesor_externo') return;
+    setGuardandoGestorId(usuarioTarget.id);
+    try {
+      const actuales = Array.isArray(usuarioTarget.permisos) ? usuarioTarget.permisos : [];
+      const nuevosPermisos = activar
+        ? normalizarPermisosConEpp([...actuales, permiso])
+        : actuales.filter(p => p !== permiso);
+      const actualizado: UsuarioSistema = {
+        ...usuarioTarget,
+        permisos: nuevosPermisos
+      };
+      await guardarUsuarioFB(actualizado);
+      if (onActualizarUsuarios) {
+        onActualizarUsuarios(usuarios.map(u => (u.id === actualizado.id ? actualizado : u)));
+      }
+      setMensajeDepurarEpp(
+        `Permiso ${permiso === PERMISO_GESTION_INVENTARIO_EPP ? 'de Inventario EPP (Entradas/Salidas)' : 'de Entrega de EPPs'} ${activar ? 'asignado a' : 'revocado para'} ${usuarioTarget.nombre}.`
+      );
+      setTimeout(() => setMensajeDepurarEpp(null), 4000);
+    } catch (err: any) {
+      setMensajeDepurarEpp(`No se pudo actualizar el permiso: ${err?.message || 'Verifique permisos de administrador.'}`);
+      setTimeout(() => setMensajeDepurarEpp(null), 5000);
+    } finally {
+      setGuardandoGestorId(null);
+    }
+  };
+
+  const usuariosElegiblesGestor = useMemo(() => {
+    const q = busquedaUsuarioGestor.toLowerCase().trim();
+    return usuarios.filter(u => {
+      if (u.rol === 'asesor_externo' || u.rol === 'superadmin' || u.rol === 'admin_gh' || u.rol === 'responsable_sst') {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (u.nombre || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.documento || '').toLowerCase().includes(q) ||
+        (u.cargoNombre || '').toLowerCase().includes(q)
+      );
+    });
+  }, [usuarios, busquedaUsuarioGestor]);
 
   const categoriasDisponibles: (CategoriaEPP | 'TODAS')[] = [
     'TODAS',
@@ -315,7 +413,18 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {esAdminOSst && (
+          {puedeDesignarGestores && (
+            <button
+              id="btn-designar-gestores-epp"
+              onClick={() => setModalGestoresOpen(true)}
+              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors border border-amber-300 shadow-2xs"
+              title="Designar qué usuarios pueden gestionar entradas, salidas y entregas de EPP (Exclusivo Administradores)"
+            >
+              <UserCog className="w-3.5 h-3.5 text-amber-700" />
+              <span>Designar Gestores de EPP</span>
+            </button>
+          )}
+          {puedeGestionarInventario && (
             <button
               id="btn-ingreso-epp"
               onClick={() => setModalIngresoOpen(true)}
@@ -437,7 +546,7 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
 
         {/* Search Input & Quick Action */}
         <div className="pb-1.5 flex items-center gap-2 w-full sm:w-auto">
-          {esAdminOSst && activeSubTab === 'inventario' && (
+          {puedeGestionarInventario && activeSubTab === 'inventario' && (
             <button
               onClick={() => setModalIngresoOpen(true)}
               className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors shadow-2xs shrink-0"
@@ -530,6 +639,14 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
                           >
                             {item.stockActual} {item.unidad}
                           </span>
+                          {item.ultimoMovimientoTipo && item.ultimoMovimientoCantidad && (
+                            <span
+                              className="block text-[9px] text-[#282829]/60 mt-0.5"
+                              title={`${item.ultimoMovimientoMotivo || ''} — ${item.ultimoMovimientoUsuario || ''} (${item.ultimoMovimientoFecha || ''})`}
+                            >
+                              Últ.: {item.ultimoMovimientoTipo === 'entrada' ? '+' : '-'}{item.ultimoMovimientoCantidad}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3.5 text-center text-[#282829]/70 font-mono">
                           {item.stockMinimo} {item.unidad}
@@ -544,19 +661,39 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
                           {item.ubicacionAlmacen}
                         </td>
                         <td className="py-3 px-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {esAdminOSst && (
-                              <button
-                                onClick={() => {
-                                  setStockItemEnEdicion(item);
-                                  setCantidadAjusteStock(5);
-                                }}
-                                className="px-2 py-1 bg-white border border-[#8FA7D6]/40 hover:bg-[#8FA7D6]/10 text-[#18235C] rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
-                                title="Ingresar nuevas unidades a almacén"
-                              >
-                                <Plus className="w-3 h-3 text-[#18235C]" />
-                                <span>Entrada</span>
-                              </button>
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            {puedeGestionarInventario && (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    setStockItemEnEdicion(item);
+                                    setTipoMovimientoStock('entrada');
+                                    setCantidadAjusteStock(5);
+                                    setMotivoMovimientoStock('Reposición de almacén');
+                                    setErrorMovimientoStock(null);
+                                  }}
+                                  className="px-2 py-1 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 rounded text-[11px] font-medium flex items-center gap-1 transition-colors"
+                                  title="Registrar entrada de unidades al inventario"
+                                >
+                                  <Plus className="w-3 h-3 text-emerald-700" />
+                                  <span>Entrada</span>
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setStockItemEnEdicion(item);
+                                    setTipoMovimientoStock('salida');
+                                    setCantidadAjusteStock(1);
+                                    setMotivoMovimientoStock('Salida directa de almacén');
+                                    setErrorMovimientoStock(null);
+                                  }}
+                                  disabled={item.stockActual <= 0}
+                                  className="px-2 py-1 bg-white border border-rose-300 hover:bg-rose-50 text-rose-800 rounded text-[11px] font-medium flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title="Registrar salida o baja de unidades del inventario"
+                                >
+                                  <Minus className="w-3 h-3 text-rose-700" />
+                                  <span>Salida</span>
+                                </button>
+                              </>
                             )}
                             {!esSoloLectura && (
                               <button
@@ -763,7 +900,7 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
         />
       )}
 
-      {/* Modal: Entrada / Reposición de Stock en Almacén */}
+      {/* Modal: Movimiento de Inventario (Entrada / Salida) */}
       {stockItemEnEdicion && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl border border-[#8FA7D6]/40 max-w-sm w-full p-5 space-y-4">
@@ -771,14 +908,52 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
               <div className="flex items-center gap-2">
                 <Warehouse className="w-4 h-4 text-[#18235C]" />
                 <h4 className="font-bold text-xs text-[#18235C]">
-                  Ingreso de Stock a Almacén · B GROUP
+                  Movimiento de Inventario EPP
                 </h4>
               </div>
               <button
-                onClick={() => setStockItemEnEdicion(null)}
+                onClick={() => {
+                  setStockItemEnEdicion(null);
+                  setErrorMovimientoStock(null);
+                }}
                 className="text-[#282829]/50 hover:text-[#18235C]"
               >
                 ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTipoMovimientoStock('entrada');
+                  setMotivoMovimientoStock('Reposición de almacén');
+                  setErrorMovimientoStock(null);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 transition-colors ${
+                  tipoMovimientoStock === 'entrada'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Entrada (+)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTipoMovimientoStock('salida');
+                  setMotivoMovimientoStock('Salida directa de almacén');
+                  setErrorMovimientoStock(null);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 transition-colors ${
+                  tipoMovimientoStock === 'salida'
+                    ? 'bg-rose-700 text-white border-rose-700'
+                    : 'bg-white text-rose-800 border-rose-300 hover:bg-rose-50'
+                }`}
+              >
+                <Minus className="w-3.5 h-3.5" />
+                <span>Salida (-)</span>
               </button>
             </div>
 
@@ -789,23 +964,52 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#18235C] mb-1">
-                Cantidad a Ingresar ({stockItemEnEdicion.unidad}):
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={cantidadAjusteStock}
-                onChange={e => setCantidadAjusteStock(parseInt(e.target.value) || 1)}
-                className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6]/40 rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C]"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#18235C] mb-1">
+                  Cantidad de {tipoMovimientoStock === 'entrada' ? 'Entrada' : 'Salida'} ({stockItemEnEdicion.unidad}):
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={tipoMovimientoStock === 'salida' ? stockItemEnEdicion.stockActual : undefined}
+                  value={cantidadAjusteStock}
+                  onChange={e => {
+                    setCantidadAjusteStock(parseInt(e.target.value, 10) || 1);
+                    setErrorMovimientoStock(null);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6]/40 rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#18235C] mb-1">
+                  Motivo / Observación:
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={motivoMovimientoStock}
+                  onChange={e => setMotivoMovimientoStock(e.target.value)}
+                  placeholder={tipoMovimientoStock === 'entrada' ? 'Compra, devolución, ajuste...' : 'Entrega bodega, deterioro, extravío...'}
+                  className="w-full px-3 py-2 bg-slate-50 border border-[#8FA7D6]/40 rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+                />
+              </div>
+
+              {errorMovimientoStock && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-medium">
+                  {errorMovimientoStock}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#8FA7D6]/30">
               <button
                 type="button"
-                onClick={() => setStockItemEnEdicion(null)}
+                onClick={() => {
+                  setStockItemEnEdicion(null);
+                  setErrorMovimientoStock(null);
+                }}
                 className="px-3 py-1.5 bg-white border border-[#8FA7D6]/40 rounded-lg text-xs text-[#282829]/70 hover:bg-[#8FA7D6]/10"
               >
                 Cancelar
@@ -813,9 +1017,106 @@ export const EppInventarioView: React.FC<EppInventarioViewProps> = ({
               <button
                 type="button"
                 onClick={handleGuardarAjusteStock}
-                className="px-3 py-1.5 bg-[#18235C] hover:bg-[#18235C]/90 text-white rounded-lg text-xs font-semibold shadow-xs"
+                className={`px-3 py-1.5 text-white rounded-lg text-xs font-semibold shadow-xs ${
+                  tipoMovimientoStock === 'entrada'
+                    ? 'bg-emerald-700 hover:bg-emerald-800'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
               >
-                Confirmar Entrada
+                {tipoMovimientoStock === 'entrada' ? 'Confirmar Entrada' : 'Confirmar Salida'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Designar Gestores de EPP (Exclusivo Administradores) */}
+      {puedeDesignarGestores && modalGestoresOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#18235C]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-[#8FA7D6] max-w-2xl w-full p-5 space-y-4 my-auto max-h-[90dvh] flex flex-col">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#8FA7D6]/30">
+              <div>
+                <div className="flex items-center gap-2">
+                  <UserCog className="w-4 h-4 text-amber-700" />
+                  <h4 className="font-bold text-sm text-[#18235C]">
+                    Designar Gestores de Inventario y Entrega de EPPs
+                  </h4>
+                </div>
+                <p className="text-[11px] text-[#282829]/70 mt-0.5">
+                  Solo administradores pueden otorgar o revocar estos permisos operativos. Los usuarios designados no obtienen acceso a nómina ni expedientes privados.
+                </p>
+              </div>
+              <button
+                onClick={() => setModalGestoresOpen(false)}
+                className="text-[#282829]/50 hover:text-[#18235C] font-bold px-2"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[#282829]/60" />
+              <input
+                type="text"
+                value={busquedaUsuarioGestor}
+                onChange={e => setBusquedaUsuarioGestor(e.target.value)}
+                placeholder="Buscar usuario por nombre, correo, cédula o cargo..."
+                className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-[#8FA7D6]/40 rounded-lg text-xs text-[#18235C] focus:outline-none focus:ring-1 focus:ring-[#18235C]"
+              />
+            </div>
+
+            <div className="overflow-y-auto flex-1 border border-[#8FA7D6]/30 rounded-xl divide-y divide-[#8FA7D6]/20">
+              {usuariosElegiblesGestor.map(u => {
+                const tieneInventario = (u.permisos || []).includes(PERMISO_GESTION_INVENTARIO_EPP);
+                const tieneEntrega = (u.permisos || []).includes(PERMISO_GESTION_ENTREGA_EPP);
+                const ocupado = guardandoGestorId === u.id;
+                return (
+                  <div key={u.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#18235C] truncate">{u.nombre}</div>
+                      <div className="text-[11px] text-[#282829]/70 truncate">
+                        {u.cargoNombre || u.rol} · {u.email}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#18235C] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={ocupado}
+                          checked={tieneInventario}
+                          onChange={e => handleTogglePermisoEppUsuario(u, PERMISO_GESTION_INVENTARIO_EPP, e.target.checked)}
+                          className="rounded text-emerald-700"
+                        />
+                        <span>Inventario (Entrada/Salida)</span>
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#18235C] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={ocupado}
+                          checked={tieneEntrega}
+                          onChange={e => handleTogglePermisoEppUsuario(u, PERMISO_GESTION_ENTREGA_EPP, e.target.checked)}
+                          className="rounded text-amber-700"
+                        />
+                        <span>Entregas y Actas</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+              {usuariosElegiblesGestor.length === 0 && (
+                <div className="p-6 text-center text-xs text-[#282829]/60">
+                  No se encontraron usuarios elegibles. (Los administradores y responsables SG-SST ya tienen control completo.)
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-[#8FA7D6]/30">
+              <button
+                type="button"
+                onClick={() => setModalGestoresOpen(false)}
+                className="px-4 py-1.5 bg-[#18235C] hover:bg-[#101740] text-white rounded-lg text-xs font-bold"
+              >
+                Cerrar
               </button>
             </div>
           </div>

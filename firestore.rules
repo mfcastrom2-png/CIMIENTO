@@ -69,7 +69,10 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
             && 'permisos' in currentUser().data
             && currentUser().data.permisos is list
-            && 'epps-entrega' in currentUser().data.permisos
+            && (
+              'epps-entrega' in currentUser().data.permisos
+              || 'epps-inventario' in currentUser().data.permisos
+            )
           )
         );
     }
@@ -103,6 +106,7 @@ service cloud.firestore {
           && signedIn()
           && request.auth.uid == uid
           && (!('rol' in request.resource.data) || request.resource.data.rol == 'empleado')
+          && (!('permisos' in request.resource.data) || !request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario']))
         );
 
       allow update: if isAdmin()

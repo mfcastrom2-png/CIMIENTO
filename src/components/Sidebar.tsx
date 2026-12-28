@@ -81,7 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const tienePermiso = (modulo: string) => {
     if (modulo === 'solicitudes' || modulo === 'incapacidades') return true;
     if (esAsesorExterno) return true;
-    if (modulo === 'epps' && permisos.includes('epps-entrega')) return true;
+    if (modulo === 'epps' && (permisos.includes('epps-entrega') || permisos.includes('epps-inventario'))) return true;
     if (rolReal === 'empleado') {
       if (modulo === 'evaluaciones') return true;
       if (modulo === 'documentos') return false;

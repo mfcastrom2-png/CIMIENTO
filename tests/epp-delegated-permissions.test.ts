@@ -1,8 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   PERMISO_GESTION_ENTREGA_EPP,
+  PERMISO_GESTION_INVENTARIO_EPP,
   tienePermisoDelegadoEntregaEpp,
+  tienePermisoDelegadoInventarioEpp,
   puedeGestionarEntregaEpp,
+  puedeGestionarInventarioEpp,
+  puedeDesignarGestoresEpp,
   esOperadorDelegadoEpp,
   normalizarPermisosConEpp,
 } from '../src/utils/eppAuthUtils';
@@ -63,10 +67,15 @@ describe('Permiso delegado operativo de entrega de EPPs (epps-entrega)', () => {
     expect(esOperadorDelegadoEpp({ rol: 'responsable_sst', permisos: [PERMISO_GESTION_ENTREGA_EPP] })).toBe(false);
   });
 
-  it('Agrega automáticamente el módulo epps cuando se normaliza una lista con epps-entrega', () => {
+  it('Agrega automáticamente el módulo epps cuando se normaliza una lista con epps-entrega o epps-inventario', () => {
     expect(normalizarPermisosConEpp(['dashboard', PERMISO_GESTION_ENTREGA_EPP])).toEqual([
       'dashboard',
       PERMISO_GESTION_ENTREGA_EPP,
+      'epps',
+    ]);
+    expect(normalizarPermisosConEpp(['dashboard', PERMISO_GESTION_INVENTARIO_EPP])).toEqual([
+      'dashboard',
+      PERMISO_GESTION_INVENTARIO_EPP,
       'epps',
     ]);
     expect(normalizarPermisosConEpp(['dashboard', 'epps', PERMISO_GESTION_ENTREGA_EPP, 'epps'])).toEqual([
@@ -75,5 +84,23 @@ describe('Permiso delegado operativo de entrega de EPPs (epps-entrega)', () => {
       PERMISO_GESTION_ENTREGA_EPP,
     ]);
     expect(normalizarPermisosConEpp(['dashboard'])).toEqual(['dashboard']);
+  });
+
+  it('Permite delegar gestión de inventario EPP (entradas y salidas) sin otorgar facultad de designar a otros', () => {
+    const gestorInventario = { rol: 'empleado' as const, permisos: [PERMISO_GESTION_INVENTARIO_EPP] };
+
+    expect(tienePermisoDelegadoInventarioEpp(gestorInventario)).toBe(true);
+    expect(puedeGestionarInventarioEpp(gestorInventario, 'empleado', 'empleado')).toBe(true);
+    expect(esOperadorDelegadoEpp(gestorInventario)).toBe(true);
+    expect(puedeDesignarGestoresEpp(gestorInventario, 'empleado')).toBe(false);
+  });
+
+  it('Restringe la designación de gestores EPP exclusivamente a superadmin y admin_gh', () => {
+    expect(puedeDesignarGestoresEpp({ rol: 'superadmin', permisos: [] }, 'superadmin')).toBe(true);
+    expect(puedeDesignarGestoresEpp({ rol: 'admin_gh', permisos: [] }, 'admin_gh')).toBe(true);
+    expect(puedeDesignarGestoresEpp({ rol: 'responsable_sst', permisos: ['usuarios'] }, 'responsable_sst')).toBe(false);
+    expect(puedeDesignarGestoresEpp({ rol: 'lider_area', permisos: ['usuarios', PERMISO_GESTION_INVENTARIO_EPP] }, 'lider_area')).toBe(false);
+    expect(puedeDesignarGestoresEpp({ rol: 'empleado', permisos: [PERMISO_GESTION_ENTREGA_EPP] }, 'empleado')).toBe(false);
+    expect(puedeDesignarGestoresEpp({ rol: 'asesor_externo', permisos: [] }, 'asesor_externo')).toBe(false);
   });
 });
