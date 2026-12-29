@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import crypto from 'node:crypto';
@@ -565,6 +566,13 @@ app.post('/api/enviar-correo-institucional', requireFirebaseAuth, requireAdminRo
       message: error?.message || 'Error al despachar el correo institucional'
     });
   }
+});
+
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Ruta de API no encontrada en el servidor.'
+  });
 });
 
 /**

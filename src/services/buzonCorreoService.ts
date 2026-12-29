@@ -146,7 +146,33 @@ export async function probarConexionBuzon(
         body: JSON.stringify({ config, emailDestino: emailDestinoPrueba })
       });
 
-      const data = await resp.json();
+      const contentType = resp.headers.get('content-type') || '';
+      const rawBody = await resp.text();
+      let data: any = null;
+      if (rawBody && (contentType.includes('application/json') || rawBody.trim().startsWith('{'))) {
+        try {
+          data = JSON.parse(rawBody);
+        } catch {
+          data = null;
+        }
+      }
+
+      if (!data || typeof data !== 'object') {
+        const logTimestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        const esRutaInexistente =
+          resp.status === 404 ||
+          /page could not be found|not_found/i.test(rawBody);
+        const detalle = rawBody.trim().slice(0, 200);
+        const message = esRutaInexistente
+          ? 'El servicio de correo del servidor (/api/probar-conexion-smtp) no está disponible en este entorno (HTTP 404). El sitio está servido sin el backend Express (server.ts), por ejemplo en un hosting estático. Pruebe desde la vista previa de desarrollo o despliegue el servidor Node.js completo (server.ts).'
+          : `El servidor respondió en formato no válido (HTTP ${resp.status}).${detalle ? ` Respuesta: ${detalle}` : ''}`;
+
+        return {
+          success: false,
+          message,
+          log: `[${logTimestamp}] ERROR HTTP ${resp.status}: Respuesta no JSON desde /api/probar-conexion-smtp${detalle ? ` — ${detalle}` : ''}`
+        };
+      }
 
       const nuevoRegistro: RegistroEnvioCorreo = {
         id: `log_test_${Date.now()}`,
@@ -163,9 +189,9 @@ export async function probarConexionBuzon(
       await registrarLogEnvio(nuevoRegistro);
 
       return {
-        success: data.success,
-        message: data.message,
-        log: data.log || (data.success ? '[OK] Correo despachado exitosamente.' : '[ERROR] Fallo en el servidor SMTP.')
+        success: Boolean(data.success),
+        message: data.message || (resp.ok ? 'Operación completada.' : `Error del servidor (HTTP ${resp.status}).`),
+        log: data.log || (data.success ? '[OK] Correo despachado exitosamente.' : `[ERROR HTTP ${resp.status}] Fallo en el servidor SMTP.`)
       };
     } catch (fetchErr: any) {
       // Fallback de diagnóstico en caso de fallo de red local
