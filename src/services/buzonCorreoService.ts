@@ -66,17 +66,23 @@ export async function guardarConfiguracionBuzon(
   if (isModoSoloLecturaActivo()) {
     lanzarErrorSoloLectura('guardar configuración SMTP');
   }
+  // Protección de credenciales: Nunca persistir contraseñas SMTP en texto plano en localStorage ni Firestore.
+  // Las credenciales SMTP privadas deben configurarse como variables de entorno del servidor (SMTP_PASSWORD).
+  const { passwordSmtp: _omitPassword, ...safeConfig } = config;
+  const configSinSecretos: ConfiguracionBuzonCorreo = {
+    ...safeConfig,
+    passwordSmtp: ''
+  };
+
   if (typeof window !== 'undefined') {
     try {
-      // Protección de credenciales (OWASP A02:2021): Nunca guardar contraseñas SMTP en texto plano en localStorage
-      const { passwordSmtp, ...safeConfig } = config;
-      localStorage.setItem(STORAGE_KEY_BUZON, JSON.stringify(safeConfig));
+      localStorage.setItem(STORAGE_KEY_BUZON, JSON.stringify(configSinSecretos));
     } catch {}
   }
 
   try {
     const docRef = doc(db, 'configuracion_sistema', 'buzon_correo');
-    await setDoc(docRef, config, { merge: true });
+    await setDoc(docRef, configSinSecretos, { merge: true });
   } catch (err) {
     console.warn('Aviso persistiendo buzón en Firestore:', err);
   }

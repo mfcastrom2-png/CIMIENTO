@@ -20,7 +20,8 @@
             var OrigWS = window.WebSocket;
             var MockWS = function(url, protocols) {
               var strUrl = String(url || '');
-              var isViteHmr = protocols === 'vite-hmr' || protocols === 'vite-ping' || strUrl.includes('token=') || strUrl.includes('vite');
+              var protoStr = Array.isArray(protocols) ? protocols.join(',') : String(protocols || '');
+              var isViteHmr = protoStr.includes('vite-hmr') || protoStr.includes('vite-ping') || strUrl.includes('token=') || strUrl.includes('vite');
               if (isViteHmr) {
                 var target = new EventTarget();
                 target.readyState = 1;

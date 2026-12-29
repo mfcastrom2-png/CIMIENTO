@@ -270,7 +270,7 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
     });
 
     it('Las reglas en firestore.rules deben bloquear toda escritura de asesor_externo mediante !isExternalAdvisor() y isAdmin()/isSSTorAdmin()', () => {
-      expect(rulesContent).toContain('allow update: if isSSTorAdmin() || (signedIn() && !isExternalAdvisor());');
+      expect(rulesContent).toContain("affectedKeys().hasOnly(['votos', 'participantes', 'votantes', 'candidatos', 'updatedAt'])");
       expect(rulesContent).toContain('allow create: if !isExternalAdvisor() && signedIn()');
       expect(rulesContent).toContain('&& !isExternalAdvisor()');
     });
@@ -321,7 +321,7 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
 
     it('Debe habilitar epps-inventario en canManageEpp() y bloquear autoasignación de permisos EPP al crear usuario', () => {
       expect(rulesContent).toContain("'epps-inventario' in currentUser().data.permisos");
-      expect(rulesContent).toContain("!request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario'])");
+      expect(rulesContent).toContain("!request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario', 'usuarios', 'configuracion', 'datos', 'auditoria', 'nomina'])");
     });
   });
 
@@ -346,6 +346,89 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(solBlock).toContain("'email' in request.auth.token");
       expect(solBlock).toContain("'empleadoEmail' in resource.data");
       expect(solBlock).toContain("'empleadoId' in resource.data");
+    });
+  });
+
+  describe('9. Módulo de Contratación: plantillas_contratos y otrosi_contratos', () => {
+    it('Debe restringir escritura de plantillas_contratos a isAdmin() y permitir solo tipos válidos sin eliminación', () => {
+      const start = rulesContent.indexOf('match /plantillas_contratos/{tipoId}');
+      const end = rulesContent.indexOf('match /otrosi_contratos/{otrosiId}', start);
+      const block = rulesContent.slice(start, end);
+
+      expect(block).toContain('allow read: if signedIn();');
+      expect(block).toContain('allow create, update: if isAdmin()');
+      expect(block).toContain("tipoId in ['fijo', 'indefinido', 'obra_labor']");
+      expect(block).toContain('allow delete: if false;');
+    });
+
+    it('Debe aislar otrosi_contratos por titularidad/rol y permitir al trabajador actualizar solo su firma', () => {
+      const start = rulesContent.indexOf('match /otrosi_contratos/{otrosiId}');
+      const end = rulesContent.indexOf('// Default deny catch-all', start);
+      const block = rulesContent.slice(start, end);
+
+      expect(block).toContain('allow read: if isAdmin()');
+      expect(block).toContain('isExternalAdvisor()');
+      expect(block).toContain('resource.data.empleadoId == currentUser().data.empleadoId');
+      expect(block).toContain('allow create, delete: if isAdmin();');
+      expect(block).toContain("resource.data.estado == 'Pendiente de Firma'");
+      expect(block).toContain("affectedKeys().hasOnly(['firmaTrabajador', 'estado', 'hashSha256', 'updatedAt'])");
+      expect(block).toContain("request.resource.data.firmaTrabajador is map");
+    });
+  });
+
+  describe('10. Endurecimiento contra Escalación, IDOR y Scraping', () => {
+    it('Debe bloquear cambio de empleadoId, estado o email en auto-actualización de /usuarios/{uid}', () => {
+      const start = rulesContent.indexOf('match /usuarios/{uid}');
+      const end = rulesContent.indexOf('function isValidAccesoDocId', start);
+      const block = rulesContent.slice(start, end);
+
+      expect(block).toContain('request.resource.data.empleadoId == resource.data.empleadoId');
+      expect(block).toContain('request.resource.data.estado == resource.data.estado');
+      expect(block).toContain('request.resource.data.email == resource.data.email');
+      expect(block).toContain("request.resource.data.estado == 'activo'");
+    });
+
+    it('Debe impedir listado masivo anónimo de pre-selección y restringir campos editables en /empleados', () => {
+      const start = rulesContent.indexOf('match /empleados/{empleadoId}');
+      const end = rulesContent.indexOf('match /cargos/{cargoId}', start);
+      const block = rulesContent.slice(start, end);
+
+      expect(block).toContain('allow get:');
+      expect(block).toContain('allow list:');
+      expect(block).toContain('request.query.limit == 1 && isPreseleccionRecord()');
+      expect(block).toContain('affectedKeys().hasOnly([');
+    });
+
+    it('Debe exigir titularidad en creación de /solicitudes y restringir /bitacora_correos', () => {
+      const solStart = rulesContent.indexOf('match /solicitudes/{solicitudId}');
+      const solEnd = rulesContent.indexOf('match /vacaciones/{vacacionId}', solStart);
+      const solBlock = rulesContent.slice(solStart, solEnd);
+      expect(solBlock).toContain('request.resource.data.empleadoId == currentUser().data.empleadoId');
+
+      const bitStart = rulesContent.indexOf('match /bitacora_correos/{logId}');
+      const bitEnd = rulesContent.indexOf('match /indicadores_sst/{indicadorId}', bitStart);
+      const bitBlock = rulesContent.slice(bitStart, bitEnd);
+      expect(bitBlock).toContain('allow create: if !isExternalAdvisor() && isSSTorAdmin();');
+    });
+
+    it('Debe restringir lectura de colecciones comerciales, listado de certificados y borrado en capacitaciones/votaciones', () => {
+      const certStart = rulesContent.indexOf('match /certificados_emitidos/{codigoId}');
+      const certEnd = rulesContent.indexOf('match /plantillas_contratos/{tipoId}', certStart);
+      const certBlock = rulesContent.slice(certStart, certEnd);
+      expect(certBlock).toContain('allow get: if true;');
+      expect(certBlock).toContain('allow list: if isSSTorAdmin() || isExternalAdvisor();');
+
+      const capStart = rulesContent.indexOf('match /capacitaciones/{capId}');
+      const capEnd = rulesContent.indexOf('match /auditoria_sistema/{logId}', capStart);
+      const capBlock = rulesContent.slice(capStart, capEnd);
+      expect(capBlock).toContain('request.resource.data.participantes.size() >= resource.data.participantes.size()');
+
+      const votStart = rulesContent.indexOf('match /votaciones_sst/{votacionId}');
+      const votEnd = rulesContent.indexOf('match /evaluaciones/{evaluacionId}', votStart);
+      const votBlock = rulesContent.slice(votStart, votEnd);
+      expect(votBlock).toContain("affectedKeys().hasOnly(['votos', 'participantes', 'votantes', 'candidatos', 'updatedAt'])");
+
+      expect(rulesContent).toContain('function isCommercialRole()');
     });
   });
 });

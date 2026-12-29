@@ -329,6 +329,119 @@ export interface ContratoLaboralDigital {
   hashSha256?: string;
   estado: 'Pendiente Firma' | 'Firmado' | 'Formalizado';
   observaciones?: string;
+  /** Tipo de plantilla aplicada ('fijo' | 'indefinido' | 'obra_labor') al emitir el contrato. */
+  plantillaTipo?: TipoPlantillaContrato;
+  /** Versión congelada de la plantilla legal al generar/firmar (garantiza inmutabilidad histórica). */
+  plantillaVersion?: number;
+  /** Copia HTML sanitizada y renderizada de la plantilla aplicada (nunca se sobreescribe en contratos firmados). */
+  plantillaHtmlSnapshot?: string;
+}
+
+export type TipoPlantillaContrato = 'fijo' | 'indefinido' | 'obra_labor';
+
+export interface PlantillaContratoLaboral {
+  id: TipoPlantillaContrato;
+  tipo: TipoPlantillaContrato;
+  titulo: string;
+  descripcion: string;
+  contenidoHtml: string;
+  variablesUsadas: string[];
+  version: number;
+  activa: boolean;
+  updatedAt: string;
+  actualizadoPor?: string;
+  baseLegal?: string;
+}
+
+export type TipoModificacionOtrosi =
+  | 'salario'
+  | 'cargo'
+  | 'jornada'
+  | 'modalidad'
+  | 'lugar_trabajo'
+  | 'prorroga'
+  | 'tipo_contrato'
+  | 'clausula_especial';
+
+export interface CambiosEstructuradosOtrosi {
+  nuevoSalario?: number;
+  nuevoTipoSalario?: 'Ordinario' | 'Integral' | 'Por comisión' | string;
+  nuevoAplicaAuxilioTransporte?: boolean;
+  nuevoCargoId?: string;
+  nuevoCargoNombre?: string;
+  nuevaAreaId?: string;
+  nuevaAreaNombre?: string;
+  nuevaJornada?: string;
+  nuevaModalidad?: 'Presencial' | 'Híbrida' | 'Trabajo remoto' | 'Teletrabajo' | string;
+  nuevoLugarTrabajo?: string;
+  nuevoTipoContrato?: string;
+  nuevaFechaFin?: string;
+  duracionProrrogaMeses?: number;
+  clausulaEspecialTitulo?: string;
+  clausulaEspecialTexto?: string;
+}
+
+export interface SnapshotDatosOtrosi {
+  empleadorRazonSocial: string;
+  empleadorNit: string;
+  empleadorRepLegal: string;
+  empleadorRepDoc: string;
+  empleadorDomicilio: string;
+  empleadorCiudad: string;
+  empleadoNombre: string;
+  empleadoTipoDocumento: string;
+  empleadoDocumento: string;
+  empleadoCargoActual: string;
+  empleadoAreaActual: string;
+  empleadoSalarioActual: number;
+  empleadoTipoSalarioActual: string;
+  empleadoJornadaActual: string;
+  empleadoModalidadActual: string;
+  empleadoLugarTrabajoActual: string;
+  empleadoTipoContratoActual: string;
+  empleadoFechaInicioActual: string;
+  empleadoFechaFinActual?: string;
+  codigoContratoBase: string;
+}
+
+export interface FirmaDigitalOtrosi {
+  nombre: string;
+  documento: string;
+  cargo?: string;
+  firmaUrl: string;
+  fechaHora: string;
+}
+
+export type EstadoOtrosi = 'Borrador' | 'Pendiente de Firma' | 'Firmado' | 'Anulado';
+
+export interface OtrosiContrato {
+  id: string;
+  codigoOtrosi: string;
+  numeroOtrosi: number;
+  empleadoId: string;
+  empleadoNombre: string;
+  empleadoDocumento: string;
+  codigoContratoBase: string;
+  fechaEmision: string;
+  fechaVigencia: string;
+  ciudadFirma: string;
+  tiposModificacion: TipoModificacionOtrosi[];
+  clausulasModificadas?: string;
+  motivo: string;
+  cambios: CambiosEstructuradosOtrosi;
+  snapshotDatos: SnapshotDatosOtrosi;
+  contenidoHtml: string;
+  estado: EstadoOtrosi;
+  firmaEmpleador?: FirmaDigitalOtrosi;
+  firmaTrabajador?: FirmaDigitalOtrosi;
+  hashSha256?: string;
+  aplicadoAlExpediente: boolean;
+  fechaAplicacionExpediente?: string;
+  creadoPor?: string;
+  actualizadoPor?: string;
+  createdAt: string;
+  updatedAt: string;
+  motivoAnulacion?: string;
 }
 
 export interface FlujoVinculacionEmpleado {

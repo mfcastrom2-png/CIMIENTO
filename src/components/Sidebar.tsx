@@ -83,12 +83,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (esAsesorExterno) return true;
     if (modulo === 'epps' && (permisos.includes('epps-entrega') || permisos.includes('epps-inventario'))) return true;
     if (rolReal === 'empleado') {
-      if (modulo === 'evaluaciones') return true;
+      if (modulo === 'evaluaciones' || modulo === 'contratacion') return true;
       if (modulo === 'documentos') return false;
       return permisos.includes(modulo);
     }
     if (rol === 'empleado') {
-      return ['dashboard', 'solicitudes', 'capacitaciones', 'vacaciones', 'votaciones-sst', 'epps', 'evaluaciones', 'nomina'].includes(modulo);
+      return ['dashboard', 'solicitudes', 'capacitaciones', 'vacaciones', 'votaciones-sst', 'epps', 'evaluaciones', 'nomina', 'contratacion'].includes(modulo);
     }
     if (rol === 'superadmin' || rol === 'admin_gh') return true;
     if (permisos.includes(modulo)) return true;
@@ -256,6 +256,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 CST
               </span>
             </button>
+            <button
+              id="nav-contratacion"
+              onClick={() => handleNav('contratacion')}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-left ${
+                currentView === 'contratacion'
+                  ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
+                  : 'text-white/90 hover:bg-[#8FA7D6]/15 hover:text-white'
+              }`}
+            >
+              <FileText className={`w-4 h-4 shrink-0 ${currentView === 'contratacion' ? 'text-[#18235C]' : 'text-[#8FA7D6]'}`} />
+              <span className="truncate">Contratación y Otrosí</span>
+            </button>
           </>
         )}
 
@@ -334,6 +346,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <BookOpen className={`w-4 h-4 ${currentView === 'cargos' ? 'text-[#18235C]' : 'text-[#8FA7D6]'}`} />
               <span>Mi Manual de Cargo</span>
+            </button>
+
+            <button
+              id="nav-contratacion-empleado"
+              onClick={() => handleNav('contratacion')}
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
+                currentView === 'contratacion'
+                  ? 'bg-[#8FA7D6] text-[#18235C] font-bold shadow-xs'
+                  : 'text-white/90 hover:bg-[#8FA7D6]/15 hover:text-white'
+              }`}
+            >
+              <FileText className={`w-4 h-4 ${currentView === 'contratacion' ? 'text-[#18235C]' : 'text-[#8FA7D6]'}`} />
+              <span>Mis Otrosí y Contratos</span>
             </button>
 
             <button

@@ -59,6 +59,10 @@ import {
   puedeAprobarSolicitudesGenerales
 } from '../utils/solicitudesUtils';
 import {
+  debeAplicarActualizacionRemota,
+  fusionarColeccionPorId
+} from '../utils/syncIntegrityUtils';
+import {
   collection,
   doc,
   getDoc,
@@ -285,35 +289,46 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let solEppData: SolicitudEntregaEPP[] = [];
       let usrData: UsuarioSistema[] = [];
 
-      const [carData, eppData, procData, areaData] = await Promise.all([
-        obtenerColeccionDirecta<Cargo>('cargos'),
-        obtenerColeccionDirecta<ItemInventarioEPP>('inventario_epp'),
-        obtenerColeccionDirecta<ProcesoOrganizacion>('procesos'),
-        obtenerColeccionDirecta<AreaOrganizacion>('areas')
-      ]);
-
+      let empCargaOk = false;
+      let evalCargaOk = false;
+      let usrCargaOk = false;
       let solCargaOk = false;
       let solEppCargaOk = false;
 
+      const [carRes, eppRes, procRes, areaRes] = await Promise.all([
+        obtenerColeccionDirectaConEstado<Cargo>('cargos'),
+        obtenerColeccionDirectaConEstado<ItemInventarioEPP>('inventario_epp'),
+        obtenerColeccionDirectaConEstado<ProcesoOrganizacion>('procesos'),
+        obtenerColeccionDirectaConEstado<AreaOrganizacion>('areas')
+      ]);
+
+      const carData = carRes.items;
+      const eppData = eppRes.items;
+      const procData = procRes.items;
+      const areaData = areaRes.items;
+
       if (esConsultaGlobal) {
-        const [resEmp, solRes, evAll, solEppRes, usrAll] = await Promise.all([
+        const [resEmp, solRes, evRes, solEppRes, usrRes] = await Promise.all([
           obtenerColeccionPaginada<Empleado>('empleados', 25, null),
           obtenerColeccionDirectaConEstado<Solicitud>('solicitudes'),
-          obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
+          obtenerColeccionDirectaConEstado<EvaluacionDesempeno>('evaluaciones'),
           obtenerColeccionDirectaConEstado<SolicitudEntregaEPP>('solicitudes_epp'),
-          obtenerColeccionDirecta<UsuarioSistema>('usuarios')
+          obtenerColeccionDirectaConEstado<UsuarioSistema>('usuarios')
         ]);
         empItems = resEmp.items;
+        empCargaOk = resEmp.items.length > 0 || !resEmp.hayMas;
         ultimoEmpDoc = resEmp.ultimoDoc;
         hayMasEmp = resEmp.hayMas;
         solItems = ordenarSolicitudesRecientes(solRes.items);
         solCargaOk = solRes.ok;
         ultimoSolDoc = null;
         hayMasSol = false;
-        evalData = evAll;
+        evalData = evRes.items;
+        evalCargaOk = evRes.ok;
         solEppData = solEppRes.items;
         solEppCargaOk = solEppRes.ok;
-        usrData = usrAll;
+        usrData = usrRes.items;
+        usrCargaOk = usrRes.ok;
       } else {
         // Consultas acotadas por titularidad para colaboradores y perfiles operativos (cumpliendo RBAC y Habeas Data)
         if (empId) {
@@ -378,11 +393,12 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (esSST) {
-          const [evAll, solEppRes] = await Promise.all([
-            obtenerColeccionDirecta<EvaluacionDesempeno>('evaluaciones'),
+          const [evRes, solEppRes] = await Promise.all([
+            obtenerColeccionDirectaConEstado<EvaluacionDesempeno>('evaluaciones'),
             obtenerColeccionDirectaConEstado<SolicitudEntregaEPP>('solicitudes_epp')
           ]);
-          evalData = evAll;
+          evalData = evRes.items;
+          evalCargaOk = evRes.ok;
           solEppData = solEppRes.items;
           solEppCargaOk = solEppRes.ok;
         } else if (esDelegadoEpp) {
@@ -390,38 +406,43 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           solEppData = solEppRes.items;
           solEppCargaOk = solEppRes.ok;
         } else if (empIdResuelto) {
-          solEppCargaOk = true;
+          solEppCargaOk = solEppData.length > 0;
         }
 
+        if (empItems.length > 0) empCargaOk = true;
+        if (evalData.length > 0) evalCargaOk = true;
         usrData = [currentUser];
+        usrCargaOk = true;
       }
 
       if (empItems.length > 0) {
         const norm = normalizarListaEmpleados(empItems);
-        setEmpleados(norm);
-        if (esConsultaGlobal) {
-          try {
-            localStorage.setItem('bgroup_empleados_cache', JSON.stringify(norm));
-          } catch {}
-        }
-      } else if (esConsultaGlobal) {
+        setEmpleados(prev => {
+          // Fusión segura: preserva páginas adicionales ya cargadas o ediciones locales no sobrescritas
+          const fusionados = esConsultaGlobal ? fusionarColeccionPorId(norm, prev) : norm;
+          if (esConsultaGlobal) {
+            try {
+              localStorage.setItem('bgroup_empleados_cache', JSON.stringify(fusionados));
+            } catch {}
+          }
+          return fusionados;
+        });
+      } else if (esConsultaGlobal && !empCargaOk) {
         try {
           const cached = localStorage.getItem('bgroup_empleados_cache');
           if (cached) {
             const parsed = JSON.parse(cached);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              setEmpleados(normalizarListaEmpleados(parsed));
+              setEmpleados(prev => (prev.length > 0 ? prev : normalizarListaEmpleados(parsed)));
             }
           }
         } catch {}
-      } else {
-        setEmpleados([]);
       }
       setCursorUltimoEmpleado(ultimoEmpDoc);
       setHayMasEmpleadosNube(hayMasEmp);
       const resSol = { items: solItems, ultimoDoc: ultimoSolDoc, hayMas: hayMasSol };
 
-      if (carData && carData.length > 0) {
+      if (carRes.ok && carData.length > 0) {
         const seenId = new Set<string>();
         const seenNombre = new Set<string>();
         const uniqueCargos = carData.filter(c => {
@@ -432,9 +453,9 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (nomKey) seenNombre.add(nomKey);
           return true;
         });
-        setCargos(uniqueCargos);
+        setCargos(prev => fusionarColeccionPorId(uniqueCargos, prev));
       } else {
-        // Si no hay cargos en Firestore, conservar iniciales o cargados deduplicados
+        // Si no hay cargos en Firestore o hubo fallo transitorio, conservar los ya cargados
         setCargos(prev => {
           const list = prev.length > 0 ? prev : (shouldOmitMocks ? [] : initialCargos);
           const seenId = new Set<string>();
@@ -450,25 +471,36 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
 
-      let uniqueProc = initialProcesos;
-      if (procData && procData.length > 0) {
+      let uniqueProc: ProcesoOrganizacion[] = [];
+      if (procRes.ok && procData.length > 0) {
         const seenP = new Set<string>();
         const filteredProc = procData.filter(p => {
           if (!p || !p.id || !p.nombre || !p.nombre.trim() || seenP.has(p.id)) return false;
           seenP.add(p.id);
           return true;
         });
-        if (filteredProc.length > 0) uniqueProc = filteredProc;
+        if (filteredProc.length > 0) {
+          uniqueProc = filteredProc;
+          setProcesos(prev => {
+            const fusionados = fusionarColeccionPorId(filteredProc, prev);
+            try {
+              localStorage.setItem('bgroup_procesos', JSON.stringify(fusionados));
+            } catch {}
+            return fusionados;
+          });
+        }
+      } else {
+        // Nunca sobrescribir procesos personalizados con valores de ejemplo ante una lectura vacía o fallida
+        setProcesos(prev => {
+          uniqueProc = prev;
+          return prev;
+        });
       }
-      setProcesos(uniqueProc);
-      try {
-        localStorage.setItem('bgroup_procesos', JSON.stringify(uniqueProc));
-      } catch {}
 
       const validProcIds = new Set(uniqueProc.map(p => p.id));
       const procMapByName = new Map(uniqueProc.map(p => [p.nombre.trim().toLowerCase(), p]));
 
-      if (areaData && areaData.length > 0) {
+      if (areaRes.ok && areaData.length > 0) {
         const seenA = new Set<string>();
         const uniqueArea = areaData
           .filter(a => {
@@ -495,36 +527,54 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
               procesoNombre: pNom
             };
           });
-        setAreas(uniqueArea);
-        try {
-          localStorage.setItem('bgroup_areas', JSON.stringify(uniqueArea));
-        } catch {}
+        setAreas(prev => {
+          const fusionadas = fusionarColeccionPorId(uniqueArea, prev);
+          try {
+            localStorage.setItem('bgroup_areas', JSON.stringify(fusionadas));
+          } catch {}
+          return fusionadas;
+        });
       }
 
       if (solCargaOk) {
         if (esConsultaGlobal) {
           setSolicitudes(prev => {
-            const fusionadas = resSol.items.length > 0 ? resSol.items : [];
+            if (!debeAplicarActualizacionRemota(solCargaOk, resSol.items, prev.length, esLimpio)) {
+              return prev;
+            }
+            const fusionadas = fusionarSolicitudesUnicas([resSol.items, prev]);
             try {
-              if (fusionadas.length > 0 || prev.length === 0) {
+              if (fusionadas.length > 0) {
                 localStorage.setItem('bgroup_solicitudes_cache', JSON.stringify(fusionadas));
               }
             } catch {}
             return fusionadas;
           });
-        } else {
-          setSolicitudes(resSol.items);
+        } else if (resSol.items.length > 0) {
+          setSolicitudes(prev => fusionarSolicitudesUnicas([resSol.items, prev]));
         }
         setCursorUltimaSolicitud(resSol.ultimoDoc);
         setHayMasSolicitudesNube(resSol.hayMas);
       }
 
-      setEvaluaciones(evalData);
-      setInventarioEpp(eppData);
-      if (solEppCargaOk || solEppData.length > 0) {
-        setSolicitudesEpp(solEppData);
+      if (evalCargaOk) {
+        setEvaluaciones(prev =>
+          debeAplicarActualizacionRemota(evalCargaOk, evalData, prev.length, esLimpio)
+            ? fusionarColeccionPorId(evalData, prev)
+            : prev
+        );
       }
-      if (usrData && usrData.length > 0) {
+      if (eppRes.ok) {
+        setInventarioEpp(prev =>
+          debeAplicarActualizacionRemota(eppRes.ok, eppData, prev.length, esLimpio)
+            ? fusionarColeccionPorId(eppData, prev)
+            : prev
+        );
+      }
+      if (solEppCargaOk && solEppData.length > 0) {
+        setSolicitudesEpp(prev => fusionarColeccionPorId(solEppData, prev));
+      }
+      if (usrCargaOk && usrData && usrData.length > 0) {
         const usrNormalizados = usrData.map(u => {
           const rolU = u.rol || 'empleado';
           const permsRaw = (Array.isArray(u.permisos) && u.permisos.length > 0)
@@ -536,10 +586,15 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
             permisos: rolU === 'empleado' ? permsRaw.filter(p => p !== 'documentos') : permsRaw
           };
         });
-        setUsuariosList(usrNormalizados);
-        try {
-          localStorage.setItem('bgroup_usuarios_cache', JSON.stringify(usrNormalizados));
-        } catch {}
+        setUsuariosList(prev =>
+          esConsultaGlobal ? fusionarColeccionPorId(usrNormalizados, prev) : usrNormalizados
+        );
+        // Solo cachear el directorio global cuando el usuario tiene permisos globales
+        if (esConsultaGlobal) {
+          try {
+            localStorage.setItem('bgroup_usuarios_cache', JSON.stringify(usrNormalizados));
+          } catch {}
+        }
 
         if (esAdminFull && !indiceAccesoSincronizadoRef.current) {
           indiceAccesoSincronizadoRef.current = true;
@@ -1211,7 +1266,7 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleDatosLimpiados = () => {
-    if (esPerfilSoloLectura(currentUser)) return;
+    if (esPerfilSoloLectura(currentUser) || currentUser?.rol !== 'superadmin') return;
     localStorage.setItem('bgroup_datos_limpios', 'true');
     localStorage.removeItem('bgroup_solicitudes_cache');
     localStorage.removeItem('bgroup_vacaciones_controles');
@@ -1235,23 +1290,23 @@ export const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleLimpiarEpp = () => {
-    if (esPerfilSoloLectura(currentUser)) return;
+    if (esPerfilSoloLectura(currentUser) || currentUser?.rol !== 'superadmin') return;
     setSolicitudesEpp([]);
     setInventarioEpp(prev => prev.map(item => ({ ...item, stockActual: 0 })));
   };
 
   const handleLimpiarCapacitaciones = () => {
-    if (esPerfilSoloLectura(currentUser)) return;
+    if (esPerfilSoloLectura(currentUser) || currentUser?.rol !== 'superadmin') return;
     window.dispatchEvent(new Event('storage'));
   };
 
   const handleLimpiarEstructura = () => {
-    if (esPerfilSoloLectura(currentUser)) return;
+    if (esPerfilSoloLectura(currentUser) || currentUser?.rol !== 'superadmin') return;
     setCargos(initialCargos);
   };
 
   const handleCatalogoCargado = () => {
-    if (esPerfilSoloLectura(currentUser)) return;
+    if (esPerfilSoloLectura(currentUser) || currentUser?.rol !== 'superadmin') return;
     setInventarioEpp(INITIAL_INVENTARIO_EPP.map(item => ({
       ...item,
       stockActual: 0

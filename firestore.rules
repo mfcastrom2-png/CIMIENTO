@@ -106,7 +106,20 @@ service cloud.firestore {
           && signedIn()
           && request.auth.uid == uid
           && (!('rol' in request.resource.data) || request.resource.data.rol == 'empleado')
-          && (!('permisos' in request.resource.data) || !request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario']))
+          && (!('estado' in request.resource.data) || request.resource.data.estado == 'activo')
+          && (!('permisos' in request.resource.data) || !request.resource.data.permisos.hasAny(['epps-entrega', 'epps-inventario', 'usuarios', 'configuracion', 'datos', 'auditoria', 'nomina']))
+          && (
+            !('empleadoId' in request.resource.data)
+            || request.resource.data.empleadoId == null
+            || request.resource.data.empleadoId == ''
+            || (
+              isEmailVerified()
+              && 'email' in request.auth.token
+              && exists(/databases/$(database)/documents/empleados/$(request.resource.data.empleadoId))
+              && 'email' in get(/databases/$(database)/documents/empleados/$(request.resource.data.empleadoId)).data
+              && get(/databases/$(database)/documents/empleados/$(request.resource.data.empleadoId)).data.email == request.auth.token.email
+            )
+          )
         );
 
       allow update: if isAdmin()
@@ -116,6 +129,12 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.rol == resource.data.rol
           && request.resource.data.permisos == resource.data.permisos
+          && (!('estado' in resource.data) || request.resource.data.estado == resource.data.estado)
+          && (!('email' in resource.data) || request.resource.data.email == resource.data.email)
+          && (
+            (!('empleadoId' in resource.data) && !('empleadoId' in request.resource.data))
+            || ('empleadoId' in resource.data && 'empleadoId' in request.resource.data && request.resource.data.empleadoId == resource.data.empleadoId)
+          )
         );
 
       allow delete: if hasRole(['superadmin']);
@@ -161,12 +180,8 @@ service cloud.firestore {
         && newDocs[0].tipoDocumento == 'Contrato Laboral';
     }
 
-    // 3. Empleados: Confidencialidad salarial y Habeas Data (SEC-A01 & SEC-B03)
-    // Administradores y asesores externos (solo lectura) consultan todo; colaboradores leen únicamente su propio expediente;
-    // Candidatos en pre-selección pueden consultar y diligenciar su Hoja de Vida Digital institucional.
-    // La modificación, carga y eliminación de archivos en el Repositorio de Documentos es exclusiva de administradores.
-    match /empleados/{empleadoId} {
-      allow read: if isAdmin()
+    function isEmpleadoOwnerOrAdmin(empleadoId) {
+      return isAdmin()
         || isExternalAdvisor()
         || (
           signedIn()
@@ -181,11 +196,23 @@ service cloud.firestore {
               && currentUser().data.empleadoId == empleadoId
             )
           )
-        )
-        || (
-          ('estadoLaboral' in resource.data && resource.data.estadoLaboral == 'Pre-selección')
-          || (('vinculacion' in resource.data) && 'etapaActual' in resource.data.vinculacion && resource.data.vinculacion.etapaActual in ['pre_seleccion', 'hoja_vida_completada', 'pendiente_firma_contrato', 'contrato_firmado'])
         );
+    }
+
+    function isPreseleccionRecord() {
+      return ('estadoLaboral' in resource.data && resource.data.estadoLaboral == 'Pre-selección')
+        || (('vinculacion' in resource.data) && 'etapaActual' in resource.data.vinculacion && resource.data.vinculacion.etapaActual in ['pre_seleccion', 'hoja_vida_completada', 'pendiente_firma_contrato', 'contrato_firmado']);
+    }
+
+    // 3. Empleados: Confidencialidad salarial y Habeas Data (SEC-A01 & SEC-B03)
+    // - allow get: titular, admin, asesor externo o candidato exacto en vinculación.
+    // - allow list: bloquea enumeración masiva anónima exigiendo limit(1) para consulta puntual por cédula.
+    // - allow update (Pre-selección): lista blanca estricta de campos de hoja de vida/vinculación.
+    match /empleados/{empleadoId} {
+      allow get: if isEmpleadoOwnerOrAdmin(empleadoId) || isPreseleccionRecord();
+
+      allow list: if isEmpleadoOwnerOrAdmin(empleadoId)
+        || (request.query.limit == 1 && isPreseleccionRecord());
 
       allow update: if isAdmin()
         || (
@@ -193,7 +220,21 @@ service cloud.firestore {
           && 'estadoLaboral' in resource.data
           && resource.data.estadoLaboral == 'Pre-selección'
           && request.resource.data.estadoLaboral == 'Pre-selección'
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['contrato', 'laboral', 'salario', 'salarioBase', 'rol', 'permisos', 'activo', 'email'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'persona',
+            'contacto',
+            'hojaVida',
+            'vinculacion',
+            'documentos',
+            'nombre',
+            'telefono',
+            'direccion',
+            'ciudad',
+            'fechaNacimiento',
+            'firmaTrabajador',
+            'firmaUrl',
+            'updatedAt'
+          ])
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['documentos'])
             || isOnlyAppendingSignedContractDoc()
@@ -282,6 +323,15 @@ service cloud.firestore {
           || (
             'estado' in request.resource.data
             && (request.resource.data.estado == 'Pendiente' || request.resource.data.estado == 'Radicada')
+            && (
+              (isEmailVerified() && 'email' in request.auth.token && 'empleadoEmail' in request.resource.data && request.resource.data.empleadoEmail == request.auth.token.email)
+              || (
+                exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+                && 'empleadoId' in currentUser().data
+                && 'empleadoId' in request.resource.data
+                && request.resource.data.empleadoId == currentUser().data.empleadoId
+              )
+            )
           )
         );
 
@@ -324,7 +374,12 @@ service cloud.firestore {
     match /votaciones_sst/{votacionId} {
       allow read: if signedIn();
       allow create, delete: if isSSTorAdmin();
-      allow update: if isSSTorAdmin() || (signedIn() && !isExternalAdvisor());
+      allow update: if isSSTorAdmin()
+        || (
+          signedIn()
+          && !isExternalAdvisor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votos', 'participantes', 'votantes', 'candidatos', 'updatedAt'])
+        );
     }
 
     // 8. Evaluaciones de Desempeño (SEC-A05)
@@ -401,6 +456,13 @@ service cloud.firestore {
           !isExternalAdvisor()
           && signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantes', 'updatedAt'])
+          && 'participantes' in request.resource.data
+          && request.resource.data.participantes is list
+          && (
+            !('participantes' in resource.data)
+            || !(resource.data.participantes is list)
+            || request.resource.data.participantes.size() >= resource.data.participantes.size()
+          )
         );
     }
 
@@ -441,7 +503,7 @@ service cloud.firestore {
 
     match /bitacora_correos/{logId} {
       allow read: if isAdmin() || isExternalAdvisor();
-      allow create: if !isExternalAdvisor() && signedIn();
+      allow create: if !isExternalAdvisor() && isSSTorAdmin();
       allow update, delete: if false;
     }
 
@@ -494,38 +556,82 @@ service cloud.firestore {
     }
 
     // 18. Módulo Cimiento Comercial (Cajas, Saldos, Cobros, Contratos y Arqueos Inmutables)
+    function isCommercialRole() {
+      return isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']);
+    }
+
     match /clientes_comerciales/{clienteId} {
-      allow read: if signedIn();
-      allow write: if isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']);
+      allow read: if isCommercialRole() || isExternalAdvisor();
+      allow write: if !isExternalAdvisor() && isCommercialRole();
     }
 
     match /cajas_turnos/{cajaId} {
-      allow read: if signedIn();
-      allow write: if isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']);
+      allow read: if isCommercialRole() || isExternalAdvisor();
+      allow write: if !isExternalAdvisor() && isCommercialRole();
     }
 
     match /pagos_recaudos/{pagoId} {
-      allow read: if signedIn();
-      allow create: if !isExternalAdvisor() && (isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']));
+      allow read: if isCommercialRole() || isExternalAdvisor();
+      allow create: if !isExternalAdvisor() && isCommercialRole();
       allow update, delete: if isAdmin();
     }
 
     match /contratos_clientes/{contratoId} {
-      allow read: if signedIn();
-      allow write: if isAdmin() || hasRole(['superadmin', 'admin_gh', 'asesor_comercial']);
+      allow read: if isCommercialRole() || isExternalAdvisor();
+      allow write: if !isExternalAdvisor() && (isAdmin() || hasRole(['superadmin', 'admin_gh', 'asesor_comercial']));
     }
 
     // Arqueo de caja inmutable para asesores comerciales; solo administradores pueden modificar o corregir registros
     match /arqueos_cajas/{arqueoId} {
-      allow read: if signedIn();
-      allow create: if !isExternalAdvisor() && (isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']));
+      allow read: if isCommercialRole() || isExternalAdvisor();
+      allow create: if !isExternalAdvisor() && isCommercialRole();
       allow update, delete: if isAdmin();
     }
 
-    // 19. Verificador de Documentos y Certificados Emitidos (Consulta pública de autenticidad por código, emisión SST/Admin)
+    // 19. Verificador de Documentos y Certificados Emitidos (Consulta pública puntual por código; listado restringido)
     match /certificados_emitidos/{codigoId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isSSTorAdmin() || isExternalAdvisor();
       allow write: if isSSTorAdmin();
+    }
+
+    // 20. Módulo de Contratación: Plantillas Editables por Tipo de Contrato (sin PII)
+    match /plantillas_contratos/{tipoId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && tipoId in ['fijo', 'indefinido', 'obra_labor'];
+      allow delete: if false;
+    }
+
+    // 21. Módulo de Contratación: Documentos Otrosí Modificatorios (RBAC + Habeas Data + firma bilateral controlada)
+    match /otrosi_contratos/{otrosiId} {
+      allow read: if isAdmin()
+        || isExternalAdvisor()
+        || (
+          signedIn()
+          && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+          && 'empleadoId' in currentUser().data
+          && 'empleadoId' in resource.data
+          && resource.data.empleadoId == currentUser().data.empleadoId
+        );
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (
+          !isExternalAdvisor()
+          && signedIn()
+          && 'estado' in resource.data
+          && resource.data.estado == 'Pendiente de Firma'
+          && (!('firmaTrabajador' in resource.data) || resource.data.firmaTrabajador == null)
+          && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+          && 'empleadoId' in currentUser().data
+          && 'empleadoId' in resource.data
+          && resource.data.empleadoId == currentUser().data.empleadoId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['firmaTrabajador', 'estado', 'hashSha256', 'updatedAt'])
+          && 'firmaTrabajador' in request.resource.data
+          && request.resource.data.firmaTrabajador is map
+          && 'estado' in request.resource.data
+          && request.resource.data.estado in ['Pendiente de Firma', 'Firmado']
+        );
     }
 
     // Default deny catch-all

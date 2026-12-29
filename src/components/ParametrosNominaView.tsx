@@ -34,7 +34,7 @@ interface ParametrosNominaViewProps {
 export const ParametrosNominaView: React.FC<ParametrosNominaViewProps> = ({
   parametros,
   onSaveParametros,
-  isSuperAdmin = true
+  isSuperAdmin = false
 }) => {
   const esSoloLectura = isModoSoloLecturaActivo();
   const puedeEditarParametros = isSuperAdmin && !esSoloLectura;

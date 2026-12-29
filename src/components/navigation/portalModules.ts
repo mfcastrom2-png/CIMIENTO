@@ -70,6 +70,15 @@ export const MODULOS_GESTION_HUMANA: PortalModule[] = [
     rolesAutorizados: ['superadmin', 'admin_gh', 'lider_area', 'responsable_sst', 'asesor_externo']
   },
   {
+    id: 'contratacion',
+    titulo: 'Contratación y Otrosí',
+    descripcion: 'Plantillas legales editables y generación de Otrosí.',
+    icono: FileText,
+    enlace: 'contratacion',
+    color: 'primary',
+    requierePermiso: 'contratacion'
+  },
+  {
     id: 'evaluaciones',
     titulo: 'Evaluaciones & Desempeño',
     descripcion: 'Gestión de competencias y rendimiento.',
@@ -383,6 +392,13 @@ export function getVisiblePortalModules(
             ...mod,
             titulo: 'Mi Manual de Cargo',
             descripcion: 'Consulta las funciones críticas, responsabilidades y competencias oficiales de tu cargo.'
+          };
+        }
+        if (mod.id === 'contratacion') {
+          return {
+            ...mod,
+            titulo: 'Mis Otrosí y Contratos',
+            descripcion: 'Consulta, firma digitalmente y descarga los Otrosí asociados a tu contrato.'
           };
         }
         if (mod.id === 'evaluaciones') {

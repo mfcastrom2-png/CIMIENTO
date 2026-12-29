@@ -59,7 +59,10 @@ import {
   ConfiguracionEmpresa,
   SaldoInicialEmpleadoNomina,
   ControlVacacionesEmpleado,
-  SolicitudVacacionDetalle
+  SolicitudVacacionDetalle,
+  PlantillaContratoLaboral,
+  TipoPlantillaContrato,
+  OtrosiContrato
 } from '../types';
 import { obtenerPermisosPorDefecto } from '../data/usuariosYVotacionesData';
 import { initialAreas, initialProcesos, INITIAL_CARGOS } from '../data/initialData';
@@ -2189,6 +2192,111 @@ export const escanearFuentesVacacionesFB = async (): Promise<ResultadoEscaneoVac
     eventosAuditoria: audRes.items,
     erroresPorFuente
   };
+};
+
+export const obtenerPlantillasContratoFB = async (): Promise<
+  Partial<Record<TipoPlantillaContrato, PlantillaContratoLaboral>>
+> => {
+  try {
+    const snap = await getDocs(collection(db, 'plantillas_contratos'));
+    const resultado: Partial<Record<TipoPlantillaContrato, PlantillaContratoLaboral>> = {};
+    snap.forEach(d => {
+      const data = d.data() as PlantillaContratoLaboral;
+      const key = (data?.tipo || d.id) as TipoPlantillaContrato;
+      if (key === 'fijo' || key === 'indefinido' || key === 'obra_labor') {
+        resultado[key] = { ...data, id: key, tipo: key };
+      }
+    });
+    return resultado;
+  } catch (err) {
+    console.warn('No se pudieron cargar plantillas_contratos desde Firestore:', err);
+    return {};
+  }
+};
+
+export const guardarPlantillaContratoFB = async (
+  plantilla: PlantillaContratoLaboral,
+  autor?: UsuarioSistema | null
+): Promise<void> => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') {
+    lanzarErrorSoloLectura('guardar plantilla de contrato');
+  }
+  const docRef = doc(db, 'plantillas_contratos', plantilla.tipo);
+  const payload = limpiarParaFirestore({
+    ...plantilla,
+    id: plantilla.tipo,
+    updatedAt: new Date().toISOString()
+  });
+  await setDoc(docRef, payload, { merge: true });
+  await registrarEventoAuditoria(
+    'ACTUALIZACION',
+    'plantillas_contratos',
+    `Actualizada plantilla de contrato "${plantilla.tipo}" a la versión ${plantilla.version}`,
+    autor,
+    plantilla.tipo
+  );
+};
+
+export const obtenerOtrosiContratosFB = async (
+  opciones?: { empleadoIdSoloPropio?: string }
+): Promise<{ items: OtrosiContrato[]; ok: boolean }> => {
+  try {
+    const colRef = collection(db, 'otrosi_contratos');
+    const q = opciones?.empleadoIdSoloPropio
+      ? query(colRef, where('empleadoId', '==', opciones.empleadoIdSoloPropio), limit(100))
+      : query(colRef, limit(300));
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map(d => ({ ...(d.data() as OtrosiContrato), id: d.id }))
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+    return { items, ok: true };
+  } catch (err) {
+    console.warn('No se pudieron cargar otrosi_contratos desde Firestore:', err);
+    return { items: [], ok: false };
+  }
+};
+
+export const guardarOtrosiContratoFB = async (
+  otrosi: OtrosiContrato,
+  autor?: UsuarioSistema | null,
+  opciones?: { omitirAuditoria?: boolean }
+): Promise<void> => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') {
+    lanzarErrorSoloLectura('guardar Otrosí contractual');
+  }
+  const docRef = doc(db, 'otrosi_contratos', otrosi.id);
+  const payload = limpiarParaFirestore({
+    ...otrosi,
+    updatedAt: new Date().toISOString()
+  });
+  await setDoc(docRef, payload, { merge: true });
+  if (!opciones?.omitirAuditoria) {
+    await registrarEventoAuditoria(
+      'ACTUALIZACION',
+      'otrosi_contratos',
+      `Guardado Otrosí ${otrosi.codigoOtrosi} para ${otrosi.empleadoNombre} (Estado: ${otrosi.estado})`,
+      autor,
+      otrosi.id
+    );
+  }
+};
+
+export const eliminarOtrosiContratoFB = async (
+  otrosiId: string,
+  codigoOtrosi?: string,
+  autor?: UsuarioSistema | null
+): Promise<void> => {
+  if (isModoSoloLecturaActivo() || autor?.rol === 'asesor_externo') {
+    lanzarErrorSoloLectura('eliminar borrador de Otrosí');
+  }
+  await deleteDoc(doc(db, 'otrosi_contratos', otrosiId));
+  await registrarEventoAuditoria(
+    'ELIMINACION',
+    'otrosi_contratos',
+    `Eliminado borrador de Otrosí ${codigoOtrosi || otrosiId}`,
+    autor,
+    otrosiId
+  );
 };
 
 export { migrarDocumentosConEmpresaId } from './migracionEmpresa';

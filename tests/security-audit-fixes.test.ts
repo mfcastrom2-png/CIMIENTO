@@ -105,12 +105,15 @@ describe('Security Audit Remediations', () => {
       expect(rules).toContain("isExternalAdvisor() && docId != 'buzon_correo'");
     });
 
-    it('blocks unauthenticated Pre-selección updates to privileged employee fields', () => {
-      expect(rules).toContain("hasAny(['contrato', 'laboral', 'salario', 'salarioBase', 'rol', 'permisos', 'activo', 'email'])");
+    it('blocks unauthenticated Pre-selección updates to privileged employee fields via strict whitelist', () => {
+      expect(rules).toContain("request.resource.data.diff(resource.data).affectedKeys().hasOnly([");
+      expect(rules).not.toMatch(/Pre-selecci[\s\S]*affectedKeys\(\)\.hasOnly\(\[[^\]]*'(?:contrato|laboral|salario|salarioBase|rol|permisos|activo|email)'/);
     });
 
     it('restricts pagos_recaudos and arqueos_cajas creation to commercial/admin roles', () => {
-      expect(rules).toContain("allow create: if !isExternalAdvisor() && (isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']));");
+      expect(rules).toContain("function isCommercialRole()");
+      expect(rules).toContain("return isAdmin() || hasRole(['superadmin', 'admin_gh', 'cajero', 'asesor_comercial']);");
+      expect(rules).toContain("allow create: if !isExternalAdvisor() && isCommercialRole();");
     });
   });
 });

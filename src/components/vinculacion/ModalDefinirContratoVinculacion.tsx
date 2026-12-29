@@ -7,7 +7,9 @@ import {
   CentroTrabajo,
   ConfiguracionEmpresa,
   ContratoLaboralDigital,
-  NotificacionVinculacion
+  NotificacionVinculacion,
+  PlantillaContratoLaboral,
+  TipoPlantillaContrato
 } from '../../types';
 import {
   Briefcase,
@@ -42,6 +44,17 @@ import {
   obtenerFechaInicioLabores,
   construirCamposFechaInicioUnificada
 } from '../../utils/fechaLaboralUtils';
+import { obtenerPlantillasContratoFB } from '../../lib/firebase';
+import {
+  construirMapaVariablesDesdeEmpleado,
+  ETIQUETAS_TIPO_PLANTILLA,
+  generarPlantillaBasePorTipo,
+  inferirTipoPlantillaDesdeTexto,
+  renderizarPlantillaConDatos,
+  formatearMonedaCOP,
+  numeroALetrasCOP
+} from '../../utils/contratacionUtils';
+import { formatFechaEspanolFormal } from '../../utils/contratoPdfGenerator';
 
 interface ModalDefinirContratoVinculacionProps {
   empleado: Empleado;
@@ -264,6 +277,30 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
   const [despacharNotificacionEmail, setDespacharNotificacionEmail] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
+  const [plantillasContrato, setPlantillasContrato] = useState<
+    Partial<Record<TipoPlantillaContrato, PlantillaContratoLaboral>>
+  >({});
+
+  useEffect(() => {
+    let activo = true;
+    obtenerPlantillasContratoFB()
+      .then(res => {
+        if (activo) setPlantillasContrato(res);
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  const tipoPlantillaActual = useMemo(
+    () => inferirTipoPlantillaDesdeTexto(tipoContrato),
+    [tipoContrato]
+  );
+
+  const plantillaActivaParaContrato = useMemo(() => {
+    return plantillasContrato[tipoPlantillaActual] || generarPlantillaBasePorTipo(tipoPlantillaActual);
+  }, [plantillasContrato, tipoPlantillaActual]);
 
   // Consecutivo oficial del contrato: inicia en 0001 (ej. CTR-BGROUP-2026-0001)
   const codigoContratoPrevisto = useMemo(() => {
@@ -427,6 +464,30 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
         // Ignorar fallos de localStorage
       }
 
+      // Renderizar y congelar la instantánea de la plantilla vigente según tipo de contrato
+      const variablesPlantilla = construirMapaVariablesDesdeEmpleado(empleado, empresa, {
+        cargo_nombre: cargoActual?.nombre || 'Cargo Asignado',
+        area_nombre: areaSeleccionada?.nombre || 'Área Organizacional',
+        salario_numero: formatearMonedaCOP(salarioBasico),
+        salario_letras: `${numeroALetrasCOP(Math.round(salarioBasico))} PESOS M/CTE`,
+        jornada: jornadaLaboral,
+        modalidad: modalidadTrabajo,
+        lugar_trabajo: lugarTrabajo,
+        codigo_contrato: codigoContrato,
+        tipo_contrato: tipoContrato,
+        fecha_inicio: fechaInicio ? formatFechaEspanolFormal(fechaInicio).formalLarga : formatFechaEspanolFormal().formalLarga,
+        fecha_fin: tipoContrato.toLowerCase().includes('fijo') && fechaFin
+          ? formatFechaEspanolFormal(fechaFin).formalLarga
+          : 'No aplica',
+        duracion_texto: tipoContrato.toLowerCase().includes('fijo') ? `${duracionMeses} meses` : 'indefinida',
+        periodo_prueba: `${periodoPruebaDias} días`,
+        fecha_firma: formatFechaEspanolFormal().formalLarga
+      });
+      const plantillaHtmlSnapshot = renderizarPlantillaConDatos(
+        plantillaActivaParaContrato.contenidoHtml,
+        variablesPlantilla
+      );
+
       // Crear objeto del Contrato Laboral Digital en estado 'Pendiente Firma'
       const nuevoContratoDigital: ContratoLaboralDigital = {
         id: uid(),
@@ -455,7 +516,10 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
         clausulaConfidencialidad,
         clausulaExclusividad,
         estado: 'Pendiente Firma',
-        observaciones: observacionesContrato.trim()
+        observaciones: observacionesContrato.trim(),
+        plantillaTipo: plantillaActivaParaContrato.tipo,
+        plantillaVersion: plantillaActivaParaContrato.version,
+        plantillaHtmlSnapshot
       };
 
       // Generar notificación institucional para el candidato
@@ -1202,6 +1266,20 @@ export const ModalDefinirContratoVinculacion: React.FC<ModalDefinirContratoVincu
                     <strong>Cláusula de Exclusividad Laboral (Art. 26 CST):</strong> Prestación de servicios de forma exclusiva para la organización.
                   </span>
                 </label>
+              </div>
+
+              {/* Referencia de plantilla legal aplicable */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Plantilla aplicada:{' '}
+                  <strong className="text-[#18235C]">
+                    {ETIQUETAS_TIPO_PLANTILLA[plantillaActivaParaContrato.tipo].label}
+                  </strong>{' '}
+                  · Versión {plantillaActivaParaContrato.version}
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Se congela una copia exacta al generar el contrato.
+                </span>
               </div>
 
               {/* Notificación al correo del candidato */}

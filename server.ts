@@ -16,26 +16,30 @@ app.disable('x-powered-by');
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Obtener Project ID de Firebase sin secretos hardcodeados
-function resolveFirebaseProjectId(): string {
-  if (process.env.FIREBASE_PROJECT_ID) {
-    return process.env.FIREBASE_PROJECT_ID.trim();
-  }
-  if (process.env.VITE_FIREBASE_PROJECT_ID) {
-    return process.env.VITE_FIREBASE_PROJECT_ID.trim();
-  }
+function resolveFirebaseConfig(): { projectId: string; databaseId: string } {
+  const envProjectId = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+  const envDbId = (process.env.FIREBASE_DATABASE_ID || process.env.VITE_FIREBASE_DATABASE_ID || '').trim();
+  let fileProjectId = '';
+  let fileDbId = '';
   try {
     const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
     if (fs.existsSync(configPath)) {
       const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      if (parsed?.projectId) return String(parsed.projectId).trim();
+      if (parsed?.projectId) fileProjectId = String(parsed.projectId).trim();
+      if (parsed?.firestoreDatabaseId) fileDbId = String(parsed.firestoreDatabaseId).trim();
     }
   } catch {
     // Fallback vacío provocará rechazo seguro (fail-closed)
   }
-  return '';
+  return {
+    projectId: envProjectId || fileProjectId,
+    databaseId: envDbId || fileDbId || '(default)'
+  };
 }
 
-const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const FIREBASE_RUNTIME = resolveFirebaseConfig();
+const FIREBASE_PROJECT_ID = FIREBASE_RUNTIME.projectId;
+const FIREBASE_DATABASE_ID = FIREBASE_RUNTIME.databaseId;
 const GOOGLE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 let cachedCerts: { keys: Record<string, string>; expiresAt: number } = {
@@ -158,7 +162,8 @@ async function requireFirebaseAuth(
 
   try {
     const verified = await verifyFirebaseIdToken(idToken);
-    (req as express.Request & { firebaseUser?: VerifiedFirebaseToken }).firebaseUser = verified;
+    (req as express.Request & { firebaseUser?: VerifiedFirebaseToken; firebaseIdToken?: string }).firebaseUser = verified;
+    (req as express.Request & { firebaseUser?: VerifiedFirebaseToken; firebaseIdToken?: string }).firebaseIdToken = idToken;
     return next();
   } catch {
     return res.status(401).json({
@@ -166,6 +171,90 @@ async function requireFirebaseAuth(
       message: 'Sesión inválida o expirada. Inicie sesión nuevamente.'
     });
   }
+}
+
+const ADMIN_ROLES = new Set(['superadmin', 'admin_gh']);
+
+async function requireAdminRole(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const authedReq = req as express.Request & { firebaseUser?: VerifiedFirebaseToken; firebaseIdToken?: string };
+  const user = authedReq.firebaseUser;
+  const idToken = authedReq.firebaseIdToken;
+  if (!user || !idToken) {
+    return res.status(401).json({
+      success: false,
+      message: 'Autenticación requerida.'
+    });
+  }
+
+  // Verificar primero claims firmados en el token
+  if (user.role && ADMIN_ROLES.has(user.role)) {
+    return next();
+  }
+
+  // Verificar rol real en Firestore utilizando el propio token del usuario (sin credenciales privilegiadas)
+  try {
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents/usuarios/${encodeURIComponent(user.uid)}`;
+    const resp = await fetch(docUrl, {
+      headers: {
+        Authorization: `Bearer ${idToken}`
+      }
+    });
+    if (!resp.ok) {
+      return res.status(403).json({
+        success: false,
+        message: 'No tiene permisos de administrador para ejecutar operaciones de correo corporativo.'
+      });
+    }
+    const data = (await resp.json()) as { fields?: Record<string, { stringValue?: string }> };
+    const rol = (data?.fields?.rol?.stringValue || '').trim();
+    const estado = (data?.fields?.estado?.stringValue || 'activo').trim().toLowerCase();
+    if (estado !== 'activo' || !ADMIN_ROLES.has(rol)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Acceso denegado: solo administradores activos pueden gestionar el correo corporativo.'
+      });
+    }
+    return next();
+  } catch {
+    return res.status(403).json({
+      success: false,
+      message: 'No se pudo verificar el rol de administrador para esta solicitud.'
+    });
+  }
+}
+
+function resolveSmtpConfigFromEnvAndRequest(clientConfig: Record<string, any> | undefined) {
+  const envHost = (process.env.SMTP_HOST || '').trim();
+  const envPortRaw = (process.env.SMTP_PORT || '').trim();
+  const envUser = (process.env.SMTP_USER || '').trim();
+  const envPassword = (process.env.SMTP_PASSWORD || '').trim();
+  const envFromEmail = (process.env.SMTP_FROM_EMAIL || '').trim();
+  const envFromName = (process.env.SMTP_FROM_NAME || '').trim();
+  const envSecure = (process.env.SMTP_SECURE || '').trim().toLowerCase() === 'true';
+
+  const servidorSmtp = (envHost || clientConfig?.servidorSmtp || '').trim();
+  const puertoSmtp = envPortRaw ? Number(envPortRaw) : Number(clientConfig?.puertoSmtp || 587);
+  const seguridadSmtp = envSecure ? 'SSL' : (clientConfig?.seguridadSmtp || (puertoSmtp === 465 ? 'SSL' : 'STARTTLS'));
+  const usuarioSmtp = envUser || clientConfig?.usuarioSmtp || '';
+  const passwordSmtp = envPassword || clientConfig?.passwordSmtp || '';
+  const emailRemitente = envFromEmail || clientConfig?.emailRemitente || '';
+  const nombreRemitente = envFromName || clientConfig?.nombreRemitente || 'Gestión Humana';
+
+  return {
+    servidorSmtp,
+    puertoSmtp,
+    seguridadSmtp,
+    usuarioSmtp,
+    passwordSmtp,
+    emailRemitente,
+    nombreRemitente,
+    emailRespuesta: clientConfig?.emailRespuesta,
+    firmalegalHabeasData: clientConfig?.firmalegalHabeasData
+  };
 }
 
 // Encabezados de endurecimiento de seguridad HTTP para producción (OWASP Secure Headers)
@@ -268,7 +357,7 @@ function crearTransporterSMTP(config: {
 /**
  * ENDPOINT: Probar conexión SMTP en vivo y enviar correo real de prueba (requiere sesión verificada)
  */
-app.post('/api/probar-conexion-smtp', requireFirebaseAuth, async (req, res) => {
+app.post('/api/probar-conexion-smtp', requireFirebaseAuth, requireAdminRole, async (req, res) => {
   const user = (req as express.Request & { firebaseUser?: VerifiedFirebaseToken }).firebaseUser;
   const rateKey = `${getClientIp(req)}:${user?.uid || 'anon'}`;
   if (!rateLimitCheck(rateKey)) {
@@ -278,9 +367,10 @@ app.post('/api/probar-conexion-smtp', requireFirebaseAuth, async (req, res) => {
     });
   }
 
-  const { config, emailDestino } = req.body || {};
+  const { config: rawConfig, emailDestino } = req.body || {};
+  const config = resolveSmtpConfigFromEnvAndRequest(rawConfig);
 
-  if (!config || !config.servidorSmtp || !isValidEmail(config.emailRemitente)) {
+  if (!config.servidorSmtp || !isValidEmail(config.emailRemitente)) {
     return res.status(400).json({
       success: false,
       message: 'Faltan parámetros de configuración del servidor SMTP o email remitente inválido.'
@@ -400,7 +490,7 @@ app.post('/api/probar-conexion-smtp', requireFirebaseAuth, async (req, res) => {
 /**
  * ENDPOINT: Enviar cualquier correo institucional real (requiere sesión verificada)
  */
-app.post('/api/enviar-correo-institucional', requireFirebaseAuth, async (req, res) => {
+app.post('/api/enviar-correo-institucional', requireFirebaseAuth, requireAdminRole, async (req, res) => {
   const user = (req as express.Request & { firebaseUser?: VerifiedFirebaseToken }).firebaseUser;
   const rateKey = `${getClientIp(req)}:${user?.uid || 'anon'}`;
   if (!rateLimitCheck(rateKey)) {
@@ -410,9 +500,10 @@ app.post('/api/enviar-correo-institucional', requireFirebaseAuth, async (req, re
     });
   }
 
-  const { config, destinatario, asunto, cuerpoTexto, cuerpoHtml } = req.body || {};
+  const { config: rawConfig, destinatario, asunto, cuerpoTexto, cuerpoHtml } = req.body || {};
+  const config = resolveSmtpConfigFromEnvAndRequest(rawConfig);
 
-  if (!config || !config.servidorSmtp || !isValidEmail(config.emailRemitente)) {
+  if (!config.servidorSmtp || !isValidEmail(config.emailRemitente)) {
     return res.status(400).json({
       success: false,
       message: 'Faltan parámetros de configuración del buzón corporativo o remitente inválido.'
@@ -484,10 +575,25 @@ async function startServer() {
   const httpServer = http.createServer(app);
 
   if (!isProd) {
+    // Evitar que navegadores con un dev-sw.js previo queden atrapados en caché obsoleta o bucles de recarga
+    app.get(['/dev-sw.js', '/sw.js'], (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.send(`self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+    await self.registration.unregister();
+  })());
+});`);
+    });
+
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: false
+        hmr: false,
+        allowedHosts: ['.run.app', '.usercontent.goog', '.googleusercontent.com', 'localhost', '127.0.0.1']
       },
       appType: 'spa'
     });

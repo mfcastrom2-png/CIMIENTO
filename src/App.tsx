@@ -47,6 +47,7 @@ import { LogoCimientoComercial } from './components/logos/LogosModulos';
 import { ModuloSistema } from './types';
 import { ModulosPortalView } from './components/navigation/ModulosPortalView';
 import { IncapacidadesView } from './components/IncapacidadesView';
+import { ContratacionView } from './components/contratacion/ContratacionView';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 import { PWANotificationCenterModal } from './components/pwa/PWANotificationCenterModal';
 import { pwaNotificationService } from './services/pwaNotificationService';
@@ -606,6 +607,20 @@ function AppLayout() {
                     cargandoNube={cargandoNube}
                     onRefrescarNube={recargarDatosBajoDemanda}
                     onNavigate={(view) => navigate('/' + view)}
+                  />
+                }
+              />
+              <Route
+                path="/contratacion"
+                element={
+                  <ContratacionView
+                    empleados={empleados}
+                    cargos={cargos}
+                    areas={areas}
+                    empresa={empresa}
+                    currentUser={currentUser}
+                    userRole={userRole}
+                    onUpdateEmpleado={handleUpdateEmpleado}
                   />
                 }
               />

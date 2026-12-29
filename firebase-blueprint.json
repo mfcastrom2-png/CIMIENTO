@@ -181,6 +181,50 @@
         "valorPagadoCOP": { "type": "number", "description": "Valor remunerado en COP" },
         "updatedAt": { "type": "string", "description": "Marca de tiempo ISO de última actualización" }
       }
+    },
+    "PlantillaContratoLaboral": {
+      "collection": "plantillas_contratos",
+      "fields": {
+        "id": { "type": "string", "description": "Identificador por tipo: fijo, indefinido u obra_labor" },
+        "tipo": { "type": "string", "description": "Tipo de contrato laboral (fijo, indefinido, obra_labor)" },
+        "titulo": { "type": "string", "description": "Título oficial de la plantilla" },
+        "descripcion": { "type": "string", "description": "Descripción y alcance legal de la plantilla" },
+        "contenidoHtml": { "type": "string", "description": "Contenido HTML sanitizado con variables dinámicas {{variable}}" },
+        "variablesUsadas": { "type": "array", "description": "Lista de tokens de variables usados en la plantilla" },
+        "version": { "type": "number", "description": "Número correlativo de versión de la plantilla" },
+        "activa": { "type": "boolean", "description": "Indica si está activa para nuevas vinculaciones" },
+        "updatedAt": { "type": "string", "description": "Marca de tiempo ISO de última actualización" },
+        "actualizadoPor": { "type": "string", "description": "Usuario administrador que actualizó la plantilla" },
+        "baseLegal": { "type": "string", "description": "Referencia normativa (CST / Ley 2466 de 2025)" }
+      }
+    },
+    "OtrosiContrato": {
+      "collection": "otrosi_contratos",
+      "fields": {
+        "id": { "type": "string", "description": "Identificador único del Otrosí" },
+        "codigoOtrosi": { "type": "string", "description": "Código consecutivo oficial OTS-BGROUP-AAAA-0001" },
+        "numeroOtrosi": { "type": "number", "description": "Consecutivo numérico" },
+        "empleadoId": { "type": "string", "description": "ID del colaborador titular" },
+        "empleadoNombre": { "type": "string", "description": "Nombre completo del colaborador" },
+        "empleadoDocumento": { "type": "string", "description": "Documento de identidad del colaborador" },
+        "codigoContratoBase": { "type": "string", "description": "Código del contrato laboral base modificado" },
+        "fechaEmision": { "type": "string", "description": "Fecha de emisión YYYY-MM-DD" },
+        "fechaVigencia": { "type": "string", "description": "Fecha desde la cual rigen los cambios YYYY-MM-DD" },
+        "ciudadFirma": { "type": "string", "description": "Ciudad de suscripción" },
+        "tiposModificacion": { "type": "array", "description": "Lista de tipos de modificación incluidos" },
+        "motivo": { "type": "string", "description": "Justificación de la modificación contractual" },
+        "cambios": { "type": "object", "description": "Valores estructurados nuevos a aplicar al expediente tras firma bilateral" },
+        "snapshotDatos": { "type": "object", "description": "Instantánea de empleador y empleado al momento de emisión" },
+        "contenidoHtml": { "type": "string", "description": "Texto legal HTML sanitizado del Otrosí" },
+        "estado": { "type": "string", "description": "Borrador, Pendiente de Firma, Firmado o Anulado" },
+        "firmaEmpleador": { "type": "object", "description": "Datos y trazo digital de firma del empleador" },
+        "firmaTrabajador": { "type": "object", "description": "Datos y trazo digital de firma del trabajador" },
+        "hashSha256": { "type": "string", "description": "Sello criptográfico SHA-256 de integridad" },
+        "aplicadoAlExpediente": { "type": "boolean", "description": "Bandera de aplicación única al expediente laboral" },
+        "fechaAplicacionExpediente": { "type": "string", "description": "Fecha ISO en que se actualizó el expediente" },
+        "createdAt": { "type": "string", "description": "Marca de tiempo ISO de creación" },
+        "updatedAt": { "type": "string", "description": "Marca de tiempo ISO de última actualización" }
+      }
     }
   }
 }

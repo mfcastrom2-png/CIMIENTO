@@ -45,6 +45,8 @@ import {
 } from '../../services/vinculacionService';
 import { registrarCertificadoEmitido } from '../../services/verificacionCertificadosService';
 import { obtenerFechaInicioLabores } from '../../utils/fechaLaboralUtils';
+import { sanitizePreviewHtml } from '../../utils/htmlSanitizer';
+import { generarPdfDocumentoLegalHtml } from '../../utils/otrosiPdfGenerator';
 
 interface ModalFirmaContratoLaboralProps {
   empleado: Empleado;
@@ -116,6 +118,18 @@ export const ModalFirmaContratoLaboral: React.FC<ModalFirmaContratoLaboralProps>
         firmaNombreOverride: firmaNombre,
         firmaDocumentoOverride: firmaDocumento
       });
+
+      if (contrato?.plantillaHtmlSnapshot) {
+        const okCustom = await generarPdfDocumentoLegalHtml({
+          titulo: contrato.tipoContrato || 'Contrato Individual de Trabajo',
+          subtitulo: `Contrato Laboral · Plantilla v${contrato.plantillaVersion || 1} · ${estadoDoc}`,
+          codigoDocumento: codContrato,
+          contenidoHtml: contrato.plantillaHtmlSnapshot,
+          empresa,
+          nombreArchivo
+        });
+        if (okCustom) return;
+      }
 
       const exitoVectorial = await generarPdfContratoLaboralVectorial(datosPdf, nombreArchivo);
 
@@ -879,7 +893,18 @@ export const ModalFirmaContratoLaboral: React.FC<ModalFirmaContratoLaboralProps>
             </p>
           </div>
 
-          {/* EL ARTICULADO COMPLETO DEL MODELO DE CONTRATO (25 CLÁUSULAS VERBATIM) */}
+          {/* Si el contrato se emitió desde una plantilla editable congelada, renderizar exactamente esa versión */}
+          {contrato?.plantillaHtmlSnapshot ? (
+            <div className="p-5 sm:p-7 bg-white rounded-2xl border border-slate-200 shadow-2xs print:border-0 print:p-0 space-y-3">
+              <div className="text-[11px] text-slate-500 pb-2 border-b border-slate-100">
+                Texto congelado desde plantilla oficial · Versión {contrato.plantillaVersion || 1}
+              </div>
+              <div
+                className="text-[13px] text-slate-800 leading-[1.65] [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-[#18235C] [&_h2]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#18235C] [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6"
+                dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(contrato.plantillaHtmlSnapshot) }}
+              />
+            </div>
+          ) : (
           <div className="space-y-4 text-[12.5px] text-slate-800 leading-[1.65] p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xs divide-y divide-slate-100 print:border-0 print:p-0 print:space-y-3">
             <div className="pt-2 evitar-salto">
               <p className="text-justify">
@@ -1046,6 +1071,7 @@ export const ModalFirmaContratoLaboral: React.FC<ModalFirmaContratoLaboralProps>
               </p>
             </div>
           </div>
+          )}
 
           {/* CUADRO FORMAL DE FIRMAS DE LAS PARTES */}
           <div className="border border-slate-200 rounded-2xl p-5 bg-slate-50/50 space-y-4 evitar-salto">

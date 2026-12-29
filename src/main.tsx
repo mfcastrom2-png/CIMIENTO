@@ -59,21 +59,42 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// Registro de Service Worker PWA para capacidades offline y aceleración móvil
+// Registro de Service Worker PWA únicamente en producción fuera de vistas previas de desarrollo.
+// En desarrollo o en hosts de vista previa (ais-dev / ais-pre), desregistra SW previos para evitar caché obsoleta o bucles de recarga.
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  import('virtual:pwa-register')
-    .then(({ registerSW }) => {
-      registerSW({
-        immediate: true,
-        onNeedRefresh() {
-          console.info('PWA: Nueva versión disponible.');
-        },
-        onOfflineReady() {
-          console.info('PWA: La aplicación está lista para funcionar sin conexión.');
-        },
+  const host = window.location.hostname || '';
+  const isAiStudioPreview = host.startsWith('ais-dev-') || host.startsWith('ais-pre-');
+
+  if (import.meta.env.DEV || isAiStudioPreview) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((registration) => {
+        registration.unregister().catch(() => {});
       });
-    })
-    .catch((err) => {
-      console.debug('Service Worker no inicializado en entorno de desarrollo:', err);
-    });
+    }).catch(() => {});
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        keys.forEach((key) => {
+          if (key.includes('workbox') || key.includes('precache')) {
+            caches.delete(key).catch(() => {});
+          }
+        });
+      }).catch(() => {});
+    }
+  } else {
+    import('virtual:pwa-register')
+      .then(({ registerSW }) => {
+        registerSW({
+          immediate: true,
+          onNeedRefresh() {
+            console.info('PWA: Nueva versión disponible.');
+          },
+          onOfflineReady() {
+            console.info('PWA: La aplicación está lista para funcionar sin conexión.');
+          },
+        });
+      })
+      .catch((err) => {
+        console.debug('Service Worker no inicializado:', err);
+      });
+  }
 }

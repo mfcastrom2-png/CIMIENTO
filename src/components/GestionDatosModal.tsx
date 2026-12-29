@@ -57,7 +57,7 @@ export const GestionDatosModal: React.FC<GestionDatosModalProps> = ({
   onLimpiarEpp,
   onLimpiarCapacitaciones,
   onLimpiarEstructura,
-  isSuperAdmin = true
+  isSuperAdmin = false
 }) => {
   if (!isSuperAdmin || isModoSoloLecturaActivo()) {
     return (

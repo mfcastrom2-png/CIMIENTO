@@ -20,7 +20,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { initialEmpresa } from '../data/initialData';
 import { Empleado } from '../types';
 
-export type TipoDocumentoVerificable = 'Diploma SST' | 'Certificado Laboral' | 'Contrato Laboral';
+export type TipoDocumentoVerificable = 'Diploma SST' | 'Certificado Laboral' | 'Contrato Laboral' | 'Otrosí Contractual';
 
 export interface RegistroCertificadoVerificable {
   codigoVerificacion: string;

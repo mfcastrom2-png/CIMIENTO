@@ -21,7 +21,11 @@ const DANGEROUS_ELEMENTS = new Set([
   'animate',
   'animatemotion',
   'animatetransform',
-  'set'
+  'set',
+  'math',
+  'template',
+  'noscript',
+  'style'
 ]);
 const URL_ATTRIBUTES = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'poster', 'background']);
 
@@ -71,12 +75,22 @@ export function sanitizePreviewHtml(rawHtml: string): string {
   if (!rawHtml || typeof rawHtml !== 'string') return '';
 
   if (typeof DOMParser === 'undefined') {
+    const blockedPairTags =
+      'script|style|math|template|noscript|iframe|object|embed|applet|meta|link|base|form|frame|frameset|foreignobject|animate|animatemotion|animatetransform|set';
+    const pairRegex = new RegExp(`<(${blockedPairTags})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+    const singleRegex = new RegExp(`<(${blockedPairTags})\\b[^>]*\\/?>`, 'gi');
     return rawHtml
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-      .replace(/<(iframe|object|embed|applet|meta|link|base|form)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-      .replace(/<(iframe|object|embed|applet|meta|link|base)\b[^>]*\/?>/gi, '')
-      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(href|src|xlink:href|action|formaction)\s*=\s*(["'])\s*(javascript|vbscript|data\s*:\s*text\/html)[^"']*\2/gi, '$1=$2$2');
+      .replace(pairRegex, '')
+      .replace(singleRegex, '')
+      .replace(/\s+(on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(
+        /\s+style\s*=\s*(["'])(?:[^"']*(?:expression\s*\(|behavior\s*:|@import|javascript\s*:|vbscript\s*:|url\s*\()[^"']*)\1/gi,
+        ''
+      )
+      .replace(
+        /(href|src|xlink:href|action|formaction|poster|background)\s*=\s*(["'])\s*(javascript|vbscript|data\s*:\s*text\/html)[^"']*\2/gi,
+        '$1=$2$2'
+      );
   }
 
   const parser = new DOMParser();
@@ -118,7 +132,10 @@ export function sanitizePreviewHtml(rawHtml: string): string {
           continue;
         }
 
-        if (name === 'style' && /(expression\s*\(|javascript\s*:|vbscript\s*:|url\s*\(\s*['"]?\s*(javascript|vbscript|data:text\/html))/i.test(value)) {
+        if (
+          name === 'style' &&
+          /(expression\s*\(|behavior\s*:|@import|javascript\s*:|vbscript\s*:|url\s*\()/i.test(value)
+        ) {
           el.removeAttribute(attr.name);
         }
       }
