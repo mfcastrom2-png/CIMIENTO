@@ -9,7 +9,6 @@ import {
   FileCheck2,
   Palmtree,
   FileText,
-  Mail,
   UserCog,
   Database,
   QrCode,
@@ -273,17 +272,6 @@ export const MODULOS_ADMINISTRACION: PortalModule[] = [
     requierePermiso: 'usuarios',
     esAdmin: true,
     badge: 'RBAC'
-  },
-  {
-    id: 'buzon-correo',
-    titulo: 'Buzón de Notificaciones',
-    descripcion: 'Configuración SMTP y envíos.',
-    icono: Mail,
-    enlace: 'buzon-correo',
-    color: 'secondary',
-    requierePermiso: 'buzon-correo',
-    esAdmin: true,
-    badge: 'SMTP'
   },
   {
     id: 'auditoria',

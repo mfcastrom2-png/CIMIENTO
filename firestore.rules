@@ -495,16 +495,11 @@ service cloud.firestore {
       allow write: if isSSTorAdmin();
     }
 
-    // 13. Configuración del Sistema y Buzón de Correo Corporativo (Administradores; asesor externo sin acceso a credenciales SMTP)
+    // 13. Configuración del Sistema (Administradores; bloquea acceso externo y nuevas escrituras sobre posible documento legado de buzón SMTP)
     match /configuracion_sistema/{docId} {
       allow read: if isAdmin() || (isExternalAdvisor() && docId != 'buzon_correo');
-      allow write: if isAdmin();
-    }
-
-    match /bitacora_correos/{logId} {
-      allow read: if isAdmin() || isExternalAdvisor();
-      allow create: if !isExternalAdvisor() && isSSTorAdmin();
-      allow update, delete: if false;
+      allow create, update: if isAdmin() && docId != 'buzon_correo';
+      allow delete: if isAdmin();
     }
 
     // 14. Módulo de Seguridad y Salud en el Trabajo (SG-SST) — Indicadores, Mediciones y Acciones

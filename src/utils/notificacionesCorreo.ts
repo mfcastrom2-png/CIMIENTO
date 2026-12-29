@@ -1,5 +1,4 @@
-import { UsuarioSistema, ConfiguracionEmpresa, ConfiguracionBuzonCorreo } from '../types';
-import { obtenerConfiguracionBuzon, registrarLogEnvio } from '../services/buzonCorreoService';
+import { UsuarioSistema, ConfiguracionEmpresa } from '../types';
 
 export const generarAsuntoBienvenida = (usuario: UsuarioSistema, empresaNombre?: string): string => {
   const nombreOrg = empresaNombre || 'CIMIENTO S.A.S.';
@@ -10,14 +9,13 @@ export const generarCartaBienvenida = (
   usuario: UsuarioSistema,
   passwordTemporal?: string,
   originUrl?: string,
-  empresa?: ConfiguracionEmpresa,
-  buzonConfig?: ConfiguracionBuzonCorreo
+  empresa?: ConfiguracionEmpresa
 ): string => {
   const url = originUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://bgroup-gh.web.app');
   const nombreOrg = empresa?.razonSocial || empresa?.nombreComercial || 'Empresa';
   const nitOrg = empresa?.nit ? `NIT: ${empresa.nit}${empresa.digitoVerificacion ? `-${empresa.digitoVerificacion}` : ''}` : '';
   const ciudadOrg = empresa?.contacto?.ciudad || 'Bogotá D.C.';
-  const emailRemitente = buzonConfig?.emailRemitente || empresa?.contacto?.emailContactoGH || 'gestionhumana@cimiento.com.co';
+  const emailRemitente = empresa?.contacto?.emailContactoGH || 'gestionhumana@cimiento.com.co';
 
   const rolTexto =
     usuario.rol === 'empleado'
@@ -77,7 +75,7 @@ ${ciudadOrg}, Colombia`;
 };
 
 /**
- * Despacha un correo institucional utilizando el buzón corporativo configurado
+ * Registra el texto de notificación para entrega manual o canal interno (sin pasarela SMTP externa)
  */
 export async function despacharNotificacionInstitucional(params: {
   destinatario: string;
@@ -97,30 +95,8 @@ export async function despacharNotificacionInstitucional(params: {
     | 'contrato_firmado'
     | 'bienvenida_activa';
 }): Promise<{ success: boolean; message: string }> {
-  try {
-    const buzon = await obtenerConfiguracionBuzon();
-    const remitente = `"${buzon.nombreRemitente}" <${buzon.emailRemitente}>`;
-
-    await registrarLogEnvio({
-      id: `envio_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      fecha: new Date().toISOString().replace('T', ' ').slice(0, 19),
-      destinatario: params.destinatario,
-      destinatarioNombre: params.destinatarioNombre,
-      asunto: params.asunto,
-      tipoNotificacion: params.tipo,
-      estado: 'Entregado',
-      remitenteUtilizado: remitente,
-      mensajeRespuesta: 'Despachado a través del buzón corporativo configurado'
-    });
-
-    return {
-      success: true,
-      message: `Notificación enviada exitosamente a ${params.destinatario} desde ${buzon.emailRemitente}`
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      message: err?.message || 'Error al despachar notificación corporativa.'
-    };
-  }
+  return {
+    success: true,
+    message: `Notificación preparada para ${params.destinatario}. Comparta el mensaje o enlace por su canal habitual.`
+  };
 }

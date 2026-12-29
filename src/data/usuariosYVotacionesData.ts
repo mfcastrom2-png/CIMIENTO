@@ -42,7 +42,6 @@ export const MODULOS_SISTEMA: ModuloSistemaDef[] = [
   // Documentos & Gobernanza del Sistema
   { id: 'documentos', nombre: 'Documentos y Salidas', descripcion: 'Generación de certificados laborales, actas y reportes institucionales', categoria: 'Sistema' },
   { id: 'usuarios', nombre: 'Gestión de Usuarios & RBAC', descripcion: 'Administración de accesos, roles, asignación de permisos y 2FA', categoria: 'Sistema' },
-  { id: 'buzon-correo', nombre: 'Buzón de Notificaciones', descripcion: 'Configuración de servidor SMTP y bitácora de correos despachados', categoria: 'Sistema' },
   { id: 'auditoria', nombre: 'Auditoría del Sistema', descripcion: 'Trazabilidad inmutable de eventos, cambios de nómina y seguridad', categoria: 'Sistema' }
 ];
 
@@ -56,7 +55,7 @@ export const PERMISOS_POR_DEFECTO_POR_ROL: Record<RolSistema, string[]> = {
     'solicitudes', 'vacaciones', 'capacitaciones', 'sst', 'matriz-gtc45',
     'indicadores-sst', 'sst-examenes', 'epps', 'votaciones-sst', 'nomina',
     'incapacidades', 'parametros-nomina', 'saldos-iniciales', 'documentos',
-    'usuarios', 'buzon-correo', 'auditoria'
+    'usuarios', 'auditoria'
   ],
   lider_area: [
     'dashboard', 'empleados', 'evaluaciones', 'solicitudes', 'vacaciones',

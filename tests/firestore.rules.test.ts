@@ -258,7 +258,6 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
         'match /auditoria_sistema/{logId}',
         'match /logs_auditoria/{logId}',
         'match /configuracion_sistema/{docId}',
-        'match /bitacora_correos/{logId}',
         'match /examenes_medicos_ocupacionales/{examenId}'
       ];
 
@@ -399,16 +398,14 @@ describe('Firestore Security Rules - Single-Tenant, PII Protection & RBAC Suite'
       expect(block).toContain('affectedKeys().hasOnly([');
     });
 
-    it('Debe exigir titularidad en creación de /solicitudes y restringir /bitacora_correos', () => {
+    it('Debe exigir titularidad en creación de /solicitudes y mantener bloqueado /bitacora_correos', () => {
       const solStart = rulesContent.indexOf('match /solicitudes/{solicitudId}');
       const solEnd = rulesContent.indexOf('match /vacaciones/{vacacionId}', solStart);
       const solBlock = rulesContent.slice(solStart, solEnd);
       expect(solBlock).toContain('request.resource.data.empleadoId == currentUser().data.empleadoId');
 
-      const bitStart = rulesContent.indexOf('match /bitacora_correos/{logId}');
-      const bitEnd = rulesContent.indexOf('match /indicadores_sst/{indicadorId}', bitStart);
-      const bitBlock = rulesContent.slice(bitStart, bitEnd);
-      expect(bitBlock).toContain('allow create: if !isExternalAdvisor() && isSSTorAdmin();');
+      expect(rulesContent).not.toContain('match /bitacora_correos/{logId}');
+      expect(rulesContent).toContain("allow create, update: if isAdmin() && docId != 'buzon_correo';");
     });
 
     it('Debe restringir lectura de colecciones comerciales, listado de certificados y borrado en capacitaciones/votaciones', () => {

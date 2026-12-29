@@ -4,7 +4,6 @@ import {
   debeAplicarActualizacionRemota
 } from '../src/utils/syncIntegrityUtils';
 import { sanitizePreviewHtml, sanitizeSafeUrl } from '../src/utils/htmlSanitizer';
-import { isPrivateOrReservedIp, sanitizeEmailHtml } from '../serverSecurity';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -47,36 +46,21 @@ describe('Auditoría de Estabilidad y Seguridad — Sanitización y Secretos', (
     expect(limpio).toContain('Hola');
   });
 
-  it('sanitizeSafeUrl y sanitizeEmailHtml bloquean esquemas peligrosos', () => {
+  it('sanitizeSafeUrl bloquea esquemas peligrosos', () => {
     expect(sanitizeSafeUrl('javascript:alert(1)')).toBe('');
     expect(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>')).toBe('');
     expect(sanitizeSafeUrl('https://ejemplo.com/doc')).toBe('https://ejemplo.com/doc');
-
-    const htmlCorreo = sanitizeEmailHtml('<a href="javascript:alert(1)">X</a><iframe src="https://evil"></iframe><p>OK</p>');
-    expect(htmlCorreo).not.toMatch(/javascript:|<iframe/i);
-    expect(htmlCorreo).toContain('OK');
   });
 
-  it('isPrivateOrReservedIp bloquea loopback, rangos privados y metadatos de nube', () => {
-    expect(isPrivateOrReservedIp('127.0.0.1')).toBe(true);
-    expect(isPrivateOrReservedIp('169.254.169.254')).toBe(true);
-    expect(isPrivateOrReservedIp('10.0.0.5')).toBe(true);
-    expect(isPrivateOrReservedIp('192.168.1.1')).toBe(true);
-    expect(isPrivateOrReservedIp('::ffff:127.0.0.1')).toBe(true);
-    expect(isPrivateOrReservedIp('142.250.190.108')).toBe(false);
-  });
-
-  it('buzonCorreoService no persiste passwordSmtp en texto plano en Firestore ni localStorage', () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '../src/services/buzonCorreoService.ts'), 'utf8');
-    expect(src).toContain("passwordSmtp: ''");
-    expect(src).toContain('setDoc(docRef, configSinSecretos');
-  });
-
-  it('server.ts protege endpoints SMTP con verificación de rol administrador y soporta env vars', () => {
-    const src = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf8');
-    expect(src).toContain("app.post('/api/probar-conexion-smtp', requireFirebaseAuth, requireAdminRole");
-    expect(src).toContain("app.post('/api/enviar-correo-institucional', requireFirebaseAuth, requireAdminRole");
-    expect(src).toContain('process.env.SMTP_PASSWORD');
+  it('pasarela SMTP y buzonCorreoService fueron eliminados del aplicativo', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../src/services/buzonCorreoService.ts'))).toBe(false);
+    expect(fs.existsSync(path.resolve(__dirname, '../src/components/ConfiguracionBuzonCorreoView.tsx'))).toBe(false);
+    expect(fs.existsSync(path.resolve(__dirname, '../serverSecurity.ts'))).toBe(false);
+    const serverSrc = fs.readFileSync(path.resolve(__dirname, '../server.ts'), 'utf8');
+    expect(serverSrc).not.toContain('/api/probar-conexion-smtp');
+    expect(serverSrc).not.toContain('/api/enviar-correo-institucional');
+    expect(serverSrc).not.toContain('nodemailer');
+    expect(serverSrc).toContain("app.all('/api/*'");
   });
 
   it('modales y vistas sensibles fallan cerrados (isSuperAdmin = false por defecto)', () => {

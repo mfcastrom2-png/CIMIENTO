@@ -15,8 +15,8 @@ import { puedeEditarSST, obtenerEtiquetaRolSST } from '../src/utils/sstAuthUtils
 
 describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () => {
 
-  it('Debe tener registrados los 23 módulos del sistema con categorías válidas', () => {
-    expect(MODULOS_SISTEMA.length).toBe(23);
+  it('Debe tener registrados los 22 módulos del sistema con categorías válidas', () => {
+    expect(MODULOS_SISTEMA.length).toBe(22);
     
     const categoriasEsperadas = ['General', 'Organización', 'Talento Humano', 'SG-SST', 'Finanzas', 'Sistema'];
     MODULOS_SISTEMA.forEach(m => {
@@ -47,7 +47,7 @@ describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () 
     expect(ids).toContain('saldos-iniciales');
     expect(ids).toContain('documentos');
     expect(ids).toContain('usuarios');
-    expect(ids).toContain('buzon-correo');
+    expect(ids).not.toContain('buzon-correo');
     expect(ids).toContain('auditoria');
   });
 
@@ -76,7 +76,7 @@ describe('Suite de Pruebas: Matriz de Roles y Asignación de Permisos RBAC', () 
       expect(perms).toContain('votaciones-sst');
       expect(perms).toContain('usuarios');
       expect(perms).toContain('auditoria');
-      expect(perms).toContain('buzon-correo');
+      expect(perms).not.toContain('buzon-correo');
     });
 
     it('Líder de Área debe tener acceso a gestión de su equipo y evaluaciones, sin acceso a nómina confidencial', () => {

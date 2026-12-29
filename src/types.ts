@@ -1773,48 +1773,6 @@ export interface ConfiguracionEmpresa {
   actualizadoPor?: string;
 }
 
-export interface ConfiguracionBuzonCorreo {
-  id: string;
-  activo: boolean;
-  proveedor: 'smtp_personalizado' | 'gmail_workspace' | 'microsoft_365' | 'amazon_ses' | 'sendgrid';
-  nombreRemitente: string;
-  emailRemitente: string;
-  emailRespuesta?: string;
-  servidorSmtp: string;
-  puertoSmtp: number;
-  seguridadSmtp: 'TLS' | 'SSL' | 'STARTTLS' | 'NINGUNA';
-  usuarioSmtp: string;
-  passwordSmtp: string;
-  firmalegalHabeasData?: string;
-  incluirLogoCabecera: boolean;
-  fechaUltimaPrueba?: string;
-  estadoPrueba?: 'Exitosa' | 'Fallida' | 'Pendiente';
-  detalleUltimaPrueba?: string;
-}
-
-export interface RegistroEnvioCorreo {
-  id: string;
-  fecha: string;
-  destinatario: string;
-  destinatarioNombre?: string;
-  asunto: string;
-  tipoNotificacion:
-    | 'bienvenida_cuenta'
-    | 'entrega_epp'
-    | 'vacaciones'
-    | 'nomina'
-    | 'evaluacion'
-    | 'prueba_sistema'
-    | 'invitacion_hoja_vida'
-    | 'hoja_vida_enviada'
-    | 'contrato_listo_firma'
-    | 'contrato_firmado'
-    | 'bienvenida_activa';
-  estado: 'Enviado' | 'Entregado' | 'Fallido';
-  remitenteUtilizado: string;
-  mensajeRespuesta?: string;
-}
-
 // ==========================================
 // 8. MÓDULO DE GESTIÓN, MEDICIÓN Y SEGUIMIENTO DE INDICADORES DEL SG-SST
 // Conforme a Resolución 0312 de 2019 (Arts. 30, 31, 32) y Decreto 1072 de 2015

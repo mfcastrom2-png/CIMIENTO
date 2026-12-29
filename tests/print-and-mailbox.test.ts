@@ -12,11 +12,6 @@ import {
   inyectarEstilosImpresionEnClon
 } from '../src/utils/pdfExport';
 import {
-  CONFIG_BUZON_DEFAULT,
-  probarConexionBuzon,
-  obtenerConfiguracionBuzon
-} from '../src/services/buzonCorreoService';
-import {
   generarAsuntoBienvenida,
   generarCartaBienvenida,
   despacharNotificacionInstitucional
@@ -101,27 +96,6 @@ describe('Suite de Pruebas: Impresión Oficial de Documentos (printUtils.ts & pd
   });
 });
 
-describe('Suite de Pruebas: Buzón de Salida Corporativo (buzonCorreoService.ts)', () => {
-  it('Debe contar con una configuración por defecto válida y dominio institucional', () => {
-    expect(CONFIG_BUZON_DEFAULT.activo).toBe(true);
-    expect(CONFIG_BUZON_DEFAULT.emailRemitente).toContain('@');
-    expect(CONFIG_BUZON_DEFAULT.servidorSmtp).toBe('smtp.gmail.com');
-    expect(CONFIG_BUZON_DEFAULT.puertoSmtp).toBe(587);
-    expect(CONFIG_BUZON_DEFAULT.seguridadSmtp).toBe('STARTTLS');
-  });
-
-  it('Debe validar correo destinatario antes de ejecutar el test de conexión', async () => {
-    const resInvalido = await probarConexionBuzon(CONFIG_BUZON_DEFAULT, 'correo-invalido');
-    expect(resInvalido.success).toBe(false);
-    expect(resInvalido.message).toContain('destinatario válido');
-
-    const resValido = await probarConexionBuzon(CONFIG_BUZON_DEFAULT, 'admin@empresa.co');
-    expect(resValido.success).toBe(true);
-    expect(resValido.log).toContain('handshake');
-    expect(resValido.log).toContain('250 2.0.0 OK');
-  });
-});
-
 describe('Suite de Pruebas: Generación y Despacho de Cartas Institucionales (notificacionesCorreo.ts)', () => {
   const usuarioPrueba: UsuarioSistema = {
     id: 'u-99',
@@ -147,9 +121,7 @@ describe('Suite de Pruebas: Generación y Despacho de Cartas Institucionales (no
     const carta = generarCartaBienvenida(
       usuarioPrueba,
       'TEMP-1234',
-      'https://sistema.empresa.co',
-      undefined,
-      CONFIG_BUZON_DEFAULT
+      'https://sistema.empresa.co'
     );
 
     expect(carta).toContain('Valeria Gómez');
@@ -157,10 +129,10 @@ describe('Suite de Pruebas: Generación y Despacho de Cartas Institucionales (no
     expect(carta).toContain('1.098.765.432');
     expect(carta).toContain('TEMP-1234');
     expect(carta).toContain('Ley 1581 de 2012');
-    expect(carta).toContain(CONFIG_BUZON_DEFAULT.emailRemitente);
+    expect(carta).toContain('gestionhumana@cimiento.com.co');
   });
 
-  it('Debe despachar notificación institucional y registrar log de salida', async () => {
+  it('Debe preparar notificación institucional para entrega por canal habitual', async () => {
     const res = await despacharNotificacionInstitucional({
       destinatario: 'empleado@empresa.co',
       destinatarioNombre: 'Empleado Prueba',
@@ -170,6 +142,6 @@ describe('Suite de Pruebas: Generación y Despacho de Cartas Institucionales (no
     });
 
     expect(res.success).toBe(true);
-    expect(res.message).toContain('enviada exitosamente');
+    expect(res.message).toContain('preparada');
   });
 });

@@ -9,7 +9,6 @@ import {
   obtenerUrlDescargaGoogleDrive
 } from '../src/utils/googleDriveUtils';
 import { generarPasswordTemporalSeguro } from '../src/utils/accesoColaboradorUtils';
-import { escapeHtml, sanitizeEmailHtml, isPrivateOrReservedIp, validateSmtpTarget } from '../serverSecurity';
 
 describe('Security Audit Remediations', () => {
   describe('URL sanitization & Drive URL helpers', () => {
@@ -65,44 +64,12 @@ describe('Security Audit Remediations', () => {
     });
   });
 
-  describe('Server email HTML escaping and SSRF protections', () => {
-    it('escapes HTML entities in email template fields', () => {
-      expect(escapeHtml('<script>alert("x")</script>')).toBe('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
-      expect(escapeHtml("a'b&c")).toBe('a&#39;b&amp;c');
-    });
-
-    it('sanitizes arbitrary email HTML bodies', () => {
-      const clean = sanitizeEmailHtml('<p>Hola</p><script>bad()</script><a href="javascript:steal()" onclick="evil()">Click</a>');
-      expect(clean).toContain('<p>Hola</p>');
-      expect(clean.toLowerCase()).not.toContain('<script');
-      expect(clean.toLowerCase()).not.toContain('onclick=');
-      expect(clean.toLowerCase()).not.toContain('javascript:');
-    });
-
-    it('blocks private, loopback, link-local, metadata, and IPv6 internal addresses', async () => {
-      expect(isPrivateOrReservedIp('127.0.0.1')).toBe(true);
-      expect(isPrivateOrReservedIp('10.0.0.5')).toBe(true);
-      expect(isPrivateOrReservedIp('172.16.10.2')).toBe(true);
-      expect(isPrivateOrReservedIp('192.168.1.1')).toBe(true);
-      expect(isPrivateOrReservedIp('169.254.169.254')).toBe(true);
-      expect(isPrivateOrReservedIp('::1')).toBe(true);
-      expect(isPrivateOrReservedIp('::ffff:127.0.0.1')).toBe(true);
-      expect(isPrivateOrReservedIp('fc00::1')).toBe(true);
-      expect(isPrivateOrReservedIp('fe80::1')).toBe(true);
-      expect(isPrivateOrReservedIp('8.8.8.8')).toBe(false);
-
-      expect((await validateSmtpTarget('localhost', 587)).ok).toBe(false);
-      expect((await validateSmtpTarget('169.254.169.254', 587)).ok).toBe(false);
-      expect((await validateSmtpTarget('127.0.0.1', 22)).ok).toBe(false);
-      expect((await validateSmtpTarget('smtp.gmail.com', 3306)).ok).toBe(false);
-    });
-  });
-
   describe('Firestore rules hardening checks', () => {
     const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf-8');
 
-    it('protects buzon_correo SMTP credentials from external advisors', () => {
+    it('blocks external advisors and new writes on legacy buzon_correo doc', () => {
       expect(rules).toContain("isExternalAdvisor() && docId != 'buzon_correo'");
+      expect(rules).toContain("allow create, update: if isAdmin() && docId != 'buzon_correo';");
     });
 
     it('blocks unauthenticated Pre-selección updates to privileged employee fields via strict whitelist', () => {

@@ -189,7 +189,6 @@ Los parámetros aplicados en el motor de cálculo y validados mediante pruebas a
     │   ├── firebase.ts                # Inicialización SDK Firebase con Long Polling
     │   └── sstIndicadoresUtils.ts     # Plantillas oficiales Res. 0312 y comparativas
     ├── services/
-    │   ├── buzonCorreoService.ts      # Cliente de despacho de notificaciones SMTP
     │   ├── evaluationEngine.ts        # Motor de evaluación del desempeño y sesgos
     │   └── payrollEngine.ts           # Motor de cálculo y liquidación de nómina
     └── utils/
