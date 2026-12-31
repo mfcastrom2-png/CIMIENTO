@@ -1315,7 +1315,7 @@ export interface RegistroParticipanteCapacitacion {
 
 export interface Capacitacion {
   id: string;
-  codigo: string; // ej. "CAP-2026-001"
+  codigo: string; // ej. "CAP-001"
   titulo: string;
   objetivo: string;
   tipo: TipoCapacitacion;
@@ -1327,9 +1327,14 @@ export interface Capacitacion {
   horaInicio: string;
   lugarOEnlace: string;
   cargosAsignados: string[]; // IDs de los cargos o ['TODOS']
+  empleadosAsignados?: string[]; // IDs de colaboradores asignados nominalmente
+  requiereExamen?: boolean; // Permite capacitaciones solo con asistencia o con evaluación
   estado: 'Programada' | 'En ejecución' | 'Finalizada' | 'Cancelada';
   examenConocimiento: ExamenConocimientoCapacitacion;
   participantes: RegistroParticipanteCapacitacion[];
+  updatedAt?: string;
+  creadoPor?: string;
+  actualizadoPor?: string;
 }
 
 // ==========================================

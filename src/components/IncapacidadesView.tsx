@@ -20,7 +20,6 @@ import {
   X,
   Stethoscope,
   Activity,
-  Layers,
   HeartPulse,
   Info,
   BadgeAlert,
@@ -546,16 +545,6 @@ export const IncapacidadesView: React.FC<IncapacidadesViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {onNavigate && (
-            <button
-              onClick={() => onNavigate('portal')}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 flex items-center gap-2 transition-colors cursor-pointer"
-            >
-              <Layers className="w-4 h-4 text-slate-500" />
-              <span>Portal de Módulos</span>
-            </button>
-          )}
-
           {onNavigate && (
             <button
               onClick={() => onNavigate('indicadores-sst')}

@@ -28,7 +28,6 @@ import {
   FileCheck,
   Award,
   MapPin,
-  Layers,
   RotateCcw
 } from 'lucide-react';
 import { initialEmpresa } from '../data/initialData';
@@ -519,18 +518,6 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
 
         {/* Acciones e Indicadores */}
         <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto sm:shrink-0">
-          {onNavigate && (
-            <button
-              type="button"
-              onClick={() => onNavigate('portal')}
-              className="px-3 py-2 bg-white hover:bg-slate-50 text-[#18235C] border border-[#8FA7D6] rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-              title="Volver al Portal de Módulos"
-            >
-              <Layers className="w-3.5 h-3.5 text-[#18235C]" />
-              <span className="hidden sm:inline">Portal de Módulos</span>
-            </button>
-          )}
-
           {/* Selector de colaborador simulado para administradores */}
           {!isEmployeeMode && (
             <div className="px-3 py-1.5 bg-slate-100 border border-slate-300 rounded-xl text-xs flex items-center gap-2">

@@ -466,6 +466,11 @@ service cloud.firestore {
         );
     }
 
+    match /configuracion_capacitaciones/{docId} {
+      allow read: if signedIn();
+      allow write: if isSSTorAdmin();
+    }
+
     // 11. Auditoría Inmutable del Sistema (Append-only no falsificable)
     match /auditoria_sistema/{logId} {
       allow read: if isAdmin() || isExternalAdvisor();

@@ -18,7 +18,6 @@ import { ManualCargosView } from './components/ManualCargosView';
 import { EmpleadosView } from './components/EmpleadosView';
 import { EvaluacionesAdminView } from './components/EvaluacionesAdminView';
 import { SolicitudesView } from './components/SolicitudesView';
-import { DocumentosView } from './components/DocumentosView';
 import { NominaView } from './components/NominaView';
 import { ParametrosNominaView } from './components/ParametrosNominaView';
 import { SstView } from './components/SstView';
@@ -43,8 +42,14 @@ import { PortalCandidatoPublicoView } from './components/vinculacion/PortalCandi
 import { ModuloSelectorView } from './components/ModuloSelectorView';
 import { CimientoComercialDashboard } from './components/comercial/CimientoComercialDashboard';
 import { LogoCimientoComercial } from './components/logos/LogosModulos';
-import { ModuloSistema } from './types';
-import { ModulosPortalView } from './components/navigation/ModulosPortalView';
+import { ModuloSistema, RolSistema } from './types';
+import { CommandPaletteModal } from './components/navigation/CommandPaletteModal';
+import {
+  buildNavigationCategories,
+  flattenNavigationItems,
+  getPinnedNavigationItems,
+  resolveNavigationBreadcrumb
+} from './components/navigation/navigationConfig';
 import { IncapacidadesView } from './components/IncapacidadesView';
 import { ContratacionView } from './components/contratacion/ContratacionView';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
@@ -68,7 +73,6 @@ import {
   Building2,
   QrCode,
   PenTool,
-  Layers,
   Briefcase,
   Key,
   CheckCircle2,
@@ -77,7 +81,11 @@ import {
   Palmtree,
   Receipt,
   ClipboardList,
-  Home
+  Home,
+  Search,
+  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 function AppLayout() {
@@ -134,6 +142,26 @@ function AppLayout() {
   const [activeEvaluacionDetalleId, setActiveEvaluacionDetalleId] = useState<string | null>(null);
   const [gestionDatosModalOpen, setGestionDatosModalOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cimiento_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('cimiento_sidebar_collapsed', String(next));
+      } catch {
+        // ignorar si localStorage no está disponible
+      }
+      return next;
+    });
+  };
 
   const [moduloActivo, setModuloActivo] = useState<'selector' | 'humano' | 'comercial'>(() => {
     const guardado = sessionStorage.getItem('cimiento_modulo_activo');
@@ -269,6 +297,51 @@ function AppLayout() {
   const esAsesorExterno = esPerfilSoloLectura(currentUser);
   const esEmpleado = !esAsesorExterno && (userRole === 'empleado' || currentUser?.rol === 'empleado');
 
+  const rolRealNav: RolSistema = currentUser?.rol || 'empleado';
+  const esAdminRealNav = rolRealNav === 'superadmin' || rolRealNav === 'admin_gh';
+  const rolEfectivoNav: RolSistema = esAdminRealNav
+    ? userRole === 'empleado'
+      ? 'empleado'
+      : rolRealNav
+    : rolRealNav;
+
+  const pinnedNavItems = useMemo(
+    () => getPinnedNavigationItems(rolEfectivoNav),
+    [rolEfectivoNav]
+  );
+
+  const navCategories = useMemo(
+    () =>
+      buildNavigationCategories({
+        rolEfectivo: rolEfectivoNav,
+        permisos: currentUser?.permisos || [],
+        pendingRequestsCount: pendientesCount
+      }),
+    [rolEfectivoNav, currentUser?.permisos, pendientesCount]
+  );
+
+  const flatNavItems = useMemo(
+    () => flattenNavigationItems(pinnedNavItems, navCategories),
+    [pinnedNavItems, navCategories]
+  );
+
+  const navBreadcrumb = useMemo(
+    () => resolveNavigationBreadcrumb(currentPath, pinnedNavItems, navCategories),
+    [currentPath, pinnedNavItems, navCategories]
+  );
+
+  useEffect(() => {
+    const handleGlobalShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!currentUser || moduloActivo !== 'humano') return;
+        e.preventDefault();
+        setCommandPaletteOpen(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, [currentUser, moduloActivo]);
+
   const currentEmpleadoLogueado = useMemo(() => {
     if (!currentUser) return null;
     return (
@@ -379,6 +452,8 @@ function AppLayout() {
         empresa={empresa}
         isOpen={mobileSidebarOpen}
         onClose={() => setMobileSidebarOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
         onCambiarModulo={() => {
           setMobileSidebarOpen(false);
           sessionStorage.removeItem('cimiento_modulo_activo');
@@ -388,7 +463,7 @@ function AppLayout() {
 
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[#FFFFFF]">
         <header className="h-14 bg-[#18235C] border-b border-[#101740] px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20 text-white shadow-xs min-w-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               id="btn-menu-movil"
@@ -399,7 +474,47 @@ function AppLayout() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <span className="inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30 whitespace-nowrap shrink-0">
+            <button
+              type="button"
+              id="btn-toggle-sidebar-header"
+              onClick={toggleSidebarCollapsed}
+              className="hidden lg:flex w-9 h-9 rounded-lg bg-[#101740] hover:bg-[#8FA7D6]/20 border border-[#8FA7D6]/30 text-[#8FA7D6] hover:text-white items-center justify-center shrink-0 cursor-pointer transition-colors"
+              aria-label={sidebarCollapsed ? 'Expandir menú lateral' : 'Colapsar menú lateral'}
+              title={sidebarCollapsed ? 'Expandir menú lateral' : 'Colapsar menú lateral'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
+
+            <nav aria-label="Ruta actual" className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm">
+              {navBreadcrumb.categoryLabel && (
+                <>
+                  <span className="hidden md:inline text-[#8FA7D6] font-medium truncate max-w-[180px]">
+                    {navBreadcrumb.categoryLabel}
+                  </span>
+                  <ChevronRight className="hidden md:inline w-3.5 h-3.5 text-[#8FA7D6]/60 shrink-0" />
+                </>
+              )}
+              <span className="font-bold text-white truncate">{navBreadcrumb.itemLabel}</span>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              id="btn-buscar-modulos"
+              onClick={() => setCommandPaletteOpen(true)}
+              className="h-9 px-2.5 sm:px-3 rounded-lg bg-[#101740] hover:bg-[#8FA7D6]/20 border border-[#8FA7D6]/30 text-[#8FA7D6] hover:text-white flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer shrink-0"
+              aria-label="Buscar módulo (Ctrl+K)"
+              title="Buscar módulo (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-[#00FF00] shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">Buscar módulo...</span>
+              <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#18235C] text-[#8FA7D6] border border-[#8FA7D6]/30">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <span className="hidden xl:inline-block text-xs font-semibold px-2.5 py-1 rounded-md bg-[#101740] text-[#8FA7D6] border border-[#8FA7D6]/30 whitespace-nowrap shrink-0">
               {new Date().toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </span>
           </div>
@@ -443,17 +558,7 @@ function AppLayout() {
           <div className="max-w-7xl mx-auto min-w-0">
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route
-                path="/portal"
-                element={
-                  <ModulosPortalView
-                    userRole={userRole}
-                    currentUser={currentUser}
-                    onNavigate={(view) => navigate('/' + view)}
-                    pendingRequestsCount={pendientesCount}
-                  />
-                }
-              />
+              <Route path="/portal" element={<Navigate to="/dashboard" replace />} />
               <Route
                 path="/empresa"
                 element={
@@ -528,10 +633,10 @@ function AppLayout() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => navigate('/portal')}
+                          onClick={() => navigate('/dashboard')}
                           className="px-4 py-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
                         >
-                          Ir a Mi Portal
+                          Ir al Inicio
                         </button>
                       </div>
                     </div>
@@ -946,36 +1051,7 @@ function AppLayout() {
                   )
                 }
               />
-              <Route
-                path="/documentos"
-                element={
-                  currentUser?.rol === 'empleado' || (!isSuperAdmin && currentUser?.rol !== 'admin_gh' && currentUser?.rol !== 'lider_area' && currentUser?.rol !== 'responsable_sst' && !esAsesorExterno && !currentUser?.permisos?.includes('documentos')) ? (
-                    <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl shadow-xs border border-rose-200 text-center">
-                      <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-3">
-                        <ShieldAlert className="w-6 h-6" />
-                      </div>
-                      <h2 className="text-lg font-bold text-slate-800">Acceso Restringido a Documentos</h2>
-                      <p className="text-xs text-slate-500 mt-2">
-                        El Repositorio y Generador de Documentos Institucionales está reservado para la Dirección de Gestión Humana, Líderes y SST.
-                      </p>
-                      <button
-                        onClick={() => navigate('/dashboard')}
-                        className="mt-4 px-4 py-2 bg-[#18235C] text-white text-xs font-bold rounded-lg hover:bg-[#101740] transition-colors"
-                      >
-                        Volver al Dashboard
-                      </button>
-                    </div>
-                  ) : (
-                    <DocumentosView
-                      cargos={cargos}
-                      empleados={empleados}
-                      evaluaciones={evaluaciones}
-                      onOpenEvaluacionDetalle={(evalId) => setActiveEvaluacionDetalleId(evalId)}
-                      empresa={empresa}
-                    />
-                  )
-                }
-              />
+              <Route path="/documentos" element={<Navigate to="/muro" replace />} />
               <Route
                 path="/auditoria"
                 element={
@@ -1168,7 +1244,7 @@ function AppLayout() {
             type="button"
             onClick={() => navigate('/dashboard')}
             className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold min-h-[44px] ${
-              currentPath === 'dashboard' || currentPath === 'portal'
+              currentPath === 'dashboard'
                 ? 'text-[#18235C]'
                 : 'text-slate-500'
             }`}
@@ -1262,6 +1338,15 @@ function AppLayout() {
           isSuperAdmin={isSuperAdmin}
         />
       )}
+
+      {/* Buscador rápido de módulos (Ctrl+K / Cmd+K) */}
+      <CommandPaletteModal
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        items={flatNavItems}
+        currentView={currentPath}
+        onSelect={(view) => navigate('/' + view)}
+      />
 
       {/* Sugerencia flotante para instalación en dispositivos móviles */}
       <PWAInstallButton variant="floating" />

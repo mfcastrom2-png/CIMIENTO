@@ -126,9 +126,22 @@
         "horaInicio": { "type": "string", "description": "Hora de inicio de la capacitación" },
         "lugarOEnlace": { "type": "string", "description": "Ubicación física o enlace de videoconferencia/material" },
         "cargosAsignados": { "type": "array", "description": "Lista de IDs de cargos o ['TODOS']" },
+        "empleadosAsignados": { "type": "array", "description": "Lista opcional de IDs de colaboradores asignados nominalmente" },
+        "requiereExamen": { "type": "boolean", "description": "Indica si la capacitación exige evaluación de conocimiento para certificar" },
         "estado": { "type": "string", "description": "Programada, En ejecución, Finalizada, Cancelada" },
         "examenConocimiento": { "type": "object", "description": "Evaluación con nota mínima, tiempo y banco de preguntas con retroalimentación" },
-        "participantes": { "type": "array", "description": "Registros individuales de asistencia, calificación, certificado y estado" }
+        "participantes": { "type": "array", "description": "Registros individuales de asistencia, calificación, certificado y estado" },
+        "updatedAt": { "type": "string", "description": "Fecha/hora ISO de última actualización" },
+        "creadoPor": { "type": "string", "description": "Identificador o nombre de quien creó la capacitación" },
+        "actualizadoPor": { "type": "string", "description": "Identificador o nombre de quien realizó el último cambio" }
+      }
+    },
+    "ConfiguracionCapacitaciones": {
+      "collection": "configuracion_capacitaciones",
+      "fields": {
+        "tipos": { "type": "array", "description": "Catálogo institucional de ejes temáticos o tipos de capacitación" },
+        "updatedAt": { "type": "string", "description": "Fecha/hora ISO de última actualización" },
+        "actualizadoPor": { "type": "string", "description": "Nombre o ID del administrador/SST responsable" }
       }
     },
     "CertificadoEmitido": {

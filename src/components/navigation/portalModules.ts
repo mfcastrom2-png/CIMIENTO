@@ -217,16 +217,6 @@ export const MODULOS_FINANZAS_COMPENSACION: PortalModule[] = [
 
 export const MODULOS_DOCUMENTOS_GOBERNANZA: PortalModule[] = [
   {
-    id: 'documentos',
-    titulo: 'Documentos Institucionales',
-    descripcion: 'Repositorio y generador de documentos.',
-    icono: FileText,
-    enlace: 'documentos',
-    color: 'primary',
-    requierePermiso: 'documentos',
-    esAdmin: true
-  },
-  {
     id: 'verificar-certificados',
     titulo: 'Verificar Certificados',
     descripcion: 'Auditoría de autenticidad documental.',

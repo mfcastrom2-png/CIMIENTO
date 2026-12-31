@@ -56,6 +56,7 @@ import {
   AnuncioSlide,
   DocumentoMuroPDF,
   Capacitacion,
+  RegistroParticipanteCapacitacion,
   ConfiguracionEmpresa,
   SaldoInicialEmpleadoNomina,
   ControlVacacionesEmpleado,
@@ -1635,16 +1636,13 @@ export const limpiarBaseEppFB = async () => {
 export const limpiarCapacitacionesFB = async () => {
   if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('limpiar capacitaciones');
   const batch = writeBatch(db);
+  const ahora = new Date().toISOString();
 
-  try {
-    const capSnapshot = await getDocs(collection(db, 'capacitaciones'));
-    capSnapshot.forEach(docSnap => {
-      batch.update(docSnap.ref, { participantes: [] });
-    });
-    await batch.commit();
-  } catch (e) {
-    console.warn('Error al resetear participantes de capacitaciones en Firebase:', e);
-  }
+  const capSnapshot = await getDocs(collection(db, 'capacitaciones'));
+  capSnapshot.forEach(docSnap => {
+    batch.update(docSnap.ref, { participantes: [], updatedAt: ahora });
+  });
+  await batch.commit();
 
   if (typeof window !== 'undefined') {
     localStorage.setItem('bgroup_capacitaciones_limpias', 'true');
@@ -1883,32 +1881,69 @@ export const guardarCapacitacionFB = async (capacitacion: Capacitacion): Promise
   const path = 'capacitaciones';
   try {
     const docRef = doc(db, path, capacitacion.id);
-    await setDoc(docRef, capacitacion, { merge: true });
+    const payload = limpiarParaFirestore({
+      ...capacitacion,
+      updatedAt: new Date().toISOString()
+    });
+    await setDoc(docRef, payload, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${path}/${capacitacion.id}`);
+  }
+};
+
+export const actualizarParticipantesCapacitacionFB = async (
+  capId: string,
+  participantes: RegistroParticipanteCapacitacion[]
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('actualizar participación en capacitación');
+  const path = 'capacitaciones';
+  try {
+    const docRef = doc(db, path, capId);
+    const participantesLimpios = limpiarParaFirestore(participantes);
+    await updateDoc(docRef, {
+      participantes: participantesLimpios,
+      updatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${path}/${capId}`);
   }
 };
 
 export const guardarCapacitacionesLoteFB = async (capacitaciones: Capacitacion[]): Promise<void> => {
   if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar capacitaciones');
   if (!capacitaciones || capacitaciones.length === 0) return;
+  const ahora = new Date().toISOString();
   const batch = writeBatch(db);
   capacitaciones.forEach(cap => {
     const docRef = doc(db, 'capacitaciones', cap.id);
-    batch.set(docRef, cap, { merge: true });
+    batch.set(docRef, limpiarParaFirestore({ ...cap, updatedAt: ahora }), { merge: true });
   });
   await batch.commit();
 };
 
-export const obtenerCapacitacionesFB = async (): Promise<Capacitacion[]> => {
+export const obtenerCapacitacionesConEstadoFB = async (): Promise<{
+  ok: boolean;
+  items: Capacitacion[];
+  error?: string;
+}> => {
   const path = 'capacitaciones';
   try {
     const snap = await getDocs(collection(db, path));
-    return snap.docs.map(d => ({ ...(d.data() as Capacitacion), id: d.id }));
-  } catch (error) {
-    console.warn('Error fetching capacitaciones from Firestore, using local fallback:', error);
-    return [];
+    const items = snap.docs.map(d => ({ ...(d.data() as Capacitacion), id: d.id }));
+    return { ok: true, items };
+  } catch (error: any) {
+    console.warn('Error fetching capacitaciones from Firestore:', error);
+    return {
+      ok: false,
+      items: [],
+      error: error?.message || 'No se pudo consultar el catálogo de capacitaciones en la nube.'
+    };
   }
+};
+
+export const obtenerCapacitacionesFB = async (): Promise<Capacitacion[]> => {
+  const res = await obtenerCapacitacionesConEstadoFB();
+  return res.items;
 };
 
 export const eliminarCapacitacionFB = async (capId: string): Promise<void> => {
@@ -1919,6 +1954,54 @@ export const eliminarCapacitacionFB = async (capId: string): Promise<void> => {
     await deleteDoc(docRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${path}/${capId}`);
+  }
+};
+
+export const obtenerTiposCapacitacionFB = async (): Promise<{
+  ok: boolean;
+  tipos: string[] | null;
+  error?: string;
+}> => {
+  const docRef = doc(db, 'configuracion_capacitaciones', 'tipos');
+  try {
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) {
+      return { ok: true, tipos: null };
+    }
+    const data = snap.data();
+    const tipos = Array.isArray(data?.tipos)
+      ? data.tipos.filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
+      : null;
+    return { ok: true, tipos };
+  } catch (error: any) {
+    console.warn('Error fetching tipos de capacitación from Firestore:', error);
+    return {
+      ok: false,
+      tipos: null,
+      error: error?.message || 'No se pudo consultar el catálogo de tipos de capacitación.'
+    };
+  }
+};
+
+export const guardarTiposCapacitacionFB = async (
+  tipos: string[],
+  actualizadoPor?: string
+): Promise<void> => {
+  if (isModoSoloLecturaActivo()) lanzarErrorSoloLectura('guardar tipos de capacitación');
+  const path = 'configuracion_capacitaciones/tipos';
+  try {
+    const docRef = doc(db, 'configuracion_capacitaciones', 'tipos');
+    await setDoc(
+      docRef,
+      limpiarParaFirestore({
+        tipos,
+        updatedAt: new Date().toISOString(),
+        actualizadoPor: actualizadoPor || undefined
+      }),
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 };
 
