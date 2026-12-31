@@ -57,7 +57,7 @@ import { PWANotificationCenterModal } from './components/pwa/PWANotificationCent
 import { pwaNotificationService } from './services/pwaNotificationService';
 import { cambiarContrasenaUsuarioActual, traducirErrorAuth } from './lib/firebase';
 import { esPerfilSoloLectura } from './utils/soloLecturaUtils';
-import { esSolicitudPendiente } from './utils/solicitudesUtils';
+import { esSolicitudDeVacaciones, esSolicitudPendiente } from './utils/solicitudesUtils';
 
 import {
   Bell,
@@ -257,7 +257,9 @@ function AppLayout() {
     recargarDatosBajoDemanda();
   }, [location.pathname, currentUser, recargarDatosBajoDemanda]);
 
-  const pendientesCount = solicitudes.filter(s => esSolicitudPendiente(s.estado)).length;
+  const pendientesCount = solicitudes.filter(
+    s => !esSolicitudDeVacaciones(s) && esSolicitudPendiente(s.estado)
+  ).length;
   const currentEvaluacionDetalle = evaluaciones.find(e => e.id === activeEvaluacionDetalleId);
 
   // Soporte universal para parámetros de consulta en HashRouter (?doc=... en hash o en URL base)

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
+  esSolicitudDeVacaciones,
   esSolicitudPendiente,
+  filtrarSolicitudesSinVacaciones,
   fusionarSolicitudesUnicas,
   generarIdSolicitudGeneral,
   generarIdSolicitudVacaciones,
@@ -112,5 +116,36 @@ describe('Solicitudes Sync & Approval Utilities', () => {
 
     const ordenadas = ordenarSolicitudesRecientes(listaA);
     expect(ordenadas[0].id).toBe('sol-2');
+  });
+
+  it('esSolicitudDeVacaciones y filtrarSolicitudesSinVacaciones excluyen vacaciones del módulo general de Solicitudes', () => {
+    const lista = [
+      crearSolicitud({ id: 'sol-p', tipo: 'Permiso', estado: 'Radicada' }),
+      crearSolicitud({ id: 'vac-1', tipo: 'Vacaciones', estado: 'Pendiente' }),
+      crearSolicitud({ id: 'sol-c', tipo: 'Certificado', estado: 'Pendiente' }),
+      crearSolicitud({ id: 'vac-2', tipo: 'vacaciones' as any, estado: 'Aprobada' })
+    ];
+
+    expect(esSolicitudDeVacaciones(lista[1])).toBe(true);
+    expect(esSolicitudDeVacaciones(lista[3])).toBe(true);
+    expect(esSolicitudDeVacaciones(lista[0])).toBe(false);
+    expect(esSolicitudDeVacaciones(null)).toBe(false);
+
+    const filtradas = filtrarSolicitudesSinVacaciones(lista);
+    expect(filtradas.map(s => s.id)).toEqual(['sol-p', 'sol-c']);
+  });
+
+  it('SolicitudesView, App y DashboardView separan la aprobación de vacaciones hacia Control de Vacaciones', () => {
+    const solicitudesView = readFileSync(resolve(process.cwd(), 'src/components/SolicitudesView.tsx'), 'utf8');
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const dashboardSource = readFileSync(resolve(process.cwd(), 'src/components/DashboardView.tsx'), 'utf8');
+
+    expect(solicitudesView).toContain('filtrarSolicitudesSinVacaciones(solicitudes)');
+    expect(solicitudesView).toContain('if (esSolicitudDeVacaciones(decisionModal.solicitudObj))');
+    expect(solicitudesView).toContain('canApprove && !esSolicitudDeVacaciones(s)');
+    expect(solicitudesView).not.toContain('<option value="Vacaciones">Vacaciones</option>');
+
+    expect(appSource).toContain('!esSolicitudDeVacaciones(s) && esSolicitudPendiente(s.estado)');
+    expect(dashboardSource).toContain("esSolicitudDeVacaciones(s) ? 'vacaciones' : 'solicitudes'");
   });
 });

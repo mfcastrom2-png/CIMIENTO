@@ -516,6 +516,7 @@ export function ControlVacacionesView({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
   const [errorNuevaSolicitud, setErrorNuevaSolicitud] = useState<string | null>(null);
+  const [aprobarDirectoAdmin, setAprobarDirectoAdmin] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -685,10 +686,13 @@ export function ControlVacacionesView({
       );
     }
 
-    // Sincronizar decisión con Firestore si la solicitud existe en la colección general
-    if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === solicitudId)) {
+    // Sincronizar decisión con Firestore (/solicitudes) sin depender de caché local parcial
+    if (onUpdateEstadoSolicitudGeneral) {
       Promise.resolve(onUpdateEstadoSolicitudGeneral(solicitudId, 'Aprobada', comentarioFinal)).catch((err: any) => {
-        showToast(err?.message || 'Error al sincronizar la aprobación en la nube.');
+        const msg = String(err?.message || '');
+        if (!msg.toLowerCase().includes('no se encontró en la base de datos')) {
+          showToast(msg || 'Error al sincronizar la aprobación en la nube.');
+        }
       });
     }
 
@@ -777,9 +781,12 @@ export function ControlVacacionesView({
           console.warn('No se pudo persistir control en /vacaciones:', err)
         );
       }
-      if (onUpdateEstadoSolicitudGeneral && solicitudesGenerales.some(g => g.id === sol.id)) {
+      if (onUpdateEstadoSolicitudGeneral) {
         Promise.resolve(onUpdateEstadoSolicitudGeneral(sol.id, 'Rechazada', motivo)).catch((err: any) => {
-          showToast(err?.message || 'Error al sincronizar el rechazo en la nube.');
+          const msg = String(err?.message || '');
+          if (!msg.toLowerCase().includes('no se encontró en la base de datos')) {
+            showToast(msg || 'Error al sincronizar el rechazo en la nube.');
+          }
         });
       }
       setModalDecision(null);
@@ -915,11 +922,11 @@ export function ControlVacacionesView({
       aprobadoPor:
         formEditarPeriodo.estado === 'Aprobada' || formEditarPeriodo.estado === 'Disfrutada'
           ? (solicitudAEditar.aprobadoPor || currentUser?.nombre || 'Gestión Humana')
-          : solicitudAEditar.aprobadoPor,
+          : undefined,
       fechaAprobacion:
         formEditarPeriodo.estado === 'Aprobada' || formEditarPeriodo.estado === 'Disfrutada'
           ? (solicitudAEditar.fechaAprobacion || new Date().toISOString().split('T')[0])
-          : solicitudAEditar.fechaAprobacion
+          : undefined
     };
 
     setSolicitudes(prev =>
@@ -949,8 +956,7 @@ export function ControlVacacionesView({
     }
     if (
       onUpdateEstadoSolicitudGeneral &&
-      periodoActualizado.estado !== solicitudAEditar.estado &&
-      solicitudesGenerales.some(g => g.id === periodoActualizado.id)
+      periodoActualizado.estado !== solicitudAEditar.estado
     ) {
       const estadoGeneral: EstadoSolicitud =
         periodoActualizado.estado === 'Rechazada'
@@ -964,7 +970,12 @@ export function ControlVacacionesView({
           estadoGeneral,
           periodoActualizado.motivoRechazo || `Estado actualizado a ${periodoActualizado.estado} en Control de Vacaciones.`
         )
-      ).catch(() => {});
+      ).catch((err: any) => {
+        const msg = String(err?.message || '');
+        if (!msg.toLowerCase().includes('no se encontró en la base de datos')) {
+          showToast(msg || 'Error al sincronizar el cambio de estado en la nube.');
+        }
+      });
     }
 
     setSolicitudAEditar(null);
@@ -1028,6 +1039,8 @@ export function ControlVacacionesView({
       reemplazoEmpleadoId: empleados.find(e => e.id !== empId)?.id || '',
       observaciones: ''
     });
+    setAprobarDirectoAdmin(false);
+    setErrorNuevaSolicitud(null);
     setModalNuevaSolicitudOpen(true);
   };
 
@@ -1063,7 +1076,7 @@ export function ControlVacacionesView({
       }
     }
 
-    const esAdminDirecto = puedeGestionarVacaciones && viewMode === 'admin';
+    const esAdminDirecto = puedeGestionarVacaciones && viewMode === 'admin' && aprobarDirectoAdmin;
     const fechaHoyStr = new Date().toISOString().split('T')[0];
     const fechaFinStr = fechaRetorno.toISOString().split('T')[0];
 
@@ -1157,11 +1170,12 @@ export function ControlVacacionesView({
     }
 
     setModalNuevaSolicitudOpen(false);
+    setAprobarDirectoAdmin(false);
     setErrorNuevaSolicitud(null);
     showToast(
       esAdminDirecto
         ? `Vacaciones de ${emp.nombre} registradas y aprobadas exitosamente.`
-        : `¡Tu solicitud de vacaciones (${diasPedir} días) ha sido radicada exitosamente y enviada a Gestión Humana!`
+        : `Solicitud de vacaciones de ${emp.nombre} (${diasPedir} días) radicada como pendiente de aprobación.`
     );
   };
 
@@ -1616,7 +1630,7 @@ export function ControlVacacionesView({
                               <span>Ver detalle</span>
                             </button>
                           </div>
-                          {sol.motivoRechazo && (
+                          {sol.estado === 'Rechazada' && sol.motivoRechazo && (
                             <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">
                               Observación: {sol.motivoRechazo}
                             </p>
@@ -1677,12 +1691,12 @@ export function ControlVacacionesView({
 
                               <td className="p-3.5">
                                 {getEstadoSolicitudBadge(sol.estado)}
-                                {sol.aprobadoPor && (
+                                {(sol.estado === 'Aprobada' || sol.estado === 'Disfrutada') && sol.aprobadoPor && (
                                   <div className="text-[10px] text-[#282829]/50 mt-1">
                                     Aprobó: {sol.aprobadoPor} ({sol.fechaAprobacion || ''})
                                   </div>
                                 )}
-                                {sol.motivoRechazo && (
+                                {sol.estado === 'Rechazada' && sol.motivoRechazo && (
                                   <div className="text-[10px] text-rose-700 mt-1 italic">
                                     Observación GH: {sol.motivoRechazo}
                                   </div>
@@ -2577,11 +2591,11 @@ export function ControlVacacionesView({
                 </div>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   {getEstadoSolicitudBadge(sol.estado)}
-                  {sol.aprobadoPor && (
+                  {(sol.estado === 'Aprobada' || sol.estado === 'Disfrutada') && sol.aprobadoPor && (
                     <span className="text-[11px] text-[#282829]/60 truncate">Por: {sol.aprobadoPor}</span>
                   )}
                 </div>
-                {sol.motivoRechazo && (
+                {sol.estado === 'Rechazada' && sol.motivoRechazo && (
                   <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">
                     Motivo: {sol.motivoRechazo}
                   </p>
@@ -2683,12 +2697,12 @@ export function ControlVacacionesView({
 
                       <td className="p-3.5">
                         {getEstadoSolicitudBadge(sol.estado)}
-                        {sol.aprobadoPor && (
+                        {(sol.estado === 'Aprobada' || sol.estado === 'Disfrutada') && sol.aprobadoPor && (
                           <div className="text-[10px] text-[#282829]/50 mt-0.5">
                             Por: {sol.aprobadoPor}
                           </div>
                         )}
-                        {sol.motivoRechazo && (
+                        {sol.estado === 'Rechazada' && sol.motivoRechazo && (
                           <div className="text-[10px] text-rose-700 mt-0.5 italic">
                             Motivo: {sol.motivoRechazo}
                           </div>
@@ -2830,7 +2844,11 @@ export function ControlVacacionesView({
                 </div>
               </div>
               <button
-                onClick={() => setModalNuevaSolicitudOpen(false)}
+                onClick={() => {
+                  setModalNuevaSolicitudOpen(false);
+                  setAprobarDirectoAdmin(false);
+                  setErrorNuevaSolicitud(null);
+                }}
                 className="text-white/70 hover:text-white transition-colors p-1 shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -2934,6 +2952,21 @@ export function ControlVacacionesView({
                 />
               </div>
 
+              {puedeGestionarVacaciones && viewMode === 'admin' && (
+                <label className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 bg-amber-50/70 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={aprobarDirectoAdmin}
+                    onChange={e => setAprobarDirectoAdmin(e.target.checked)}
+                    className="mt-0.5 rounded border-amber-400 text-[#18235C] focus:ring-[#18235C]"
+                  />
+                  <span className="text-[11px] text-amber-950 leading-snug">
+                    <strong className="block">Aprobar inmediatamente y descontar del saldo</strong>
+                    Si se deja desmarcada, la solicitud quedará en estado <strong>Pendiente de Aprobación</strong> tanto en Solicitudes como en el portal del colaborador.
+                  </span>
+                </label>
+              )}
+
               <div className="p-3 bg-[#8FA7D6]/15 rounded-lg border border-[#8FA7D6]/40 text-[#18235C]">
                 <strong>Nota de Ley (Art. 192 CST):</strong> Las vacaciones se remuneran con base en el último salario ordinario devengado al momento de iniciar el descanso, excluyendo auxilio de transporte y horas extras.
               </div>
@@ -2951,6 +2984,7 @@ export function ControlVacacionesView({
                   disabled={enviandoSolicitud}
                   onClick={() => {
                     setModalNuevaSolicitudOpen(false);
+                    setAprobarDirectoAdmin(false);
                     setErrorNuevaSolicitud(null);
                   }}
                   className="px-3.5 py-1.5 rounded-lg border border-[#8FA7D6]/40 text-[#282829] hover:bg-slate-50 transition-colors disabled:opacity-50"
@@ -2962,7 +2996,11 @@ export function ControlVacacionesView({
                   disabled={enviandoSolicitud}
                   className="px-4 py-1.5 rounded-lg bg-[#18235C] text-white font-semibold hover:bg-[#18235C]/90 transition-colors shadow-xs disabled:opacity-60"
                 >
-                  {enviandoSolicitud ? 'Enviando...' : 'Registrar Solicitud'}
+                  {enviandoSolicitud
+                    ? 'Enviando...'
+                    : puedeGestionarVacaciones && viewMode === 'admin' && aprobarDirectoAdmin
+                      ? 'Registrar y Aprobar'
+                      : 'Registrar Solicitud'}
                 </button>
               </div>
             </form>

@@ -25,7 +25,7 @@ import {
   esUrlGoogleDrive
 } from '../utils/googleDriveUtils';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
-import { esSolicitudPendiente } from '../utils/solicitudesUtils';
+import { esSolicitudDeVacaciones, esSolicitudPendiente } from '../utils/solicitudesUtils';
 import {
   Briefcase,
   Users,
@@ -799,7 +799,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={() => onNavigate('solicitudes')}
                 className="text-xs font-bold text-[#18235C] hover:text-[#8FA7D6] transition-colors"
               >
-                Gestionar todas ({solicitudes.length})
+                Gestionar todas ({solicitudes.filter(s => !esSolicitudDeVacaciones(s)).length})
               </button>
             </div>
 
@@ -836,10 +836,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right">
                             <button
-                              onClick={() => onNavigate('solicitudes')}
+                              onClick={() => onNavigate(esSolicitudDeVacaciones(s) ? 'vacaciones' : 'solicitudes')}
                               className="px-3 py-1.5 bg-[#18235C] hover:bg-[#101740] text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
                             >
-                              Resolver
+                              {esSolicitudDeVacaciones(s) ? 'Ir a Vacaciones' : 'Resolver'}
                             </button>
                           </td>
                         </tr>

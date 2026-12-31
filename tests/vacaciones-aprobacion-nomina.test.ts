@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   calcularDiasHabilesEntreFechas,
   calcularValorEstimadoVacaciones,
   deduplicarSolicitudesVacaciones,
   extraerMetaVacacionesDesdeMotivo,
+  fusionarHistorialVacaciones,
   mapearEstadoGeneralAVacaciones,
   sincronizarSolicitudesVacacionesGenerales
 } from '../src/utils/vacacionesUtils';
@@ -161,5 +164,85 @@ describe('Bandeja de Aprobación de Vacaciones para Administrador de Nómina', (
 
     expect(synced).toHaveLength(1);
     expect(synced[0].reemplazoCargo).toBe('AUXILIAR DE SERVICIO AL CLIENTE.');
+  });
+
+  it('limpia aprobadoPor y fechaAprobacion cuando una solicitud figura Pendiente o Rechazada en /solicitudes', () => {
+    const staleLocal: SolicitudVacacionDetalle = {
+      id: 'vac-pend-1',
+      empleadoId: 'emp-1',
+      empleadoNombre: 'Laura Gómez',
+      fechaSolicitud: '2026-12-28',
+      fechaInicio: '2027-01-15',
+      fechaFin: '2027-01-30',
+      fechaReintegro: '2027-01-30',
+      diasHabiles: 12,
+      diasCalendario: 15,
+      periodoCorrespondiente: '2025 - 2026',
+      estado: 'Aprobada',
+      aprobadoPor: 'Admin GH',
+      fechaAprobacion: '2026-12-28',
+      liquidadoEnNomina: false
+    };
+
+    const syncedPend = sincronizarSolicitudesVacacionesGenerales(
+      [staleLocal],
+      [
+        {
+          id: 'vac-pend-1',
+          empleadoId: 'emp-1',
+          tipo: 'Vacaciones',
+          inicio: '2027-01-15',
+          fin: '2027-01-30',
+          estado: 'Radicada'
+        }
+      ]
+    );
+    expect(syncedPend[0].estado).toBe('Pendiente');
+    expect(syncedPend[0].aprobadoPor).toBeUndefined();
+    expect(syncedPend[0].fechaAprobacion).toBeUndefined();
+
+    const syncedRech = sincronizarSolicitudesVacacionesGenerales(
+      [staleLocal],
+      [
+        {
+          id: 'vac-pend-1',
+          empleadoId: 'emp-1',
+          tipo: 'Vacaciones',
+          inicio: '2027-01-15',
+          fin: '2027-01-30',
+          estado: 'Rechazada',
+          comentario: 'Cruce de turnos'
+        }
+      ]
+    );
+    expect(syncedRech[0].estado).toBe('Rechazada');
+    expect(syncedRech[0].aprobadoPor).toBeUndefined();
+    expect(syncedRech[0].fechaAprobacion).toBeUndefined();
+    expect(syncedRech[0].motivoRechazo).toBe('Cruce de turnos');
+
+    const dedupPend = deduplicarSolicitudesVacaciones([
+      staleLocal,
+      { ...staleLocal, estado: 'Pendiente', aprobadoPor: undefined, fechaAprobacion: undefined }
+    ]);
+    expect(dedupPend[0].estado).toBe('Pendiente');
+    expect(dedupPend[0].aprobadoPor).toBeUndefined();
+    expect(dedupPend[0].fechaAprobacion).toBeUndefined();
+
+    const fusionPend = fusionarHistorialVacaciones(
+      [staleLocal],
+      [{ ...staleLocal, estado: 'Pendiente', aprobadoPor: undefined, fechaAprobacion: undefined }],
+      [],
+      []
+    );
+    expect(fusionPend[0].estado).toBe('Pendiente');
+    expect(fusionPend[0].aprobadoPor).toBeUndefined();
+    expect(fusionPend[0].fechaAprobacion).toBeUndefined();
+  });
+
+  it('ControlVacacionesView no auto-aprueba silenciosamente ni bloquea sincronización con /solicitudes', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/ControlVacacionesView.tsx'), 'utf8');
+    expect(source).toContain('puedeGestionarVacaciones && viewMode === \'admin\' && aprobarDirectoAdmin');
+    expect(source).not.toContain('solicitudesGenerales.some(');
+    expect(source).not.toMatch(/\{sol\.aprobadoPor && \(/);
   });
 });

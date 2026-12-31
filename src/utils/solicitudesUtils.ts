@@ -16,6 +16,22 @@ export function esSolicitudPendiente(estado?: EstadoSolicitud | string | null): 
 }
 
 /**
+ * Indica si una solicitud corresponde a vacaciones, las cuales se gestionan y aprueban
+ * exclusivamente en el módulo de Control de Vacaciones.
+ */
+export function esSolicitudDeVacaciones(solicitud?: Pick<Solicitud, 'tipo'> | null): boolean {
+  return (solicitud?.tipo || '').trim().toLowerCase() === 'vacaciones';
+}
+
+/**
+ * Filtra una lista de solicitudes excluyendo las de tipo Vacaciones para evitar redundancia
+ * en la bandeja general de Solicitudes.
+ */
+export function filtrarSolicitudesSinVacaciones<T extends Pick<Solicitud, 'tipo'>>(lista: T[]): T[] {
+  return lista.filter(s => !esSolicitudDeVacaciones(s));
+}
+
+/**
  * Normaliza un correo electrónico para comparaciones exactas en Firestore (case-sensitive).
  */
 export function normalizarEmailSolicitud(email?: string | null): string {

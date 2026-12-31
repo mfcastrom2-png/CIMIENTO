@@ -268,6 +268,9 @@ export const deduplicarSolicitudesVacaciones = (
   const mapa = new Map<string, SolicitudVacacionDetalle>();
   const orden: string[] = [];
 
+  const esEstadoAprobado = (estado: SolicitudVacacionDetalle['estado']): boolean =>
+    estado === 'Aprobada' || estado === 'Disfrutada';
+
   for (const item of lista) {
     if (!item || !item.id) continue;
     const existente = mapa.get(item.id);
@@ -275,14 +278,17 @@ export const deduplicarSolicitudesVacaciones = (
       mapa.set(item.id, item);
       orden.push(item.id);
     } else {
+      const estadoFinal: SolicitudVacacionDetalle['estado'] = item.estado || existente.estado;
+      const estaAprobada = esEstadoAprobado(estadoFinal);
       mapa.set(item.id, {
         ...existente,
         ...item,
+        estado: estadoFinal,
         reemplazoCargo: existente.reemplazoCargo || item.reemplazoCargo,
         reemplazoEmpleadoId: existente.reemplazoEmpleadoId || item.reemplazoEmpleadoId,
-        aprobadoPor: existente.aprobadoPor || item.aprobadoPor,
-        fechaAprobacion: existente.fechaAprobacion || item.fechaAprobacion,
-        motivoRechazo: existente.motivoRechazo || item.motivoRechazo,
+        aprobadoPor: estaAprobada ? (item.aprobadoPor || existente.aprobadoPor) : undefined,
+        fechaAprobacion: estaAprobada ? (item.fechaAprobacion || existente.fechaAprobacion) : undefined,
+        motivoRechazo: estadoFinal === 'Rechazada' ? (item.motivoRechazo || existente.motivoRechazo) : undefined,
         valorPagadoCOP: existente.valorPagadoCOP ?? item.valorPagadoCOP
       });
     }
@@ -322,18 +328,47 @@ export const sincronizarSolicitudesVacacionesGenerales = (
   }
   const vacGeneralesUnicas = Array.from(generalesMap.values());
 
-  // 1. Actualizar estado en locales si la solicitud general fue aprobada/rechazada desde otro módulo
+  // 1. Actualizar estado en locales según la fuente oficial (/solicitudes) y depurar metadatos incoherentes
   const localesActualizadas = localesUnicas.map(loc => {
     const gen = generalesMap.get(loc.id);
     if (!gen) return loc;
     const estadoGen = mapearEstadoGeneralAVacaciones(gen.estado);
     if (loc.estado === 'Disfrutada') return loc;
+
+    if (estadoGen === 'Pendiente') {
+      if (loc.estado === 'Pendiente' && !loc.aprobadoPor && !loc.fechaAprobacion && !loc.motivoRechazo) {
+        return loc;
+      }
+      return {
+        ...loc,
+        estado: 'Pendiente' as const,
+        aprobadoPor: undefined,
+        fechaAprobacion: undefined,
+        motivoRechazo: undefined
+      };
+    }
+
+    if (estadoGen === 'Rechazada') {
+      const motivoFinal = gen.comentario || loc.motivoRechazo;
+      if (loc.estado === 'Rechazada' && !loc.aprobadoPor && !loc.fechaAprobacion && loc.motivoRechazo === motivoFinal) {
+        return loc;
+      }
+      return {
+        ...loc,
+        estado: 'Rechazada' as const,
+        aprobadoPor: undefined,
+        fechaAprobacion: undefined,
+        motivoRechazo: motivoFinal
+      };
+    }
+
     if (loc.estado === estadoGen) return loc;
     return {
       ...loc,
       estado: estadoGen,
+      aprobadoPor: loc.aprobadoPor || gen.decisorId || 'Administrador de Nómina / GH',
       fechaAprobacion: gen.fechaDecision || loc.fechaAprobacion,
-      motivoRechazo: estadoGen === 'Rechazada' ? (gen.comentario || loc.motivoRechazo) : loc.motivoRechazo
+      motivoRechazo: undefined
     };
   });
 
@@ -492,14 +527,15 @@ export const fusionarHistorialVacaciones = (
       loc.estado === 'Disfrutada' || rem.estado === 'Disfrutada'
         ? 'Disfrutada'
         : rem.estado || loc.estado;
+    const estaAprobada = estadoFinal === 'Aprobada' || estadoFinal === 'Disfrutada';
     return {
       ...loc,
       ...rem,
       estado: estadoFinal,
       reemplazoCargo: rem.reemplazoCargo || loc.reemplazoCargo,
       reemplazoEmpleadoId: rem.reemplazoEmpleadoId || loc.reemplazoEmpleadoId,
-      aprobadoPor: rem.aprobadoPor || loc.aprobadoPor,
-      fechaAprobacion: rem.fechaAprobacion || loc.fechaAprobacion,
+      aprobadoPor: estaAprobada ? (rem.aprobadoPor || loc.aprobadoPor) : undefined,
+      fechaAprobacion: estaAprobada ? (rem.fechaAprobacion || loc.fechaAprobacion) : undefined,
       motivoRechazo: estadoFinal === 'Rechazada' ? (rem.motivoRechazo || loc.motivoRechazo) : undefined,
       liquidadoEnNomina: Boolean(rem.liquidadoEnNomina || loc.liquidadoEnNomina),
       valorPagadoCOP: rem.valorPagadoCOP ?? loc.valorPagadoCOP

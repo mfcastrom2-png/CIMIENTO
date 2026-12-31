@@ -45,7 +45,9 @@ import {
 import { VerCertificadoLaboralModal } from './VerCertificadoLaboralModal';
 import { esPerfilSoloLectura, isModoSoloLecturaActivo } from '../utils/soloLecturaUtils';
 import {
+  esSolicitudDeVacaciones,
   esSolicitudPendiente,
+  filtrarSolicitudesSinVacaciones,
   generarIdSolicitudGeneral,
   normalizarEmailSolicitud,
   puedeAprobarSolicitudesGenerales
@@ -170,13 +172,14 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
   });
 
   const [filterTipo, setFilterTipo] = useState<string>(() => {
+    const TIPOS_VALIDOS = new Set(['TODOS', 'Cesantías', 'Licencia', 'Permiso', 'Certificado', 'Incapacidad']);
     if (typeof window !== 'undefined') {
       try {
         const params = new URLSearchParams(window.location.search);
         const urlTipo = params.get('tipo');
-        if (urlTipo) return urlTipo;
+        if (urlTipo && TIPOS_VALIDOS.has(urlTipo)) return urlTipo;
         const guardado = localStorage.getItem('bgroup_solicitudes_filtro_tipo');
-        if (guardado) return guardado;
+        if (guardado && TIPOS_VALIDOS.has(guardado)) return guardado;
       } catch (e) {}
     }
     return 'TODOS';
@@ -348,6 +351,10 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     e.preventDefault();
     if (esSoloLectura || !decisionModal || guardandoDecision) return;
     setErrorDecision(null);
+    if (esSolicitudDeVacaciones(decisionModal.solicitudObj)) {
+      setErrorDecision('Las solicitudes de vacaciones solo pueden aprobarse o rechazarse desde el módulo Control de Vacaciones.');
+      return;
+    }
     if (!decisionComentario.trim()) {
       setErrorDecision('Es obligatorio ingresar una observación justificativa antes de actualizar la solicitud.');
       return;
@@ -368,10 +375,10 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     }
   };
 
-  // Solicitudes base accesibles para el usuario según su rol (sin filtros de interfaz)
+  // Solicitudes base accesibles para el usuario según su rol (excluye Vacaciones, gestionadas en su propio módulo)
   const solicitudesBase = useMemo(() => {
     const emailEfectivo = normalizarEmailSolicitud(effectiveEmpleado?.email || currentUser?.email);
-    return solicitudes.filter(s => {
+    return filtrarSolicitudesSinVacaciones(solicitudes).filter(s => {
       if (isEmployeeMode) {
         const coincideId = Boolean(effectiveEmpleado?.id && s.empleadoId === effectiveEmpleado.id);
         const coincideEmail = Boolean(emailEfectivo && normalizarEmailSolicitud(s.empleadoEmail) === emailEfectivo);
@@ -424,10 +431,10 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
     });
   }, [solicitudesBase, filterEstado, filterTipo, search]);
 
-  // Lista de solicitudes con mensajes o certificados para el Buzón
+  // Lista de solicitudes con mensajes o certificados para el Buzón (excluye Vacaciones)
   const solicitudesBuzon = useMemo(() => {
     if (!effectiveEmpleado) return [];
-    return solicitudes.filter(s =>
+    return filtrarSolicitudesSinVacaciones(solicitudes).filter(s =>
       s.empleadoId === effectiveEmpleado.id ||
       s.empleadoEmail?.toLowerCase() === effectiveEmpleado.email?.toLowerCase()
     ).sort((a, b) => (b.fechaCreacion || '').localeCompare(a.fechaCreacion || ''));
@@ -761,8 +768,18 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
                   <option value="Licencia">Licencias de Ley</option>
                   <option value="Permiso">Permisos Remunerados</option>
                   <option value="Certificado">Certificados Laborales</option>
-                  <option value="Vacaciones">Vacaciones</option>
                 </select>
+
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('vacaciones')}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#8FA7D6]/50 bg-[#8FA7D6]/10 hover:bg-[#8FA7D6]/20 text-[#18235C] text-[11px] font-semibold transition-colors cursor-pointer"
+                    title="Las solicitudes de vacaciones se gestionan exclusivamente en Control de Vacaciones"
+                  >
+                    Vacaciones en su módulo →
+                  </button>
+                )}
               </div>
 
               <div className="relative w-full sm:w-64">
@@ -959,8 +976,8 @@ export const SolicitudesView: React.FC<SolicitudesViewProps> = ({
                         </td>
 
                         <td className="p-3.5 text-right space-y-1">
-                          {/* Acciones según el rol */}
-                          {canApprove && (s.estado === 'Radicada' || s.estado === 'En Revisión' || s.estado === 'Pendiente') && (
+                          {/* Acciones según el rol (Vacaciones se aprueban únicamente en Control de Vacaciones) */}
+                          {canApprove && !esSolicitudDeVacaciones(s) && (s.estado === 'Radicada' || s.estado === 'En Revisión' || s.estado === 'Pendiente') && (
                             <div className="flex items-center justify-end gap-1 flex-wrap">
                               <button
                                 type="button"
